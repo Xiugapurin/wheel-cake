@@ -1,69 +1,74 @@
-# 紅豆餅
+# Red Bean Cake Stall
 
-一個烤紅豆餅的 3D 舒壓網頁遊戲。沒有客人、訂單、計時或失敗條件，就是在夜市攤位上慢慢烤餅。
+A relaxing 3D browser game about baking Taiwanese red bean cakes (紅豆餅, also called wheel cakes) at a night-market stall. There are no customers, orders, timers or ways to fail — just a griddle, some batter and as much time as you like.
 
-## 執行
+[![Gameplay preview](docs/media/preview.gif)](docs/media/gameplay.mp4)
 
-需要 Node.js 20 以上。
+▶ [Watch the full gameplay video (73 s)](docs/media/gameplay.mp4)
+
+## Running
+
+Requires Node.js 20 or later.
 
 ```bash
 npm install
-npm start        # build 後在 http://127.0.0.1:5183 開啟
+npm start        # builds, then opens http://127.0.0.1:5183
 ```
 
-開發時用 `npm run dev`（同一個 port，存檔即時更新）。
+For development use `npm run dev` (same port, live reload on save).
 
-## 操作
+## Controls
 
-畫面底部只列當下可用的鍵盤操作。滑鼠能互動的東西（桌上的工具、餡料盆、展示盤上的餅）游標移上去會變成手；拿著工具時，工具本身就是游標。完整列表：
+The bar at the bottom of the screen lists only the keys that do something right now. Anything you can click (tools on the counter, the filling tubs, cakes on the display tray) turns the cursor into a hand on hover; while holding a tool, the tool itself is the cursor. Full list:
 
-| 動作 | 輸入 |
+| Action | Input |
 |---|---|
-| 俯視 ↔ 橫視 | W S，或 ↑ ↓ |
-| 環繞攤位 | A D，或 ← →、右鍵拖曳、在空白處左鍵拖曳 |
-| 遠近 | 滾輪，或 ＋ － |
-| 平移視線 | Shift + W A S D（或 Shift + 方向鍵） |
-| 視角回正 | R |
-| 拿工具 | 1 油刷、2 麵糊壺、3 鐵籤，或直接點桌上的工具 |
-| 抹油 | 拿油刷，在烤盤上長按拖曳；放開就不抹 |
-| 倒麵糊 | 拿麵糊壺，在烤盤上長按拖曳；倒多少、倒在哪裡都由你決定 |
-| 挖餡 | 點餡料盆，鏡頭會拉近；長按拖曳刮取，湯匙會順著拖曳的方向下挖，刮越久挖越深、湯匙上越多，放開後帶回烤盤 |
-| 放餡 | 拿著有餡的湯匙點有麵糊的餅模；同一格可以再加 |
-| 挑餅殼／蓋餅／上盤 | 拿鐵籤點餅模 |
-| 切餅 | 沒拿工具時點展示盤上的餅，它會移到砧板上；按 4 或點砧板旁的刀拿起來，再點餅切開 |
-| 吃掉 | 砧板上有餅時按 Z |
-| 把餅放回展示盤 | 沒拿刀時點砧板上還沒切的餅 |
-| 放下工具／離開砧板 | Esc |
-| 清烤盤／回收展示盤上的餅（會先確認）／靜音 | X／C／M |
+| Tilt between top-down and side view | W S, or ↑ ↓ |
+| Orbit the stall | A D, or ← →, right-drag, or left-drag on empty space |
+| Zoom | Mouse wheel, or + − |
+| Pan | Shift + W A S D (or Shift + arrow keys) |
+| Reset view | R |
+| Pick up a tool | 1 oil brush, 2 batter pot, 3 skewer, or click the tool on the counter |
+| Oil the griddle | Hold the brush and press-drag over the griddle; release to stop |
+| Pour batter | Hold the batter pot and press-drag over the griddle; where and how much is up to you |
+| Scoop filling | Click a filling tub to zoom in, then press-drag to scrape. The spoon digs in along the drag direction; the longer you scrape, the deeper it goes and the more it holds. Release to carry it back to the griddle |
+| Add filling | With a loaded spoon, click a cup that has batter; you can add more to the same cup |
+| Lift a shell / close a cake / move to the tray | Click a cup with the skewer |
+| Cut a cake | With no tool in hand, click a cake on the display tray to move it to the cutting board; press 4 (or click the knife) to pick up the knife, then click the cake |
+| Eat a cake | Z while a cake is on the board |
+| Put a cake back on the tray | Click an uncut cake on the board while not holding the knife |
+| Put down the tool / leave the board | Esc |
+| Clear the griddle / clear the display tray (asks first) / mute | X / C / M |
 
-麵糊是在整片烤盤上即時模擬的流體：會在餅模裡由中心往外攤開，倒太多會漫過杯緣流到盤面與隔壁的餅模，留在盤面上的薄麵糊會像可麗餅一樣烤熟。成品的樣子取決於你實際做了什麼：
+The batter is a fluid simulated live over the whole griddle. It spreads from the centre of a cup outwards, and if you pour too much it runs over the rim onto the plate and into neighbouring cups; thin batter left on the plate cooks like a crêpe. What you get depends on what you actually did:
 
-- 麵糊量決定每片餅殼的厚度；漫出杯緣的麵糊會變成餅邊的裙邊
-- 餡料量決定兩片餅殼之間的厚度；太多會從接縫擠出來，並把上蓋頂高
-- 餅殼貼著銅杯那一面的顏色隨時間由生到金黃、焦褐、焦黑
-- 切開後流出來的東西由熟度決定：越生，內餡與沒熟的麵糊黏度越低、流得越快，會沿切面流到砧板上攤開；烤得剛好的奶油餡只會慢慢鼓出來；烤過頭就凝固不動。紅豆、芋頭這類餡本來就稠，幾乎不流
+- The amount of batter sets the thickness of each shell; batter that overflowed the rim becomes a skirt around the cake
+- The amount of filling sets the gap between the two shells; too much squeezes out of the seam and lifts the lid
+- The side of the shell touching the brass cup browns over time, from raw to golden, dark brown and finally burnt
+- What flows out when you cut a cake depends on how cooked it is: the rawer it is, the thinner and faster the filling and uncooked batter run down the cut face and spread on the board; a well-baked custard only bulges slowly; an overcooked one has set solid. Red bean and taro are thick to begin with and barely move
 
-畫面上限 60fps，靜止時降到 30fps 以減少耗電。網址加上 `?q=low` 會把解析度上限降到 1× 並關掉環境遮蔽，給較慢的機器用；`?fps=N` 可改上限。
+Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to save power. Add `?q=low` to the URL to cap the resolution at 1× and turn off ambient occlusion for slower machines; `?fps=N` changes the frame cap.
 
-## 結構
+## Project layout
 
-- `src/main.js`：renderer、燈光、後製、主迴圈
-- `src/game.js`：工具、烤孔狀態、互動
-- `src/batter.js`：麵糊流體模擬（GPU 高度場）與其顯示
-- `src/cake.js`：由模擬結果生成的餅殼、烘烤 shader、餡料
-- `src/cutting.js`：砧板與刀、切餅流程
-- `src/cutgeo.js`：把餅沿切面剖成兩半並畫出剖面
-- `src/ooze.js`：內餡與生麵糊的流變參數、切面與砧板上的黏塑性薄膜流動（GPU 高度場）
-- `src/knife.js`：砧板與刀的模型
-- `src/ui.js`：底部按鍵提示、頂端提示標籤
-- `src/spoon.js`：餡料匙的姿勢、挖餡與刮痕
-- `src/clearance.js`：攤位的俯視高度圖，用來讓手上的湯匙不穿過任何東西
-- `src/grill.js`：烤爐（鋁板、黃銅杯、爐身、火焰）
-- `src/tools.js`：油刷、麵糊壺、餡料匙、鐵籤
-- `src/stall/`：攤車、遮棚與招牌、周邊與背景
-- `src/layout.js`、`src/config.js`：共用的尺寸與位置
-- `docs/reference.md`：建模依據的實物尺寸與來源
+- `src/main.js`: renderer, lights, post-processing, main loop
+- `src/game.js`: tools, cup state, interaction
+- `src/batter.js`: batter fluid simulation (GPU height field) and its rendering
+- `src/cake.js`: cake shells built from the simulation, baking shader, fillings
+- `src/cutting.js`: cutting board, knife and the cutting flow
+- `src/cutgeo.js`: splits a cake along the cut plane and draws the cross-section
+- `src/ooze.js`: rheology of fillings and raw batter, viscoplastic film flow on the cut face and board (GPU height field)
+- `src/knife.js`: cutting board and knife models
+- `src/ui.js`: bottom key bar, top badges, confirm dialog
+- `src/spoon.js`: filling spoon pose, scooping and scrape marks
+- `src/clearance.js`: top-down height map of the stall that keeps the held spoon from passing through anything
+- `src/grill.js`: the griddle (aluminium plate, brass cups, body, flames)
+- `src/tools.js`: oil brush, batter pot, filling spoon, skewer
+- `src/stall/`: cart, awning and signs, surroundings and backdrop
+- `src/layout.js`, `src/config.js`: shared sizes and positions
+- `scripts/`: Playwright scripts that play through the game for testing, measurement and screenshots
+- `docs/reference.md`: real-world dimensions and sources the models are based on
 
-## 素材
+## Assets
 
-所有模型都是程式產生的幾何。貼圖與 HDRI 來自 Poly Haven 與 ambientCG，皆為 CC0，清單在 `public/assets/ASSETS.md`。音效是 Freesound 上的 CC0 錄音，同樣列在 `public/assets/ASSETS.md`。
+All models are procedural geometry. Textures and HDRIs come from Poly Haven and ambientCG, all CC0; sounds are CC0 recordings from Freesound. Sources and authors are listed in `public/assets/ASSETS.md`.
