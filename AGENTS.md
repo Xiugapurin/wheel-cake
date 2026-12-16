@@ -1,0 +1,65 @@
+# Working on this repo
+
+Notes for coding agents (and humans) who change the game and need to check their change actually works. Read `README.md` first for what the game is and how it plays.
+
+## Setup
+
+- Node.js 20+, then `npm ci`.
+- The Playwright scripts launch the installed **Google Chrome** (`channel: 'chrome'`), not Playwright's bundled Chromium, so Chrome must be installed. They pass `--use-angle=metal`, which is macOS-only; on Linux/Windows remove that flag from the `chromium.launch` call (WebGL2 with a real GPU is still required: the batter and filling simulations run on the GPU).
+- `scripts/record.mjs` also needs `ffmpeg` on `PATH`.
+
+## Build and serve
+
+```bash
+npm run build                                          # → dist/
+npx vite preview --host 127.0.0.1 --port 5183 --strictPort   # serves dist/ (keep running)
+```
+
+`npm run dev` serves the sources with live reload on the same port. `npm start` builds and opens a browser; use it for playing, not from automation. Every script defaults to `http://127.0.0.1:5183/`; set `URL=...` to point one elsewhere. Rebuild after every source change before running a script against `preview` — it serves `dist/`, not `src/`.
+
+## Verifying a change
+
+All scripts drive the game through real mouse and keyboard input and write screenshots under `shots/` (git-ignored). `ui.mjs`, `play.mjs` and `cut.mjs` exit non-zero when a check fails; every script prints a last line `console errors: 0` or the errors it saw (console errors alone do not change the exit code, so read that line), and `scoop.mjs` reports `poses with clipping: N`, which should be 0. Look at the screenshots too: most of what matters here is visual, and a passing script only covers what it checked.
+
+| Script | What it checks | Run |
+|---|---|---|
+| `scripts/ui.mjs` | view keys, hover cursor on every clickable kind, the bottom prompt bar in every state, the scoop badge | `node scripts/ui.mjs` |
+| `scripts/play.mjs` | three complete bakes (normal, thin, overfilled) end to end | `node scripts/play.mjs` |
+| `scripts/cut.mjs` | cutting cakes on the board; ooze follows doneness (raw > done > over-done) | `node scripts/cut.mjs` (`ONLY=raw,done` to pick cases, `BAKE=1` adds a normally baked cake) |
+| `scripts/scoop.mjs` | spoon strokes, tub corners and camera angles, ray-tested against the scene for interpenetration | `node scripts/scoop.mjs` |
+| `scripts/pour.mjs` | batter spread, overfill, pouring between cups (screenshots only) | `node scripts/pour.mjs` |
+| `scripts/cam.mjs` | arrow keys sweep the camera top-down ↔ side (screenshots only) | `node scripts/cam.mjs` |
+| `scripts/shot.mjs` | one PNG per camera view `az,elDeg,dist` | `node scripts/shot.mjs shots/x 0,40,0.6` |
+| `scripts/perf.mjs` | frames drawn/s, GPU utilisation, main-thread time, idle vs. batter cooking | `HEADED=1 node scripts/perf.mjs http://127.0.0.1:5183/` |
+| `scripts/fps.mjs` | uncapped frame rate per URL query | `node scripts/fps.mjs "ratio=1.5" "ratio=2"` |
+| `scripts/record.mjs` | ~70 s gameplay video | `node scripts/record.mjs shots/video/gameplay.mp4` |
+
+Baseline for most gameplay changes: `ui.mjs`, `play.mjs` and `cut.mjs` pass with no console errors. Add `scoop.mjs` when touching the spoon, `clearance.js` or anything on the counter.
+
+Headless Chrome paces `requestAnimationFrame` irregularly and stalls after a frame that draws nothing. Frame-rate and video measurements are only meaningful headed on a real display (`perf.mjs` with `HEADED=1`, `record.mjs`). When a timing-sensitive check fails, find out what the screen actually showed rather than widening a wait.
+
+## Hooks for scripts
+
+- `window.__ready` — true once textures are loaded and shaders compiled.
+- `window.__game` — the `Game` instance (`tool`, cup state, `spoon`, …).
+- `window.__dbg` — `scene`, `camera`, `rig`, `renderer`, `composer`, `stall`, `grill`, `batter`, `cutting`, `fps`, `idle`, `THREE`, and `spawnCake(opts)` to place a finished cake without baking it.
+
+URL parameters:
+
+| Param | Effect |
+|---|---|
+| `shot` | keeps the drawing buffer for screenshots and pins the resolution |
+| `ratio=N` | fixed pixel ratio |
+| `fps=N` | frame cap (default 60; `0` = uncapped and no idle throttling) |
+| `q=low` | pixel ratio ≤ 1, no ambient occlusion |
+| `noao`, `ao=N` | disable ambient occlusion / set its resolution scale (default 0.5) |
+| `nosmaa`, `msaa=N` | disable SMAA / set MSAA samples |
+| `tm=aces\|agx\|neutral` | tone mapping |
+
+## Conventions
+
+- Everything visible is procedural geometry. Textures, HDRIs and sounds must be CC0 (or self-made); add each new file with its source URL, author and licence to `public/assets/ASSETS.md`. After adding or removing textures run `npm run manifest` to regenerate `src/assets-manifest.json`.
+- Comments explain only a non-obvious *why* (a hidden constraint, an invariant, a counter-intuitive choice). No comments that restate the code, narrate history ("used to", "changed to") or cite who asked for something.
+- In-game text is Traditional Chinese (Taiwan). The cake is 紅豆餅 everywhere in the game.
+- The game has no customers, orders, timers or fail states; keep it that way.
+- Sizes and positions shared between modules live in `src/layout.js` and `src/config.js`; don't duplicate the numbers.

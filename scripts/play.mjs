@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 
 const prefix = process.argv[2] ?? 'shots/play';
-const url = process.env.URL ?? 'http://127.0.0.1:5186/?shot=1';
+const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...(process.env.VIDEO ? { recordVideo: { dir: process.env.VIDEO, size: { width: 1440, height: 900 } } } : {}) });
 const page = await context.newPage();

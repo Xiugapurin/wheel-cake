@@ -1,10 +1,10 @@
 // Cuts cakes open on the board through real mouse/keyboard input and checks that what runs
 // out follows doneness: raw > properly done > over-done. Saves a frame sequence per cake.
-// Usage: URL=http://127.0.0.1:5192/?shot=1 node scripts/cut.mjs [outPrefix]   (ONLY=raw,done,... to pick cases; BAKE=1 adds a cake baked through normal play)
+// Usage: URL=http://127.0.0.1:5183/?shot=1 node scripts/cut.mjs [outPrefix]   (ONLY=raw,done,... to pick cases; BAKE=1 adds a cake baked through normal play)
 import { chromium } from 'playwright';
 
 const prefix = process.argv[2] ?? 'shots/cut/cut';
-const url = process.env.URL ?? 'http://127.0.0.1:5192/?shot=1';
+const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: Number(process.env.DPR ?? 1), ...(process.env.VIDEO ? { recordVideo: { dir: process.env.VIDEO, size: { width: 1440, height: 900 } } } : {}) });
 const page = await context.newPage();

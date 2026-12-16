@@ -17,6 +17,8 @@ npm start        # builds, then opens http://127.0.0.1:5183
 
 For development use `npm run dev` (same port, live reload on save).
 
+Changing the code? `AGENTS.md` covers the test and measurement scripts (Playwright, driving the game with real input), debug hooks, URL parameters and project conventions.
+
 ## Controls
 
 The bar at the bottom of the screen lists only the keys that do something right now. Anything you can click (tools on the counter, the filling tubs, cakes on the display tray) turns the cursor into a hand on hover; while holding a tool, the tool itself is the cursor. Full list:

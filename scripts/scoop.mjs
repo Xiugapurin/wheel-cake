@@ -4,7 +4,7 @@
 import { chromium } from 'playwright';
 
 const prefix = process.argv[2] ?? 'shots/scoop';
-const url = process.env.URL ?? 'http://127.0.0.1:5191/?shot=1';
+const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
 const errors = [];

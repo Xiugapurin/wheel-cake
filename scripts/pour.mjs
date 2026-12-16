@@ -6,7 +6,7 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 const errors = [];
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 600)); });
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
-await page.goto(process.env.URL ?? 'http://127.0.0.1:5186/?shot=1');
+await page.goto(process.env.URL ?? 'http://127.0.0.1:5183/?shot=1');
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
 await page.evaluate(() => { const r = window.__dbg.rig; r.goal = { az: 0.15, el: 48 * Math.PI / 180, dist: 0.62 }; r.cur = { ...r.goal }; });
 await page.waitForTimeout(1500);
