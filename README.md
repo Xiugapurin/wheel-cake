@@ -1,6 +1,6 @@
 # Red Bean Cake Stall
 
-A relaxing 3D browser game about baking Taiwanese red bean cakes (紅豆餅, also called wheel cakes) at a night-market stall. There are no customers, orders, timers or ways to fail — just a griddle, some batter and as much time as you like.
+A relaxing 3D browser game about baking wheel cakes at a night-market stall. There are no customers, orders, timers or ways to fail — just a griddle, some batter and as much time as you like.
 
 [![Gameplay preview](docs/media/preview.gif)](docs/media/gameplay.mp4)
 
