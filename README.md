@@ -1,10 +1,8 @@
-# Red Bean Cake Stall
+# Wheel Cake Stall
 
 A relaxing 3D browser game about baking wheel cakes at a night-market stall. There are no customers, orders, timers or ways to fail — just a griddle, some batter and as much time as you like.
 
 [![Gameplay preview](docs/media/preview.gif)](docs/media/gameplay.mp4)
-
-▶ [Watch the full gameplay video (73 s)](docs/media/gameplay.mp4)
 
 ## Running
 
