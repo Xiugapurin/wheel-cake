@@ -1,0 +1,121 @@
+// Recorded samples (see public/assets/ASSETS.md) played through WebAudio.
+const BASE = import.meta.env.BASE_URL + 'assets/audio/';
+const FADE_IN = Float32Array.from({ length: 32 }, (_, i) => Math.sin((i / 31) * Math.PI / 2));
+const FADE_OUT = Float32Array.from({ length: 32 }, (_, i) => Math.cos((i / 31) * Math.PI / 2));
+
+// Loops a recording by overlapping successive plays with equal-power fades, so the
+// seam never depends on the file's own start/end or on encoder padding.
+class Loop {
+  constructor(ctx, buffer, out) {
+    this.ctx = ctx; this.buffer = buffer;
+    this.gain = ctx.createGain(); this.gain.gain.value = 0;
+    this.gain.connect(out);
+    this.x = Math.min(1.2, buffer.duration * 0.2);
+    this.next = ctx.currentTime + 0.05;
+    this._tick = this._tick.bind(this);
+    this._tick();
+  }
+  _tick() {
+    const { ctx, buffer, x } = this;
+    while (this.next < ctx.currentTime + 1.5) {
+      const t = Math.max(this.next, ctx.currentTime + 0.01), end = t + buffer.duration;
+      const src = ctx.createBufferSource(); src.buffer = buffer;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.setValueCurveAtTime(FADE_IN, t, x);
+      g.gain.setValueCurveAtTime(FADE_OUT, end - x, x);
+      src.connect(g); g.connect(this.gain);
+      src.start(t); src.stop(end + 0.05);
+      this.next = end - x;
+    }
+    this.timer = setTimeout(this._tick, 500);
+  }
+  set(level, tc = 0.2) { this.gain.gain.setTargetAtTime(level, this.ctx.currentTime, tc); }
+}
+
+export class Sound {
+  constructor() {
+    this.ctx = null; this.enabled = true;
+    this.sizzleLevel = 0; this.pourLevel = 0;
+    this.raw = { loops: {}, shots: {} };
+    this.loops = {}; this.shots = {}; this.last = {};
+    this.stats = { files: 0, decoded: 0, failed: [], played: {} };
+    this.ready = this._fetchAll();
+  }
+
+  async _fetchAll() {
+    let manifest;
+    try { manifest = await (await fetch(BASE + 'manifest.json')).json(); } catch { return; }
+    const get = async (file) => {
+      this.stats.files++;
+      const r = await fetch(BASE + file);
+      if (!r.ok) throw new Error(file);
+      return r.arrayBuffer();
+    };
+    const jobs = [];
+    for (const [name, file] of Object.entries(manifest.loops ?? {})) {
+      jobs.push(get(file).then((b) => { this.raw.loops[name] = b; }, () => this.stats.failed.push(file)));
+    }
+    for (const [name, files] of Object.entries(manifest.shots ?? {})) {
+      this.raw.shots[name] = [];
+      files.forEach((file, i) => jobs.push(get(file).then((b) => { this.raw.shots[name][i] = b; }, () => this.stats.failed.push(file))));
+    }
+    await Promise.all(jobs);
+  }
+
+  // Must be called from a user gesture; browsers keep audio suspended until then.
+  async start() {
+    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    const ctx = this.ctx = new AC();
+    this.master = ctx.createGain(); this.master.gain.value = this.enabled ? 1 : 0;
+    this.master.connect(ctx.destination);
+    await this.ready;
+    const decode = async (buf, label) => {
+      try { const b = await ctx.decodeAudioData(buf.slice(0)); this.stats.decoded++; return b; }
+      catch { this.stats.failed.push(label); return null; }
+    };
+    for (const [name, buf] of Object.entries(this.raw.loops)) {
+      const b = await decode(buf, name);
+      if (b) this.loops[name] = new Loop(ctx, b, this.master);
+    }
+    for (const [name, list] of Object.entries(this.raw.shots)) {
+      this.shots[name] = (await Promise.all(list.filter(Boolean).map((buf, i) => decode(buf, `${name}-${i + 1}`)))).filter(Boolean);
+    }
+    this.loops.burner?.set(0.22, 1.5);
+    this.loops.market?.set(0.4, 2.5);
+  }
+
+  setEnabled(on) { this.enabled = on; if (this.master) this.master.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.05); }
+
+  update() {
+    if (!this.ctx) return;
+    this.loops.sizzle?.set(Math.min(1, this.sizzleLevel) * 0.55, 0.3);
+    this.loops.pour?.set(this.pourLevel * 0.5, 0.06);
+  }
+
+  // Plays one variant, never the same one twice running, with slight pitch and level
+  // variation so repeated actions do not sound stamped out.
+  _shot(name, gain = 1, spread = 0.08) {
+    const list = this.shots[name];
+    if (!this.ctx || !list?.length) return;
+    let i = Math.floor(Math.random() * list.length);
+    if (list.length > 1 && i === this.last[name]) i = (i + 1) % list.length;
+    this.last[name] = i;
+    const src = this.ctx.createBufferSource(); src.buffer = list[i];
+    src.playbackRate.value = 1 + (Math.random() * 2 - 1) * spread;
+    const g = this.ctx.createGain(); g.gain.value = gain * (0.85 + Math.random() * 0.3);
+    src.connect(g); g.connect(this.master); src.start();
+    this.stats.played[name] = (this.stats.played[name] ?? 0) + 1;
+  }
+
+  hiss() { this._shot('hiss', 0.7); }
+  brush() { this._shot('brush', 0.8); }
+  plop() { this._shot('plop', 0.9); }
+  tick() { this._shot('tick', 0.5, 0.12); }
+  thud() { this._shot('thud', 0.8); }
+  tear() { this._shot('tear', 0.9, 0.05); }
+  clink() { this._shot('clink', 0.5, 0.1); }
+  eat() { this._shot('eat', 0.9, 0.05); }
+}

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>紅豆餅</title>
+<link rel="icon" href="data:,">
+<style>
+  html,body{margin:0;height:100%;background:#0b0a09;overflow:hidden;font-family:"PingFang TC","Noto Sans TC","Microsoft JhengHei",system-ui,sans-serif;color:#f4ead8;user-select:none;-webkit-user-select:none}
+  canvas#c{display:block;width:100vw;height:100vh;outline:none;cursor:default}
+  #loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0b0a09;z-index:10;transition:opacity .8s}
+  #loading.hide{opacity:0;pointer-events:none}
+  #loading h1{font-weight:500;letter-spacing:.5em;font-size:28px;margin:0 0 18px .5em}
+  #bar{width:220px;height:2px;background:#3a332a}
+  #bar i{display:block;height:100%;width:0;background:#e9b872;transition:width .2s}
+  #prompts{position:fixed;left:0;right:0;bottom:22px;display:flex;justify-content:center;align-items:center;gap:22px;z-index:5;pointer-events:none;font-size:15px;letter-spacing:.04em;text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 12px rgba(0,0,0,.6);padding:0 24px;flex-wrap:wrap}
+  #prompts .p{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+  #prompts .p.dim{opacity:.45}
+  #prompts .gap{width:1px;height:18px;background:rgba(255,255,255,.28)}
+  #prompts em{font-style:normal;margin-left:3px}
+  #prompts kbd{font:inherit;font-size:12.5px;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid rgba(255,255,255,.85);border-radius:6px;background:rgba(0,0,0,.28);text-shadow:none}
+  #badge{position:fixed;top:26px;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;padding:7px 18px;border:1.5px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(0,0,0,.3);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font-size:15px;letter-spacing:.1em;white-space:nowrap;text-shadow:0 1px 3px rgba(0,0,0,.9);opacity:0;transition:opacity .25s}
+  #badge.on{opacity:1}
+  #confirm{position:fixed;inset:0;z-index:8;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .18s}
+  #confirm.on{opacity:1;pointer-events:auto}
+  #confirm .box{padding:22px 30px 20px;border:1.5px solid rgba(255,255,255,.55);border-radius:18px;background:rgba(0,0,0,.42);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+  #confirm .q{font-size:17px;letter-spacing:.1em;margin:0 0 18px}
+  #confirm .row{display:flex;gap:14px;justify-content:center}
+  #confirm button{font:inherit;font-size:15px;letter-spacing:.08em;color:inherit;display:inline-flex;align-items:center;gap:8px;padding:6px 16px 6px 8px;border:1.5px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(0,0,0,.3);cursor:pointer;text-shadow:inherit}
+  #confirm button:hover,#confirm button:focus-visible{background:rgba(255,255,255,.14);outline:none}
+  #confirm button.ok{border-color:rgba(233,184,114,.9)}
+  #confirm kbd{font:inherit;font-size:12.5px;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid rgba(255,255,255,.85);border-radius:6px;background:rgba(0,0,0,.28);text-shadow:none}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="0"></canvas>
+<div id="loading"><h1>紅豆餅</h1><div id="bar"><i></i></div></div>
+<div id="prompts"></div>
+<div id="badge"></div>
+<div id="confirm" role="dialog" aria-modal="true"><div class="box"><p class="q"></p><div class="row"><button class="ok" type="button"><kbd>Enter</kbd>確定</button><button class="no" type="button"><kbd>Esc</kbd>取消</button></div></div></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

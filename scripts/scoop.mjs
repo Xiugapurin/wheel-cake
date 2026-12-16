@@ -1,0 +1,230 @@
+// Drives the filling spoon with real mouse input and checks it against the stall: strokes in
+// several directions, the pan corners, several camera angles, and the carry back to the grill.
+// Every pose is ray-tested against the actual scene meshes for interpenetration.
+import { chromium } from 'playwright';
+
+const prefix = process.argv[2] ?? 'shots/scoop';
+const url = process.env.URL ?? 'http://127.0.0.1:5191/?shot=1';
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+const errors = [];
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 500)); });
+page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+// Other people's saves must not reload the page half way through a run.
+await page.route('**/@vite/client', (r) => r.fulfill({ contentType: 'application/javascript', body: 'export const createHotContext = () => ({ accept() {}, dispose() {}, prune() {}, on() {}, off() {}, invalidate() {}, send() {} }); export const updateStyle = () => {}; export const removeStyle = () => {}; export const injectQuery = (u) => u;' }));
+await page.goto(url);
+await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
+await page.waitForTimeout(2000);
+
+// Edges of the spoon's own meshes are cast against the triangles of everything else. A hit
+// inside an edge means that part of the spoon is inside something.
+await page.evaluate(() => {
+  const T = window.__dbg.THREE, g = window.__game, S = g.tools.fill;
+  const own = new Set(); S.holder.traverse((o) => own.add(o));
+  const moving = new Set(); for (const o of [g.dyn, g.stream, window.__dbg.scene.getObjectByName('cakes')]) o?.traverse((c) => moving.add(c));
+  for (const t of Object.values(g.tools)) t.holder.traverse((o) => moving.add(o));
+  const soft = new Set(); for (const p of g.pans) { soft.add(p.userData.scoop.fill); if (p.userData.scoop.chunks) soft.add(p.userData.scoop.chunks); }
+  // Static triangles near the worktop, bucketed on a 6 cm grid so each ray only meets a few.
+  const box = new T.Box3(new T.Vector3(-1.3, 0.74, -0.9), new T.Vector3(1.3, 1.5, 1.0)), CELL = 0.06;
+  const buckets = new Map(), names = [];
+  const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3(), tb = new T.Box3(), m4 = new T.Matrix4();
+  window.__dbg.scene.updateMatrixWorld(true);
+  window.__dbg.scene.traverseVisible((o) => {
+    if (!o.isMesh || own.has(o) || moving.has(o) || soft.has(o) || o.material.visible === false) return;
+    const pos = o.geometry.attributes.position, idx = o.geometry.index;
+    if (!pos) return;
+    let n = o; while (n && !n.name) n = n.parent;
+    const tag = names.push(n?.name || o.material.name || 'mesh') - 1;
+    const count = idx ? idx.count : pos.count, inst = o.isInstancedMesh ? o.count : 1;
+    for (let k = 0; k < inst; k++) {
+      if (o.isInstancedMesh) { o.getMatrixAt(k, m4); m4.premultiply(o.matrixWorld); } else m4.copy(o.matrixWorld);
+      for (let i = 0; i + 2 < count; i += 3) {
+        a.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(m4);
+        b.fromBufferAttribute(pos, idx ? idx.getX(i + 1) : i + 1).applyMatrix4(m4);
+        c.fromBufferAttribute(pos, idx ? idx.getX(i + 2) : i + 2).applyMatrix4(m4);
+        tb.setFromPoints([a, b, c]);
+        if (!tb.intersectsBox(box)) continue;
+        const key = Math.floor((a.x + b.x + c.x) / 3 / CELL) + ',' + Math.floor((a.z + b.z + c.z) / 3 / CELL);
+        let bk = buckets.get(key); if (!bk) buckets.set(key, bk = { v: [], tag: [] });
+        bk.v.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z); bk.tag.push(tag);
+      }
+    }
+  });
+  const mat = new T.MeshBasicMaterial({ side: T.DoubleSide });
+  const solid = [];
+  for (const bk of buckets.values()) {
+    const geo = new T.BufferGeometry(); geo.setAttribute('position', new T.Float32BufferAttribute(bk.v, 3)); geo.computeBoundingSphere(); geo.computeBoundingBox();
+    const m = new T.Mesh(geo, mat); m.userData.tag = bk.tag; m.updateMatrixWorld(); solid.push(m);
+  }
+  window.__solidTris = solid.reduce((n, m) => n + m.userData.tag.length, 0);
+  const rc = new T.Raycaster();
+  const edges = (mesh, max) => {
+    const pos = mesh.geometry.attributes.position, idx = mesh.geometry.index, count = idx ? idx.count : pos.count, out = [];
+    const step = Math.max(1, Math.floor(count / 3 / max)) * 3;
+    for (let i = 0; i + 2 < count; i += step) {
+      const p = [0, 1, 2].map((k) => new T.Vector3().fromBufferAttribute(pos, idx ? idx.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
+      out.push([p[0], p[1]], [p[1], p[2]]);
+    }
+    return out;
+  };
+  window.__clip = () => {
+    S.holder.updateMatrixWorld(true);
+    const dynamic = []; g.dyn.traverse((o) => { if (o.isMesh) dynamic.push(o); });
+    const fills = g.pans.map((p) => p.userData.scoop.fill);
+    const hits = [];
+    S.holder.traverse((o) => {
+      if (!o.isMesh) return;
+      const part = o.material.color.r > o.material.color.b * 1.2 && o.material.metalness < 0.5 ? (o.parent === S.obj.userData.load ? 'heap' : 'handle') : (o.geometry.type === 'LatheGeometry' ? 'bowl' : 'neck');
+      for (const [p, q] of edges(o, part === 'bowl' ? 160 : 90)) {
+        const d = q.clone().sub(p), len = d.length(); if (len < 1e-6) continue;
+        rc.set(p, d.normalize()); rc.far = len; rc.near = 0;
+        const h = rc.intersectObjects(solid, false)[0] ?? rc.intersectObjects(dynamic, false)[0];
+        if (h) { hits.push(`${part}>${h.object.userData.tag ? names[h.object.userData.tag[h.faceIndex]] : 'cake'}@${h.point.toArray().map((v) => v.toFixed(3)).join(',')}`); continue; }
+        // Only the wooden handle is required to stay out of the filling.
+        if (part === 'handle') { const f = rc.intersectObjects(fills, false)[0]; if (f) hits.push(`handle>filling@${f.point.toArray().map((v) => v.toFixed(3)).join(',')}`); }
+      }
+    });
+    return [...new Set(hits.map((h) => h.split('@')[0]))].map((k) => hits.find((h) => h.startsWith(k + '@')));
+  };
+  // Runs every frame so a pose that is only wrong mid-motion is still caught.
+  window.__clipLog = []; window.__clipOn = false; window.__frames = 0;
+  const tick = () => { if (window.__clipOn) { window.__frames++; const h = window.__clip(); if (h.length) window.__clipLog.push(h.slice(0, 3).join(' | ')); } requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+});
+console.log('static triangles indexed:', await page.evaluate(() => window.__solidTris));
+
+const G = (fn, arg) => page.evaluate(fn, arg);
+// Waits in game time, which runs slow while every frame is being ray-tested.
+const wait = async (ms) => { const t0 = await G(() => window.__game.time); await page.waitForFunction(([t0, s]) => window.__game.time - t0 >= s, [t0, ms / 1000], { timeout: 120000 }); };
+const panPt = (pan, x, z, y = -0.02) => G(([pan, x, z, y]) => { const v = new window.__dbg.THREE.Vector3(); window.__game.pans[pan].getWorldPosition(v); return window.__game.worldScreen(v.x + x, v.y + y, v.z + z); }, [pan, x, z, y]);
+const pose = () => G(() => { const g = window.__game, h = g.tools.fill.holder, e = new window.__dbg.THREE.Euler().setFromQuaternion(h.quaternion, 'YZX'); const o = g.pan >= 0 ? g.pans[g.pan].getWorldPosition(new window.__dbg.THREE.Vector3()) : { x: 0, y: 0, z: 0 }; const d = (r) => +(r * 180 / Math.PI).toFixed(1); return { x: +(h.position.x - o.x).toFixed(4), y: +(h.position.y - o.y).toFixed(4), z: +(h.position.z - o.z).toFixed(4), yaw: d(e.y), pitch: d(e.z), roll: d(e.x), ml: +g.spoon.ml.toFixed(1) }; });
+const view = (az, elDeg, dist) => G(([az, el, dist]) => { const r = window.__dbg.rig; r.goal = { az, el: el * Math.PI / 180, dist }; }, [az, elDeg, dist]);
+let n = 0;
+const shot = async (label) => { const f = `${prefix}-${String(n++).padStart(2, '0')}-${label}.png`; await page.screenshot({ path: f }); return f; };
+const clips = async (label) => { const log = await G(() => { const l = [...new Set(window.__clipLog)]; window.__clipLog = []; return l; }); const now = await G(() => window.__clip()); const all = [...new Set([...log, ...now])]; console.log(`clip[${label}]:`, all.length ? all.slice(0, 6).join('\n   ') : 'none'); return all.length; };
+const enter = async (pan) => { const c = await panPt(pan, 0, 0); await page.mouse.move(c.x, c.y, { steps: 5 }); await wait(150); await page.mouse.down(); await wait(60); await page.mouse.up(); await wait(1300); };
+const leave = async () => { await page.keyboard.press('Escape'); await wait(1200); };
+let bad = 0;
+await G(() => { window.__clipOn = true; });
+
+const only = process.env.ONLY?.split(',');
+const run = async (name, fn) => { if (!only || only.includes(name)) { console.log('==', name); await fn(); } };
+
+// One stroke, frame by frame.
+await run('stroke', async () => {
+  await enter(0);
+  let a = await panPt(0, -0.035, 0.02); await page.mouse.move(a.x, a.y, { steps: 6 }); await wait(500);
+  console.log('hover', JSON.stringify(await pose())); await shot('stroke-hover');
+  await page.mouse.down(); await wait(300);
+  console.log('pressed', JSON.stringify(await pose())); await shot('stroke-pressed');
+  for (let i = 1; i <= 3; i++) { const b = await panPt(0, -0.035 + 0.07 * i / 3, 0.02 - 0.03 * i / 3); await page.mouse.move(b.x, b.y, { steps: 10 }); await wait(60); console.log('drag', i, JSON.stringify(await pose())); await shot(`stroke-drag${i}`); }
+  await page.mouse.up(); await wait(250);
+  console.log('lifted', JSON.stringify(await pose())); await shot('stroke-lifted');
+  await wait(1200);
+  bad += await clips('stroke'); await leave();
+});
+
+// Strokes in eight directions from the middle of a fresh pan.
+await run('directions', async () => {
+  const dirs = [['right', 1, 0], ['left', -1, 0], ['away', 0, -1], ['toward', 0, 1], ['away-right', 0.7, -0.7], ['toward-left', -0.7, 0.7], ['away-left', -0.7, -0.7], ['toward-right', 0.7, 0.7]];
+  for (let i = 0; i < dirs.length; i++) {
+    const [label, dx, dz] = dirs[i], pan = [1, 2, 3, 4][i % 4];
+    await enter(pan);
+    const a = await panPt(pan, -dx * 0.03, -dz * 0.03), b = await panPt(pan, dx * 0.012, dz * 0.012), c = await panPt(pan, dx * 0.03, dz * 0.03);
+    await page.mouse.move(a.x, a.y, { steps: 5 }); await wait(350);
+    await page.mouse.down(); await wait(120);
+    await page.mouse.move(b.x, b.y, { steps: 14 }); await wait(50);
+    console.log(label, JSON.stringify(await pose())); await shot(`dir-${label}`);
+    await page.mouse.move(c.x, c.y, { steps: 8 });
+    await G(() => { window.__game.spoon.ml = 0; window.__game._syncSpoon(); });
+    await page.mouse.up(); await wait(300);
+    bad += await clips(label); await leave();
+  }
+});
+
+// Centre and the four corners, hovering and digging.
+await run('corners', async () => {
+  const spots = [['centre', 0, 0], ['far-left', -1, -1], ['far-right', 1, -1], ['near-left', -1, 1], ['near-right', 1, 1]];
+  for (const [label, sx, sz] of spots) {
+    await enter(5);
+    const a = await panPt(5, sx * 0.075, sz * 0.082), b = await panPt(5, sx * 0.075 - sx * 0.012, sz * 0.082 - sz * 0.004);
+    await page.mouse.move(a.x, a.y, { steps: 8 }); await wait(500);
+    console.log(label, 'hover', JSON.stringify(await pose())); await shot(`corner-${label}-hover`);
+    await page.mouse.down(); await wait(200);
+    await page.mouse.move(b.x, b.y, { steps: 8 }); await page.mouse.move(a.x, a.y, { steps: 8 }); await wait(250);
+    console.log(label, 'dig', JSON.stringify(await pose())); await shot(`corner-${label}-dig`);
+    await G(() => { window.__game.spoon.ml = 0; window.__game._syncSpoon(); });
+    await page.mouse.up(); await wait(300);
+    bad += await clips(label); await leave();
+  }
+});
+
+// The same stroke seen from round the pan and from low and high.
+await run('angles', async () => {
+  const cams = [['front-60', 0, 60, 0.4], ['left-35', -1.4, 35, 0.42], ['right-35', 1.4, 35, 0.42], ['back-45', 3.0, 45, 0.45], ['top-88', 0.5, 88, 0.42], ['low-14', -0.6, 14, 0.45], ['low-right-10', 0.9, 10, 0.5], ['quarter-25', 2.2, 25, 0.45]];
+  for (const [label, az, el, dist] of cams) {
+    await enter(2);
+    await view(az, el, dist); await wait(1100);
+    const a = await panPt(2, -0.03, 0.025), b = await panPt(2, 0.01, -0.01), c = await panPt(2, 0.035, -0.03);
+    await page.mouse.move(a.x, a.y, { steps: 6 }); await wait(350);
+    await page.mouse.down(); await wait(150);
+    await page.mouse.move(b.x, b.y, { steps: 12 }); await wait(60);
+    console.log(label, JSON.stringify(await pose())); await shot(`cam-${label}`);
+    await page.mouse.move(c.x, c.y, { steps: 8 });
+    // Sweep right round every wall from this angle as well.
+    for (const [x, z] of [[0.08, -0.09], [0.08, 0.09], [-0.08, 0.09], [-0.08, -0.09], [0, 0]]) { const p = await panPt(2, x, z); await page.mouse.move(p.x, p.y, { steps: 14 }); await wait(80); }
+    await page.mouse.up(); await wait(250);
+    await shot(`cam-${label}-loaded`);
+    bad += await clips(label); await leave();
+  }
+});
+
+// Centre and the four corners, mid-stroke, each seen from four sides of the pan.
+await run('grid', async () => {
+  const cams = [['front', 0, 55, 0.42], ['left', -1.4, 35, 0.42], ['right', 1.3, 30, 0.45], ['low-back', 2.6, 18, 0.45]];
+  const spots = [['centre', 0, 0], ['far-left', -1, -1], ['far-right', 1, -1], ['near-left', -1, 1], ['near-right', 1, 1]];
+  for (const [cam, az, el, dist] of cams) {
+    for (const [label, sx, sz] of spots) {
+      await enter(4);
+      await view(az, el, dist); await wait(900);
+      const a = await panPt(4, sx * 0.075 - (sx || 1) * 0.03, sz * 0.082), b = await panPt(4, sx * 0.075, sz * 0.082);
+      await page.mouse.move(a.x, a.y, { steps: 6 }); await wait(300);
+      await page.mouse.down(); await wait(120);
+      await page.mouse.move(b.x, b.y, { steps: 12 }); await wait(120);
+      console.log(cam, label, JSON.stringify(await pose())); await shot(`grid-${cam}-${label}`);
+      await G(() => { window.__game.spoon.ml = 0; window.__game._syncSpoon(); });
+      await page.mouse.up(); await wait(250);
+      bad += await clips(`${cam} ${label}`); await leave();
+    }
+  }
+});
+
+// A full spoon carried back and dropped into a cup.
+await run('carry', async () => {
+  await view(0, 50, 1.3); await wait(800);
+  await page.keyboard.press('2');
+  const h = await G(() => window.__game.holeScreen(5));
+  await page.mouse.move(h.x, h.y, { steps: 5 }); await page.mouse.down();
+  await page.waitForFunction(() => window.__game.snapshot().holes[5].fill > 0.8, null, { timeout: 20000 }); await page.mouse.up();
+  await page.keyboard.press('Escape'); await wait(600);
+  await enter(0);
+  const a = await panPt(0, -0.04, -0.03); await page.mouse.move(a.x, a.y, { steps: 5 }); await page.mouse.down();
+  for (let k = 0; k < 10; k++) { const p = await panPt(0, k % 2 ? -0.04 : 0.04, -0.03 + k * 0.007); await page.mouse.move(p.x, p.y, { steps: 12 }); }
+  console.log('heaped', JSON.stringify(await pose())); await shot('carry-heaped-in-pan');
+  await page.mouse.up(); await wait(350); await shot('carry-lifting');
+  await wait(1300);
+  const steps = [[1, 'over-grill-edge'], [5, 'over-cup']];
+  for (const [i, label] of steps) { const p = await G((i) => window.__game.holeScreen(i), i); await page.mouse.move(p.x, p.y, { steps: 30 }); await wait(700); await shot(`carry-${label}`); }
+  await view(0.9, 12, 0.6); await wait(1200);
+  const p5 = await G(() => window.__game.holeScreen(5)); await page.mouse.move(p5.x, p5.y, { steps: 10 }); await wait(700);
+  console.log('carry', JSON.stringify(await pose())); await shot('carry-side-view');
+  bad += await clips('carry');
+  await page.mouse.down(); await wait(60); await page.mouse.up(); await wait(1500);
+  await shot('carry-dropped');
+  console.log('filling in cup', (await G(() => window.__game.snapshot())).holes[5].fillingMl);
+  bad += await clips('return to rest');
+});
+
+console.log('frames checked', await G(() => window.__frames), '| poses with clipping:', bad);
+console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].join('\n') : 'console errors: 0');
+await browser.close();

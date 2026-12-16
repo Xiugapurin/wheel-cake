@@ -1,0 +1,282 @@
+import * as THREE from 'three';
+import { LAYOUT } from './layout.js';
+import { SPOON } from './tools.js';
+
+const { clamp, smoothstep } = THREE.MathUtils;
+const P = LAYOUT.pans;
+const FLOOR = -0.088;        // filling is never dug below this (pan-local), so the pan floor stays covered
+const RIDGE_TOP = -0.005;
+const HAND = 0.9;            // the hand sits this far round to the right of the camera (rad)
+const PITCH_MAX = 1.25;
+const WALL_GAP = 0.004;
+const STICK = 0.42;          // share of the filling in the bowl's path that stays on the spoon
+const CRUISE = 0.07;         // height above the pan rims at which the spoon travels between places
+
+// Inner wall of a pan leans in toward the floor: its inset from the outer size at depth y.
+const wallInset = (y) => THREE.MathUtils.lerp(0.0132, 0.0196, clamp((-0.007 - y) / 0.0825, 0, 1));
+const wrap = (a) => a - Math.PI * 2 * Math.round(a / (Math.PI * 2));
+
+// Height of a pan's filling surface at pan-local (x, z).
+export function surfaceY(s, x, z) {
+  const pos = s.fill.geometry.attributes.position, nx = s.nx, nz = s.nz;
+  const fx = clamp((x / s.hx * 0.5 + 0.5) * nx, 0, nx - 1e-4), fz = clamp((z / s.hz * 0.5 + 0.5) * nz, 0, nz - 1e-4);
+  const ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz;
+  const y = (a, b) => pos.getY(b * (nx + 1) + a);
+  return (y(ix, iz) * (1 - tx) + y(ix + 1, iz) * tx) * (1 - tz) + (y(ix, iz + 1) * (1 - tx) + y(ix + 1, iz + 1) * tx) * tz;
+}
+
+// Poses the filling spoon in the hand. The pose is driven by what the hand is doing
+// (hovering, digging, dragging, lifting out, carrying) and then corrected so that no part
+// of the spoon is inside the pan walls or anything else on the stall.
+export class SpoonRig {
+  constructor({ tool, camRig, clearance }) {
+    this.tool = tool; this.cam = camRig; this.clearance = clearance;
+    const probes = tool.obj.userData.probes;
+    this.shank = probes.filter((p) => p.part === 'shank');
+    this.bowl = probes.filter((p) => p.part === 'bowl');
+    this.heapR = null;
+    this.c = tool.rest.pos.clone();
+    this.yaw = tool.rest.rot.y; this.pitch = tool.rest.rot.z; this.roll = tool.rest.rot.x;
+    this.m = new THREE.Vector2();
+    this.stroke = 0; this.aimPrev = null; this.carved = null;
+    this.inPan = false; this.active = false;
+    this._q = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YZX');
+    this._v = new THREE.Vector3(); this._o = new THREE.Vector3(); this._t = new THREE.Vector3();
+    this._x = new THREE.Vector3(); this._n = new THREE.Vector3(); this._z = new THREE.Vector3();
+    this._pts = [];
+  }
+
+  pickUp() {
+    const h = this.tool.holder;
+    this.c.copy(h.position);
+    this._e.setFromQuaternion(h.quaternion, 'YZX');
+    this.yaw = this._e.y; this.pitch = this._e.z; this.roll = this._e.x;
+    this.m.set(0, 0); this.aimPrev = null; this.carved = null; this.stroke = 0;
+    this.active = true;
+  }
+
+  // Half-extents of the heap riding on the bowl, so it is kept off the walls too.
+  setHeap(rx, rz) { this.heapR = rx > 0 ? { x: rx, z: rz } : null; }
+
+  _quat(yaw, pitch, roll) { return this._q.setFromEuler(this._e.set(roll, yaw, pitch, 'YZX')); }
+
+  _place(list, x, y, z, q, out) {
+    for (const s of list) {
+      const v = this._v.copy(s.p).applyQuaternion(q);
+      out.push({ x: x + v.x, y: y + v.y, z: z + v.z, r: s.r });
+    }
+    return out;
+  }
+
+  // Smallest forward pitch, at or above the one asked for, at which the shank clears the stall.
+  _clearPitch(x, y, z, yaw, pitch, roll, pad) {
+    const hm = this.clearance();
+    if (!hm) return pitch;
+    const bad = (p) => { this._pts.length = 0; return hm.sink(this._place(this.shank, x, y, z, this._quat(yaw, p, roll), this._pts), pad) > 0; };
+    if (!bad(pitch)) return pitch;
+    let lo = pitch, hi = pitch;
+    while (hi < PITCH_MAX) { hi = Math.min(PITCH_MAX, hi + 0.07); if (!bad(hi)) break; lo = hi; }
+    for (let i = 0; i < 5; i++) { const mid = (lo + hi) / 2; if (bad(mid)) lo = mid; else hi = mid; }
+    return hi;
+  }
+
+  // o: { mode: 'scoop' | 'carry' | 'rest', pan, aim: {x, z} pan-local, scraping, lifting,
+  //      room (ml the spoon can still take), full (0..1), carry: Vector3 }.
+  // Returns the filling taken this frame, in ml.
+  update(dt, o) {
+    const S = SPOON, k = 1 - Math.exp(-dt * 16), ka = 1 - Math.exp(-dt * 11);
+    const rest = this.tool.rest, rim = P.rimY, c = this.c, T = this._t;
+    const scoop = o.mode === 'scoop' && !!o.aim;
+    const yaw0 = this.cam.cur.az + HAND - Math.PI / 2;
+    let yawT = yaw0, pitchT = 0, rollT = 0, s = null, lx = 0, lz = 0;
+    const origin = this._o;
+
+    if (scoop) {
+      s = o.pan.userData.scoop;
+      o.pan.getWorldPosition(origin);
+      if (o.scraping) {
+        if (this.aimPrev) {
+          const dx = o.aim.x - this.aimPrev.x, dz = o.aim.z - this.aimPrev.z, d = Math.hypot(dx, dz);
+          if (d > 1e-5) {
+            this.stroke += d;
+            // Turns with distance travelled, so a still pointer leaves the pose alone.
+            const w = 1 - Math.exp(-d / 0.012);
+            this.m.x += (dx / d - this.m.x) * w; this.m.y += (dz / d - this.m.y) * w;
+          }
+        }
+        this.aimPrev = { x: o.aim.x, z: o.aim.z };
+      } else { this.aimPrev = null; this.stroke = 0; this.m.multiplyScalar(1 - ka); this.carved = null; }
+
+      if (o.scraping) {
+        // The stroke, seen from the hand (away from it / across it) and from the spoon itself
+        // (nose first / side first).
+        const sy = Math.sin(yaw0), cy = Math.cos(yaw0), sw = Math.sin(this.yaw), cw = Math.cos(this.yaw);
+        const away = -this.m.x * cy + this.m.y * sy, across = this.m.x * sy + this.m.y * cy;
+        const nose = -this.m.x * cw + this.m.y * sw, side = this.m.x * sw + this.m.y * cw, mag = this.m.length();
+        // The wrist turns so the handle trails a stroke away from the hand and lies across a
+        // stroke that passes in front of it; either way the bowl meets the filling nose or
+        // side first, never neck first.
+        yawT = yaw0 + (0.1 + 0.17 * away + 0.68 * across) * mag;
+        // Nose down to dig when pushing forward, flatter when the stroke is sideways.
+        pitchT = 0.34 * (1 - mag) + mag * (0.12 + 0.3 * Math.max(0, nose));
+        // The leading edge is rolled into the filling; dragged straight back, the spoon goes
+        // up on one edge and scrapes.
+        rollT = 0.6 * side + 0.35 * smoothstep(-nose, 0.6, 1);
+      } else if (!o.lifting) pitchT = 0.08;
+
+      const A = Math.max(S.a, this.heapR?.x ?? 0), B = Math.max(S.b, this.heapR?.z ?? 0);
+      const cw = Math.cos(this.yaw), sw = Math.sin(this.yaw);
+      const inset = wallInset(c.y - origin.y - S.a * Math.sin(Math.max(0, this.pitch)) - S.depth);
+      lx = P.w / 2 - inset - Math.hypot(A * cw, B * sw) - WALL_GAP;
+      lz = P.d / 2 - inset - Math.hypot(A * sw, B * cw) - WALL_GAP;
+      const ax = clamp(o.aim.x, -lx, lx), az = clamp(o.aim.z, -lz, lz);
+      let top = -Infinity, around = 0;
+      for (let i = 0; i < 8; i++) {
+        const t = i / 8 * Math.PI * 2, u = S.a * Math.cos(t), w = S.b * Math.sin(t);
+        const dx = u * cw + w * sw, dz = -u * sw + w * cw;
+        top = Math.max(top, surfaceY(s, ax + dx, az + dz));
+        around += surfaceY(s, ax + dx * 1.4, az + dz * 1.4) / 8;
+      }
+      top = Math.max(top, surfaceY(s, ax, az));
+      const tilt = Math.hypot(S.a * Math.sin(pitchT), S.b * Math.sin(rollT) * Math.cos(pitchT));
+      let ay;
+      if (o.scraping) {
+        const depth = (0.003 + 0.007 * (1 - Math.exp(-this.stroke / 0.035))) * (1 - 0.6 * o.full * o.full);
+        ay = Math.max(around - depth, FLOOR + 0.0005) + tilt;
+      } else ay = top + S.depth + tilt + (o.lifting ? 0.03 : 0.008);
+      T.set(origin.x + ax, origin.y + ay, origin.z + az);
+      pitchT = this._clearPitch(c.x, c.y, c.z, this.yaw, pitchT, this.roll, 0.007);
+    } else if (o.mode === 'rest') {
+      T.copy(rest.pos); yawT = rest.rot.y; pitchT = rest.rot.z; rollT = rest.rot.x;
+    } else T.copy(o.carry);
+
+    // Out of a pan: straight up first. Into a pan or onto the rest: across first, then down.
+    let kx = k, ty = T.y;
+    const far = Math.hypot(T.x - c.x, T.z - c.z);
+    if (this.inPan && !scoop) {
+      kx = k * clamp((c.y - rim - 0.04) / 0.02, 0, 1);
+      if (c.y > rim + 0.062) this.inPan = false;
+    }
+    if (scoop && !this.inPan) { if (far > 0.004) ty = Math.max(ty, rim + CRUISE); else this.inPan = true; }
+    const landing = o.mode === 'rest' && far <= 0.012;
+    if (o.mode === 'rest' && !landing) { ty = Math.max(ty, rim + CRUISE); pitchT = 0; }
+    c.x += (T.x - c.x) * kx; c.z += (T.z - c.z) * kx; c.y += (ty - c.y) * k;
+    this.yaw += wrap(yawT - this.yaw) * ka;
+    this.pitch += (pitchT - this.pitch) * ka;
+    this.roll += (rollT - this.roll) * ka;
+
+    let pitch = this.pitch, y = c.y, gained = 0;
+    const inside = scoop && this.inPan;
+    if (inside) { c.x = clamp(c.x, origin.x - lx, origin.x + lx); c.z = clamp(c.z, origin.z - lz, origin.z + lz); }
+    if (scoop) pitch = this._clearPitch(c.x, y, c.z, this.yaw, pitch, this.roll, 0.001);
+    const q = this._quat(this.yaw, pitch, this.roll);
+    if (inside) {
+      // The bowl only goes below the surface while it is digging, and never to the pan floor.
+      let rise = -Infinity, low = Infinity;
+      for (const b of this.bowl) {
+        const v = this._v.copy(b.p).applyQuaternion(q);
+        low = Math.min(low, v.y);
+        // Rim points sit on the lip of a fresh groove; only the underside is held clear.
+        if (b.p.y < 0) rise = Math.max(rise, surfaceY(s, c.x - origin.x + v.x, c.z - origin.z + v.z) - v.y);
+      }
+      if (!o.scraping) y = Math.max(y, origin.y + rise + 0.0002);
+      y = Math.max(y, origin.y + FLOOR + 0.0005 - low);
+    }
+    const hm = this.clearance();
+    if (hm && !landing) {
+      const pts = this._pts; pts.length = 0;
+      this._place(this.shank, c.x, y, c.z, q, pts);
+      if (!inside) {
+        // In transit the bowl and its heap count as one flat disc at the bowl's lowest point,
+        // so nothing thin can slip between sample points.
+        const X = this._x.set(1, 0, 0).applyQuaternion(q), Z = this._z.set(0, 0, 1).applyQuaternion(q);
+        pts.push({ x: c.x, y: y - S.depth - Math.hypot(S.a * X.y, S.b * Z.y), z: c.z, r: 0, reach: Math.max(S.a, this.heapR?.x ?? 0, this.heapR?.z ?? 0) });
+      }
+      const lift = hm.sink(pts, 0.001);
+      if (lift > 0) y += lift;
+    }
+    if (inside && o.scraping) gained = this._carve(s, c.x - origin.x, y - origin.y, c.z - origin.z, q, o.room);
+
+    const h = this.tool.holder;
+    h.position.set(c.x, y, c.z);
+    h.quaternion.copy(q);
+    if (landing && far < 0.0015 && Math.abs(c.y - T.y) < 0.0015 && Math.abs(this.pitch - pitchT) < 0.02) {
+      this.active = false;
+      h.position.copy(rest.pos); h.quaternion.setFromEuler(rest.rot);
+    }
+    return gained;
+  }
+
+  // Removes the filling the bowl has swept through since the last frame, so the groove is
+  // exactly where the bowl went. Most of it ends up on the spoon; the rest is pushed up
+  // around the bowl. Returns ml taken.
+  _carve(s, cx, cy, cz, q, room) {
+    const S = SPOON, pos = s.fill.geometry.attributes.position, nx = s.nx, nz = s.nz;
+    const X = this._x.set(1, 0, 0).applyQuaternion(q), N = this._n.set(0, 1, 0).applyQuaternion(q), Z = this._z.set(0, 0, 1).applyQuaternion(q);
+    const cell = (2 * s.hx / nx) * (2 * s.hz / nz), reach = S.a * 1.7;
+    const from = this.carved ?? { x: cx, y: cy, z: cz };
+    const steps = Math.max(1, Math.min(24, Math.ceil(Math.hypot(cx - from.x, cz - from.z) / 0.003)));
+    const col = (x) => (x / s.hx * 0.5 + 0.5) * nx, row = (z) => (z / s.hz * 0.5 + 0.5) * nz;
+    const ring = [];
+    let gained = 0;
+    for (let n = 1; n <= steps; n++) {
+      const t = n / steps, x = from.x + (cx - from.x) * t, y = from.y + (cy - from.y) * t, z = from.z + (cz - from.z) * t;
+      const i0 = Math.max(0, Math.floor(col(x - reach))), i1 = Math.min(nx, Math.ceil(col(x + reach)));
+      const j0 = Math.max(0, Math.floor(row(z - reach))), j1 = Math.min(nz, Math.ceil(row(z + reach)));
+      let removed = 0;
+      ring.length = 0;
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const v = j * (nx + 1) + i, px = pos.getX(v) - x, pz = pos.getZ(v) - z;
+        // Point of the bowl's rim plane straight above or below this vertex.
+        const qy = -(px * N.x + pz * N.z) / N.y;
+        const u = px * X.x + qy * X.y + pz * X.z, w = px * Z.x + qy * Z.y + pz * Z.z;
+        const r2 = (u / S.a) ** 2 + (w / S.b) ** 2;
+        if (r2 < 1) {
+          const to = Math.max(FLOOR, y + qy - S.depth * Math.sqrt(1 - r2) * N.y - 0.0008), was = pos.getY(v);
+          if (was > to) { removed += (was - to) * cell; pos.setY(v, to); }
+        } else if (r2 < 2.4) ring.push(v);
+      }
+      const take = Math.min(Math.max(0, room - gained), removed * STICK * 1e6);
+      gained += take;
+      if (ring.length) {
+        const up = Math.min(0.003, (removed - take * 1e-6) / (ring.length * cell));
+        for (const v of ring) { const was = pos.getY(v); if (was < RIDGE_TOP) pos.setY(v, Math.min(RIDGE_TOP, was + up)); }
+      }
+      if (s.chunks) this._takeChunks(s.chunks, x, y, z, X, N, Z);
+    }
+    // The neck parts the filling where it runs below the surface behind the bowl.
+    const cs = Math.cos(S.shankAngle), sn = Math.sin(S.shankAngle);
+    for (let d = 0; d < 0.07; d += 0.003) {
+      const a = S.shankAt + d * cs, b = d * sn;
+      const x = cx + X.x * a + N.x * b, y = cy + X.y * a + N.y * b - 0.003, z = cz + X.z * a + N.z * b;
+      if (y > RIDGE_TOP + 0.003) break;
+      const i0 = Math.max(0, Math.floor(col(x - 0.006))), i1 = Math.min(nx, Math.ceil(col(x + 0.006)));
+      const j0 = Math.max(0, Math.floor(row(z - 0.006))), j1 = Math.min(nz, Math.ceil(row(z + 0.006)));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const v = j * (nx + 1) + i;
+        if (Math.hypot(pos.getX(v) - x, pos.getZ(v) - z) < 0.006 && pos.getY(v) > y) pos.setY(v, Math.max(FLOOR, y));
+      }
+    }
+    this.carved = { x: cx, y: cy, z: cz };
+    pos.needsUpdate = true;
+    s.fill.geometry.computeVertexNormals();
+    return gained;
+  }
+
+  // Loose pieces lying where the bowl passes go with the spoon.
+  _takeChunks(chunks, x, y, z, X, N, Z) {
+    const S = SPOON, a = chunks.instanceMatrix.array;
+    let changed = false;
+    for (let k = 0; k < chunks.count; k++) {
+      const o = k * 16;
+      if (a[o] === 0 && a[o + 1] === 0 && a[o + 2] === 0) continue;
+      const px = a[o + 12] - x, pz = a[o + 14] - z;
+      const qy = -(px * N.x + pz * N.z) / N.y;
+      const u = px * X.x + qy * X.y + pz * X.z, w = px * Z.x + qy * Z.y + pz * Z.z;
+      if ((u / S.a) ** 2 + (w / S.b) ** 2 > 1.1 || a[o + 13] < y + qy - S.depth - 0.004) continue;
+      for (let e = 0; e < 11; e++) a[o + e] = 0;
+      changed = true;
+    }
+    if (changed) chunks.instanceMatrix.needsUpdate = true;
+  }
+}

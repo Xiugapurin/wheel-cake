@@ -1,0 +1,151 @@
+{
+ "textures": {
+  "aluminium_cast": [
+   "color.jpg",
+   "height.jpg",
+   "metalness.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "asphalt": [
+   "ao.jpg",
+   "color.jpg",
+   "height.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "bread_crust_atlas": [
+   "ao.jpg",
+   "color.jpg",
+   "normal.jpg"
+  ],
+  "cake_crumb_sponge": [
+   "ao.jpg",
+   "color.jpg",
+   "height.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "canvas_fabric": [
+   "ao.jpg",
+   "color.jpg",
+   "height.jpg",
+   "metalness.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "cardboard": [
+   "color.jpg",
+   "height.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "cast_iron": [
+   "color.jpg",
+   "height.jpg",
+   "metalness.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "copper_aged": [
+   "color.jpg",
+   "height.jpg",
+   "metalness.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "copper_clean": [
+   "color.jpg",
+   "height.jpg",
+   "metalness.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "kraft_paper": [
+   "color.jpg",
+   "height.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "metal_scratched": [
+   "color.jpg",
+   "height.jpg",
+   "metalness.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "painted_metal": [
+   "color.jpg",
+   "height.jpg",
+   "metalness.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "painted_metal_rusty": [
+   "ao.jpg",
+   "color.jpg",
+   "height.jpg",
+   "metalness.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "pavement_pavers": [
+   "ao.jpg",
+   "color.jpg",
+   "height.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "pavement_slabs": [
+   "ao.jpg",
+   "color.jpg",
+   "height.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "plastic_red": [
+   "color.jpg",
+   "height.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "rubber": [
+   "color.jpg",
+   "height.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "stainless_brushed": [
+   "color.jpg",
+   "height.jpg",
+   "metalness.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "tarp_woven": [
+   "color.jpg",
+   "height.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "wood_board": [
+   "ao.jpg",
+   "color.jpg",
+   "height.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ],
+  "wood_planks": [
+   "ao.jpg",
+   "color.jpg",
+   "height.jpg",
+   "normal.jpg",
+   "roughness.jpg"
+  ]
+ },
+ "hdri": [
+  "cobblestone_street_night_2k.hdr",
+  "golden_bay_2k.hdr",
+  "shanghai_bund_2k.hdr"
+ ]
+}

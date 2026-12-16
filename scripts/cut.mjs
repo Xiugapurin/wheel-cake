@@ -1,0 +1,180 @@
+// Cuts cakes open on the board through real mouse/keyboard input and checks that what runs
+// out follows doneness: raw > properly done > over-done. Saves a frame sequence per cake.
+// Usage: URL=http://127.0.0.1:5192/?shot=1 node scripts/cut.mjs [outPrefix]   (ONLY=raw,done,... to pick cases; BAKE=1 adds a cake baked through normal play)
+import { chromium } from 'playwright';
+
+const prefix = process.argv[2] ?? 'shots/cut/cut';
+const url = process.env.URL ?? 'http://127.0.0.1:5192/?shot=1';
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: Number(process.env.DPR ?? 1), ...(process.env.VIDEO ? { recordVideo: { dir: process.env.VIDEO, size: { width: 1440, height: 900 } } } : {}) });
+const page = await context.newPage();
+const errors = [];
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 500)); });
+page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
+await page.goto(url);
+await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
+await page.waitForTimeout(2500);
+
+const snap = () => page.evaluate(() => window.__game.snapshot());
+const cutting = async () => (await snap()).cutting;
+const prompt = () => page.evaluate(() => document.getElementById('prompts').innerText.replace(/\s+/g, ' '));
+const cursor = () => page.evaluate(() => document.getElementById('c').style.cursor);
+const shot = (label) => page.screenshot({ path: `${prefix}-${label}.png` });
+const close = async (label) => { const c = await page.evaluate(() => window.__game.cutting.cakeScreen()); await page.screenshot({ path: `${prefix}-${label}.png`, clip: { x: Math.max(0, c.x - 300), y: Math.max(0, c.y - 210), width: 600, height: 420 } }); };
+const click = async (p) => { await page.mouse.move(p.x, p.y, { steps: 8 }); await page.waitForTimeout(180); await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); };
+const waitFor = async (fn, label, max = 30000) => { const t0 = Date.now(); for (;;) { const s = await snap(); if (fn(s)) return s; if (Date.now() - t0 > max) throw new Error('timeout waiting for ' + label); await page.waitForTimeout(40); } };
+const hold = async (key, ms) => { await page.keyboard.down(key); await page.waitForTimeout(ms); await page.keyboard.up(key); };
+const check = (ok, msg) => { if (!ok) { failures.push(msg); console.log('  FAIL', msg); } };
+const failures = [];
+const AFTER = [0.3, 1, 3, 8];
+
+// Clicks tray cake `i`, changes the view, picks up the knife, cuts, and samples the flow at fixed times after the halves open.
+async function cut(label, i) {
+  const at = await page.evaluate((i) => { const c = window.__game.tray[i], p = c.group.position; return window.__game.worldScreen(p.x, p.y + c.h * 0.5, p.z); }, i);
+  await page.mouse.move(at.x, at.y, { steps: 8 }); await page.waitForTimeout(200);
+  check(await cursor() === 'grab', `${label}: grab cursor over the cake on the plate (got ${await cursor()})`);
+  await click(at);
+  await waitFor((s) => s.cutting.stage === 'whole', `${label} on the board`);
+  await page.waitForTimeout(1300);
+  check((await cutting()).viewing, `${label}: cutting view`);
+  await shot(`${label}-0-board`);
+  // The camera still answers to the keyboard and the wheel here.
+  const cam0 = await page.evaluate(() => ({ ...window.__dbg.rig.cur }));
+  await hold('ArrowLeft', 260); await hold('ArrowUp', 220); await page.mouse.wheel(0, -120);
+  await page.waitForTimeout(700);
+  const cam1 = await page.evaluate(() => ({ ...window.__dbg.rig.cur }));
+  check(Math.abs(cam1.az - cam0.az) > 0.1 && Math.abs(cam1.el - cam0.el) > 0.05 && cam1.dist < cam0.dist - 0.01, `${label}: view changes in the cutting view ${JSON.stringify([cam0, cam1])}`);
+  await shot(`${label}-1-view`);
+  await hold('ArrowRight', 180); await page.waitForTimeout(500);
+
+  const k = await page.evaluate(() => window.__game.cutting.knifeScreen());
+  await page.mouse.move(k.x, k.y, { steps: 8 }); await page.waitForTimeout(200);
+  check(await cursor() === 'grab', `${label}: grab cursor over the knife (got ${await cursor()})`);
+  await click(k);
+  await waitFor((s) => s.cutting.knife === 'held', `${label} knife in hand`);
+  const c = await page.evaluate(() => window.__game.cutting.cakeScreen());
+  await page.mouse.move(c.x, c.y, { steps: 12 }); await page.waitForTimeout(700);
+  console.log(`  prompt with knife: ${await prompt()}`);
+  await shot(`${label}-2-knife`);
+  await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up();
+  const t0 = Date.now();
+  for (const ms of [450, 800, 1150, 1500]) { await page.waitForTimeout(Math.max(0, ms - (Date.now() - t0))); await shot(`${label}-3-cut${ms}`); }
+  const out = { label, flow: {} };
+  for (const t of AFTER) {
+    const s = await waitFor((s) => (s.cutting.flow?.sinceOpen ?? 0) >= t, `${label} +${t}s`, 40000);
+    await page.waitForTimeout(250);
+    out.flow[t] = (await cutting()).flow;
+    await shot(`${label}-4-after${t}s`);
+    if (t === 1 || t === 8) await close(`${label}-4-close${t}s`);
+    if (t === 1) { out.cake = s.cutting.cake; await page.mouse.move(c.x + 260, c.y - 40, { steps: 10 }); }
+  }
+  const f = out.flow;
+  console.log(`  ${label}: doneness ${out.cake.doneness}  filling μ=${out.cake.viscosity} Pa·s τy=${out.cake.yieldStress} Pa  batter μ=${out.cake.batterViscosity} Pa·s (${out.cake.rawBatterMl} ml raw)`);
+  for (const t of AFTER) console.log(`    +${t}s: released ${f[t].releasedMl} ml, spread ${f[t].spreadCm2} cm² (board ${f[t].boardAreaCm2}, faces ${f[t].faceAreaCm2}), front ${f[t].frontMm} mm, on board ${f[t].boardMl} ml`);
+  // Look at the cut from the other side and from above.
+  await page.mouse.wheel(0, -200);
+  await hold('ArrowRight', 500); await page.waitForTimeout(700); await close(`${label}-5-side`);
+  await hold('ArrowUp', 600); await page.waitForTimeout(700); await close(`${label}-6-top`);
+  await hold('ArrowDown', 900); await hold('ArrowLeft', 900); await page.waitForTimeout(800); await close(`${label}-7-low`);
+  await page.keyboard.press('Escape');
+  await waitFor((s) => s.cutting.knife === 'rest', `${label} knife down`);
+  await page.waitForTimeout(250);
+  console.log(`  prompt after putting the knife down: ${await prompt()}`);
+  await page.keyboard.press('Escape');
+  await waitFor((s) => !s.cutting.viewing, `${label} left the view`);
+  await page.waitForTimeout(900);
+  return out;
+}
+const spawn = async (o) => {
+  const i = await page.evaluate((o) => window.__dbg.spawnCake(o), o);
+  await page.waitForFunction((i) => window.__game.tray[i] && !window.__game.tray[i].moving, i, { timeout: 20000 });
+  await page.waitForTimeout(300);
+  return i;
+};
+
+const only = process.env.ONLY?.split(',');
+const want = (k) => !only || only.includes(k);
+const CASES = { raw: 0.3, done: 1.0, over: 1.65 };
+const results = {};
+for (const [label, done] of Object.entries(CASES)) {
+  if (!want(label)) continue;
+  console.log(`custard, doneness ${done}`);
+  const i = await spawn({ done, flavor: 'custard', fillingMl: 34 });
+  results[label] = await cut(label, i);
+}
+if (results.raw && results.done && results.over) {
+  for (const t of [3, 8]) {
+    const a = results.raw.flow[t], b = results.done.flow[t], c = results.over.flow[t];
+    check(a.spreadCm2 > b.spreadCm2 && b.spreadCm2 > c.spreadCm2, `spread at +${t}s ordered raw > done > over (${a.spreadCm2} / ${b.spreadCm2} / ${c.spreadCm2})`);
+    check(a.releasedMl > b.releasedMl && b.releasedMl > c.releasedMl, `released at +${t}s ordered raw > done > over (${a.releasedMl} / ${b.releasedMl} / ${c.releasedMl})`);
+    check(a.frontMm >= b.frontMm && b.frontMm >= c.frontMm, `front at +${t}s ordered (${a.frontMm} / ${b.frontMm} / ${c.frontMm})`);
+  }
+  check(results.raw.cake.viscosity < results.done.cake.viscosity && results.done.cake.viscosity < results.over.cake.viscosity, 'viscosity rises with doneness');
+  console.log(`spread +3s  raw/done/over: ${results.raw.flow[3].spreadCm2} / ${results.done.flow[3].spreadCm2} / ${results.over.flow[3].spreadCm2} cm²`);
+  console.log(`spread +8s  raw/done/over: ${results.raw.flow[8].spreadCm2} / ${results.done.flow[8].spreadCm2} / ${results.over.flow[8].spreadCm2} cm²`);
+}
+if (want('redbean')) {
+  console.log('red bean, doneness 1.0');
+  results.redbean = await cut('redbean', await spawn({ done: 1.0, flavor: 'redbean', fillingMl: 34 }));
+  if (results.done) check(results.redbean.flow[8].releasedMl < results.done.flow[8].releasedMl, 'red bean paste moves less than custard at the same doneness');
+}
+if (want('heaped')) {
+  console.log('custard, heaped spoon, doneness 0.88');
+  results.heaped = await cut('heaped', await spawn({ done: 0.95, lidDone: 0.8, flavor: 'custard', fillingMl: 64 }));
+}
+if (process.env.BAKE) {
+  // One custard cake made the ordinary way: oil, pour, fill, close, bake, plate. Then cut it.
+  console.log('custard, baked through normal play');
+  const hole = (i) => page.evaluate((i) => window.__game.holeScreen(i), i);
+  const tap = async (p) => { await click(p); await page.waitForTimeout(800); };
+  const pourTo = async (i, level) => { const p = await hole(i); await page.mouse.move(p.x, p.y, { steps: 6 }); await page.mouse.down(); await waitFor((s) => s.holes[i].fill >= level, `fill ${i}`, 30000); await page.mouse.up(); };
+  await page.evaluate(() => { const r = window.__dbg.rig; r.goal = { az: 0, el: 52 * Math.PI / 180, dist: 0.85 }; r.panGoal.set(0, 0, 0); });
+  await page.waitForTimeout(1500);
+  await page.keyboard.press('1');
+  let p = await hole(5); await page.mouse.move(p.x, p.y, { steps: 4 }); await page.mouse.down(); await page.waitForTimeout(400);
+  p = await hole(9); await page.mouse.move(p.x, p.y, { steps: 18 }); await page.waitForTimeout(400); await page.mouse.up();
+  await page.keyboard.press('2');
+  await pourTo(5, 0.85); await pourTo(9, 0.85);
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { const r = window.__dbg.rig; r.goal = { az: -0.1, el: 52 * Math.PI / 180, dist: 1.28 }; r.panGoal.set(-0.25, 0, 0.05); });
+  await page.waitForTimeout(1500);
+  const pan = () => page.evaluate(() => { const v = new window.__dbg.THREE.Vector3(); window.__game.pans[1].getWorldPosition(v); return window.__game.worldScreen(v.x, v.y - 0.02, v.z); });
+  await tap(await pan()); await page.waitForTimeout(1200);
+  const q = await pan();
+  await page.mouse.move(q.x - 120, q.y - 40, { steps: 5 }); await page.mouse.down();
+  for (let k = 0; k < 5; k++) await page.mouse.move(q.x + (k % 2 ? -120 : 120), q.y - 40 + k * 22, { steps: 14 });
+  await page.mouse.up(); await page.waitForTimeout(1800);
+  console.log(`  spoon ${(await snap()).spoonMl} ml`);
+  await tap(await hole(5));
+  await page.evaluate(() => { const r = window.__dbg.rig; r.goal = { az: 0, el: 52 * Math.PI / 180, dist: 0.85 }; r.panGoal.set(0, 0, 0); });
+  await waitFor((s) => s.holes[9].done >= 0.75, 'lid golden', 240000);
+  await page.keyboard.press('3');
+  await tap(await hole(9)); await tap(await hole(5));
+  await waitFor((s) => s.holes[5].done >= 1.0, 'base golden', 240000);
+  await tap(await hole(5));
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => { const r = window.__dbg.rig; r.goal = { ...r.home }; });
+  await waitFor((s) => s.tray >= 1, 'cake on the plate');
+  await page.waitForFunction(() => window.__game.tray.every((c) => !c.moving));
+  await page.waitForTimeout(1200);
+  results.baked = await cut('baked', (await snap()).tray - 1);
+  console.log(`  baked cake: ${JSON.stringify(results.baked.cake)}`);
+}
+if (want('z')) {
+  // Z eats whatever is on the board.
+  const before = (await snap()).tray;
+  const i = await spawn({ done: 1.0, flavor: 'chocolate', fillingMl: 30 });
+  const at = await page.evaluate((i) => { const c = window.__game.tray[i], p = c.group.position; return window.__game.worldScreen(p.x, p.y + c.h * 0.5, p.z); }, i);
+  await click(at);
+  await waitFor((s) => s.cutting.stage === 'whole', 'whole cake on the board');
+  await page.keyboard.press('z');
+  await waitFor((s) => s.cutting.stage === 'empty', 'board eaten');
+  await page.waitForTimeout(1000);
+  check((await snap()).tray === before, 'an eaten cake does not come back to the plate');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+}
+console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].join('\n') : 'console errors: 0');
+console.log(failures.length ? `FAILED (${failures.length}):\n  ` + failures.join('\n  ') : 'all checks passed');
+await context.close();
+await browser.close();
+process.exit(failures.length || errors.length ? 1 : 0);

@@ -1,0 +1,47 @@
+{
+  "loops": {
+    "sizzle": "sizzle.mp3",
+    "burner": "burner.mp3",
+    "market": "market.mp3",
+    "pour": "pour.mp3"
+  },
+  "shots": {
+    "hiss": [
+      "hiss-1.mp3",
+      "hiss-2.mp3",
+      "hiss-3.mp3"
+    ],
+    "plop": [
+      "plop-1.mp3",
+      "plop-2.mp3",
+      "plop-3.mp3"
+    ],
+    "thud": [
+      "thud-1.mp3",
+      "thud-2.mp3",
+      "thud-3.mp3"
+    ],
+    "tick": [
+      "tick-1.mp3",
+      "tick-2.mp3",
+      "tick-3.mp3"
+    ],
+    "clink": [
+      "clink-1.mp3",
+      "clink-2.mp3",
+      "clink-3.mp3"
+    ],
+    "tear": [
+      "tear-1.mp3",
+      "tear-2.mp3"
+    ],
+    "brush": [
+      "brush-1.mp3",
+      "brush-2.mp3"
+    ],
+    "eat": [
+      "eat-1.mp3",
+      "eat-2.mp3"
+    ]
+  }
+}
