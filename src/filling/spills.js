@@ -21,7 +21,7 @@ export class Drops {
       const g = runThrough(extractSurface(bits.map(([v, x, y, z], j) => Object.assign(makePart(i, v, x, y, z), { seed: 40 + i * 9 + k * 3 + j })), { cell: 0.0013 })).geometry;
       const m = new THREE.InstancedMesh(g, getFillingMaterial(), MAX);
       g.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(MAX).fill(1), 1));
-      m.count = 0; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.name = 'drops';
+      m.count = 0; m.visible = false; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.name = 'drops';
       scene.add(m);
       return m;
     }));
@@ -69,7 +69,7 @@ export class Drops {
       o.updateMatrix(); m.setMatrixAt(i, o.matrix);
       m.geometry.attributes.aFade.array[i] = d.down > KEEP ? 1 - (d.down - KEEP) / FADE : 1;
     }
-    this.meshes.forEach((m, f) => { if (!n[f] && !m.count) return; m.count = n[f]; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aFade.needsUpdate = true; });
+    this.meshes.forEach((m, f) => { if (!n[f] && !m.count) return; m.count = n[f]; m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; m.geometry.attributes.aFade.needsUpdate = true; });
   }
 }
 

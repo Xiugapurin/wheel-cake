@@ -234,7 +234,7 @@ await run('carry', async () => {
 // so it runs at full speed.
 await run('amount', async () => {
   await G(() => { window.__clipOn = false; window.__clipLog = []; });
-  await page.keyboard.press('Escape'); await wait(1200);
+  await page.keyboard.press('Escape'); await page.keyboard.press('r'); await wait(1200);
   const fail = (ok, msg) => { if (!ok) { bad++; console.log('  FAIL', msg); } };
   const level = (pan) => G((pan) => { const s = window.__game.pans[pan].userData.scoop, p = s.fill.geometry.attributes.position; let low = 0; for (let v = 0; v < p.count; v++) low = Math.max(low, s.level[v] - p.getY(v)); return +(low * 1000).toFixed(1); }, pan);
   const state = () => G(() => { const s = window.__game.snapshot(); return { ml: s.spoonMl, flavors: s.spoonFlavors, shed: s.shedMl, drops: s.drops }; });

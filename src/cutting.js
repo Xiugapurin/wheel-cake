@@ -19,8 +19,7 @@ const HAND = 0.3;                 // the knife is held turned this far toward th
 const OPEN = { angle: 0.4, apart: 0.0065, wedge: 0.0011 };
 const CRUMB_DENSITY = 550;        // kg/m³, a set batter cake; its weight bears on the filling
 const lin = (c) => new THREE.Color(c).convertSRGBToLinear();
-
-const FREE_ML = 34;                // more filling than this mostly stays put when a cake is opened
+const FREE_ML = 34;               // more filling than this mostly stays put when a cake is opened
 
 const shellsOf = (cake) => [cake.base, cake.lid].filter((s) => s?.isShell);
 // Mean doneness of the cake, weighted by how much batter each shell holds.
@@ -258,7 +257,7 @@ export class CuttingStation {
       }, () => {
         grp.scale.set(1, 1, 1);
         g.sound.tear();
-        const cut = it.cut = this._split(it);
+        const cut = it.cut = this._split(it, t);
         this._release(it);
         const [h0, h1] = cut.halves;
         const y0 = top - dent, depth = y0 - 0.0004;
@@ -295,17 +294,17 @@ export class CuttingStation {
   _prepare(it, tangent) {
     this.board.updateMatrixWorld(true);
     it.job = enqueue(cutCake(it.cake, new THREE.Matrix4().copy(this.board.matrixWorld).invert(), tangent, this.crumbDetail), (cut) => {
-      cut.tangent = tangent.clone(); it.ready = cut;
+      it.ready = cut;
       this.ooze.renderer.initTexture(cut.map);
     });
   }
   // Replaces the whole cake by its two halves, standing exactly where it stood.
-  _split(it) {
+  _split(it, tangent) {
     finishJob(it.job);
     const cut = it.ready;
     this.game.dyn.remove(it.cake.group);
     for (const h of cut.halves) this.board.add(h);
-    cut.hinge = it.cake.r + 0.004;
+    cut.tangent = tangent.clone(); cut.hinge = it.cake.r + 0.004;
     return cut;
   }
   // Halves swing open like a book hinged at the far end of the cut, and slide apart.
