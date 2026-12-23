@@ -42,7 +42,7 @@ Headless Chrome paces `requestAnimationFrame` irregularly and stalls after a fra
 
 - `window.__ready` — true once textures are loaded and shaders compiled.
 - `window.__game` — the `Game` instance (`tool`, cup state, `spoon`, …).
-- `window.__dbg` — `scene`, `camera`, `rig`, `renderer`, `composer`, `stall`, `grill`, `batter`, `cutting`, `fps`, `idle`, `THREE`, and `spawnCake(opts)` to place a finished cake, or any part of one, without baking it (options in `src/cutting.js`).
+- `window.__dbg` — `scene`, `camera`, `rig`, `renderer`, `composer`, `stall`, `grill`, `batter`, `cutting`, `fps`, `idle`, `jobStats` and `skinStats` (longest single slices of filling and cutting work, in ms), `THREE`, and `spawnCake(opts)` to place a finished cake, or any part of one, without baking it (options in `src/cutting.js`).
 
 URL parameters:
 

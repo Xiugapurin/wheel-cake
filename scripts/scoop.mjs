@@ -69,6 +69,8 @@ await page.evaluate(() => {
   };
   window.__clip = () => {
     S.holder.updateMatrixWorld(true);
+    // Only what the spoon's own box touches can be inside it.
+    const own = new T.Box3().setFromObject(S.holder).expandByScalar(0.002), near = solid.filter((m) => m.geometry.boundingBox.intersectsBox(own));
     const dynamic = []; g.dyn.traverse((o) => { if (o.isMesh) dynamic.push(o); });
     const fills = g.pans.map((p) => p.userData.scoop.fill);
     const hits = [];
@@ -78,7 +80,7 @@ await page.evaluate(() => {
       for (const [p, q] of edges(o, part === 'bowl' ? 160 : 90)) {
         const d = q.clone().sub(p), len = d.length(); if (len < 1e-6) continue;
         rc.set(p, d.normalize()); rc.far = len; rc.near = 0;
-        const h = rc.intersectObjects(solid, false)[0] ?? rc.intersectObjects(dynamic, false)[0];
+        const h = rc.intersectObjects(near, false)[0] ?? rc.intersectObjects(dynamic, false)[0];
         if (h) { hits.push(`${part}>${h.object.userData.tag ? names[h.object.userData.tag[h.faceIndex]] : 'cake'}@${h.point.toArray().map((v) => v.toFixed(3)).join(',')}`); continue; }
         // Only the wooden handle is required to stay out of the filling.
         if (part === 'handle') { const f = rc.intersectObjects(fills, false)[0]; if (f) hits.push(`handle>filling@${f.point.toArray().map((v) => v.toFixed(3)).join(',')}`); }
@@ -202,11 +204,14 @@ await run('grid', async () => {
 // A full spoon carried back and dropped into a cup.
 await run('carry', async () => {
   await view(0, 50, 1.3); await wait(800);
+  // The spoon is at rest while the batter is poured; testing it then only slows the pour down.
+  await G(() => { window.__clipOn = false; });
   await page.keyboard.press('2');
   const h = await G(() => window.__game.holeScreen(5));
   await page.mouse.move(h.x, h.y, { steps: 5 }); await page.mouse.down();
   await page.waitForFunction(() => window.__game.snapshot().holes[5].fill > 0.8, null, { timeout: 20000 }); await page.mouse.up();
   await page.keyboard.press('Escape'); await wait(600);
+  await G(() => { window.__clipOn = true; });
   await enter(0);
   const a = await panPt(0, -0.04, -0.03); await page.mouse.move(a.x, a.y, { steps: 5 }); await page.mouse.down();
   for (let k = 0; k < 10; k++) { const p = await panPt(0, k % 2 ? -0.04 : 0.04, -0.03 + k * 0.007); await page.mouse.move(p.x, p.y, { steps: 12 }); }

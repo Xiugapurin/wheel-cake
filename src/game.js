@@ -287,10 +287,16 @@ export class Game {
     this.drops.add(p, pos, vel, (d) => this._land(d));
   }
   // Where a falling blob comes down; whatever can take it in does (see Drops.add).
-  _land({ p, pos }) {
+  _land({ p, pos, vel }) {
     for (const root of this.pans) {
       const s = root.userData.scoop, o = root.position, x = pos.x - o.x, z = pos.z - o.z;
-      if (Math.abs(x) > s.hx || Math.abs(z) > s.hz) continue;
+      if (Math.abs(x) > LAYOUT.pans.w / 2 || Math.abs(z) > LAYOUT.pans.d / 2) continue;
+      if (Math.abs(x) > s.hx || Math.abs(z) > s.hz) {
+        // On the rounded rim: it slips in.
+        const k = 0.25 / Math.hypot(x, z), rim = o.y + p.r * 0.5;
+        if (pos.y < rim) { pos.y = rim; vel.set(-x * k, 0, -z * k); }
+        return -1;
+      }
       if (pos.y > o.y - 0.03) return -1;
       // A stray flavour just sinks in; a pan stays what its label says.
       dropInto(s, x, z, root.userData.pan === p.f ? p.v : p.v * 0.3);
@@ -301,6 +307,13 @@ export class Game {
       let hole = null, d = Infinity;
       for (const h of this.holes) { const k = Math.hypot(pos.x - h.pos.x, pos.z - h.pos.z); if (k < d) { d = k; hole = h; } }
       const open = d < CAKE_R * 0.92 && !hole.busy && !hole.shell?.lid, pile = open ? hole.shell?.filling ?? hole.filling : null;
+      const s = hole.shell, wide = Math.max(CAKE_R, s?.filling?.reach ?? 0) + p.r * 0.5;
+      if (s?.lid && d < wide && pos.y - p.r < hole.pos.y + s.height + s.gap + s.lid.height) {
+        // Rolls off a closed cake instead of going through it.
+        const k = 1 / (d || 1);
+        vel.set((pos.x - hole.pos.x) * k * 0.3 || 0.3, Math.max(vel.y, -0.12), (pos.z - hole.pos.z) * k * 0.3);
+        if (pos.y - p.r > this.plateY) return -1;
+      }
       if (pos.y - p.r > this.plateY + (pile ? pile.top : 0)) return -1;
       if (open) {
         const at = this._pileOf(hole);
@@ -342,11 +355,14 @@ export class Game {
       if (pile) {
         pile.update(dt);
         if (pile.landing && pile.parts.some((p) => p.touched)) { pile.landing = false; this.sound.plop(); }
+        // Everything in it has rolled out again.
+        if (!pile.parts.length && !h.busy) { pile.dispose(); if (h.shell) h.shell.filling = null; else h.filling = null; }
       }
       if (h.spill) { h.spill.keepOut = Math.max(CAKE_R, pile?.reach ?? 0); h.spill.update(dt); }
     }
     this.held?.shell.filling?.update(dt);
-    for (const c of this.tray) c.base.filling?.update(dt);
+    for (const c of this.tray) this._tend(c, dt);
+    if (this.cutting.item && !this.cutting.item.cut) this._tend(this.cutting.item.cake, dt);
     this.drops.update(dt);
     this.healIn = (this.healIn ?? 0) - dt;
     if (this.healIn <= 0) {
@@ -494,6 +510,13 @@ export class Game {
   }
 
   // ---------- tray ----------
+  // Lets a plated heap that is still sagging come to rest, and measures it again once it has.
+  _tend(cake, dt) {
+    const pile = cake.base.filling;
+    if (!pile || pile.asleep) return;
+    pile.update(dt);
+    if (pile.asleep) { const { h, r } = this._asCake(cake.base); Object.assign(cake, { h, r }); }
+  }
   // Everything that is one piece on the display plate, however little of a cake it is.
   _asCake(s, flip = false) {
     const pile = s.filling, lean = s.lid ? CAKE_DIM.R * Math.sin(s.lean ?? 0) : 0;
@@ -547,7 +570,6 @@ export class Game {
   _heldToTray() {
     const s = this.held.shell; this.held = null;
     this._fly(this._asCake(s, s.isShell && !s.filling));
-    this.stats.made++;
   }
   _fly(cake) {
     let spot = this.tray.length < 60 ? this._place(cake) : null;

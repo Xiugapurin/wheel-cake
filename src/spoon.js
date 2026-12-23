@@ -9,6 +9,7 @@ const RIDGE_TOP = -0.005;
 const HAND = 0.9;            // the hand sits this far round to the right of the camera (rad)
 const PITCH_MAX = 1.25;
 const WALL_GAP = 0.004;
+const CORNER = 0.02;         // radius of a pan's upright corners, on the generous side
 const STICK = 0.86;          // share of the filling in the bowl's path that stays on the spoon
 const HEAL = 0.0035;         // how fast a dug pan closes up again (m/s)
 const CRUISE = 0.07;         // height above the pan rims at which the spoon travels between places
@@ -258,15 +259,22 @@ export class SpoonRig {
     return gained;
   }
 
-  // The pan's walls as planes in the spoon's own frame, so a heap is squeezed in by them.
+  // The pan's walls and floor as planes in the spoon's own frame, so a heap is squeezed in by them.
   _fence(walls, pan, y, q) {
     walls.length = 0;
     if (pan) this.lastPan = pan;
     if (!this.inPan || !this.lastPan) return;
-    const o = this.lastPan.getWorldPosition(this._o), inset = wallInset(-0.007) + 0.002, inv = this._qi.copy(q).invert(), c = this.c;
-    for (const [nx, nz, at] of [[1, 0, o.x - P.w / 2 + inset], [-1, 0, -(o.x + P.w / 2 - inset)], [0, 1, o.z - P.d / 2 + inset], [0, -1, -(o.z + P.d / 2 - inset)]]) {
-      walls.push({ n: new THREE.Vector3(nx, 0, nz).applyQuaternion(inv), d: at - nx * c.x - nz * c.z });
+    const o = this.lastPan.getWorldPosition(this._o), inv = this._qi.copy(q).invert(), c = this.c;
+    // Each wall leans in as it goes down, and the corners are rounded.
+    const lean = (wallInset(-0.0895) - wallInset(-0.007)) / 0.0825, gap = 0.0012, hx = P.w / 2 - wallInset(-0.007) - gap, hz = P.d / 2 - wallInset(-0.007) - gap, round = CORNER * (Math.SQRT2 - 1);
+    for (let k = 0; k < 8; k++) {
+      const a = k * Math.PI / 4, nx = -Math.cos(a), nz = -Math.sin(a), far = Math.abs(nx) * hx + Math.abs(nz) * hz - (k % 2 ? round : 0);
+      const n = this._v.set(nx, lean, nz).normalize(), l = Math.hypot(1, lean);
+      // In world space: nx·x + lean·(y + 0.007) + nz·z >= -far, all measured from the pan's origin.
+      const d = (-far - lean * 0.007 + nx * o.x + lean * o.y + nz * o.z) / l;
+      walls.push({ d: d - n.x * c.x - n.y * y - n.z * c.z, n: n.clone().applyQuaternion(inv) });
     }
+    walls.push({ d: o.y + FLOOR - y, n: new THREE.Vector3(0, 1, 0).applyQuaternion(inv) });
   }
 
   // Removes the filling the bowl has swept through since the last frame, so the groove is

@@ -89,7 +89,7 @@ function rest(p, y, grip) {
 // ---------- skins ----------
 // A moving pile gets a coarse skin at once; the fine one it comes to rest with is worked out a
 // few milliseconds per frame.
-export const skinStats = { live: 0 };
+export const skinStats = { live: 0 };        // longest a coarse one has taken (ms)
 let spent = 0;                       // ms of coarse skins drawn this frame
 export const newFrame = () => { spent = 0; };
 export const skinCell = (ml) => clamp(Math.cbrt(ml) * 0.00035, 0.00095, 0.0021);
@@ -218,7 +218,7 @@ export class Pile {
 
   _mould = (v) => {
     if (this.closed) return;
-    const rho = Math.hypot(v.x, v.z), inCup = this.plate !== null || this.bare;
+    const rho = Math.hypot(v.x, v.z);
     if (this.bare) {
       const y = Math.max(v.y, 0.0002), w = wallAt(y) - 0.0004;
       // Pressed against the cup it takes the cup's shape, down to the rounded corner of its floor.
@@ -226,7 +226,7 @@ export class Pile {
       else if (y < GRILL.holeDepth && rho > w - 0.004) { if (rho > w) { v.x *= w / rho; v.z *= w / rho; } const e = clamp((Math.min(rho, w) - w + 0.004) / 0.004, 0, 1); v.y = Math.max(y, 0.004 * (1 - Math.sqrt(1 - e * e))); } else v.y = y;
       if (y >= GRILL.holeDepth && rho > w) v.y = Math.max(v.y, GRILL.holeDepth + 0.0002);
     } else if (rho < CAKE_R) v.y = Math.max(v.y, -0.003);
-    else if (inCup && this.plate !== null) v.y = Math.max(v.y, this.plate + 0.0002);
+    else if (this.plate !== null) v.y = Math.max(v.y, this.plate + 0.0002);
   };
 
   update(dt) {
@@ -264,6 +264,7 @@ export class Pile {
   _buried = (x, y, z) => { const c = this.closed; return Math.hypot(x, z) < CAKE_R - 0.004 && c.k > 0.7 ? true : Math.hypot(x, z) < CAKE_R - 0.001 && Math.abs(y - c.mid) > c.gap / 2; };
   // A rough skin right now. With several piles on the move at once the later ones wait their turn.
   sketch() {
+    if (!this.parts.length) { this.asleep = true; return this._show(null); }
     if (spent > 7 && this.mesh && !this.closed) return;
     const t = performance.now();
     this._show(runThrough(extractSurface(this.parts, this._options(skinCell(this.ml) * 1.55, 'live'))));

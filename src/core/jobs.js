@@ -1,6 +1,7 @@
 // Work that is too long for one frame, written as generators and run a slice at a time, in order.
 const queue = [];
 
+// Longest a frame's worth of queued work has taken, and the longest wait for a job needed at once (ms).
 export const jobStats = { slice: 0, forced: 0 };
 
 export function enqueue(gen, done) {

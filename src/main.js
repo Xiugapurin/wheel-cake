@@ -19,6 +19,8 @@ import { CuttingStation, spawnCake } from './cutting.js';
 import { initCakeAssets } from './cake.js';
 import { LAYOUT } from './layout.js';
 import { GRILL } from './config.js';
+import { jobStats } from './core/jobs.js';
+import { skinStats } from './filling/pile.js';
 
 const canvas = document.getElementById('c');
 const params = new URLSearchParams(location.search);
@@ -303,7 +305,7 @@ function bakeLocalEnvironment(hdri) {
 }
 
 window.__game = game;
-window.__dbg = { scene, camera, rig, renderer, composer, stall, grill, batter, cutting, spawnCake: (o) => spawnCake(game, o), get fps() { return fps; }, get idle() { return idle; }, THREE };
+window.__dbg = { scene, camera, rig, renderer, composer, stall, grill, batter, cutting, spawnCake: (o) => spawnCake(game, o), get fps() { return fps; }, get idle() { return idle; }, jobStats, skinStats, THREE };
 
 (async () => {
   let hdri = null;
