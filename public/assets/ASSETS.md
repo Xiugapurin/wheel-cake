@@ -57,7 +57,7 @@ Poly Haven: `propane_tank`, `small_lpg_tank`, `lightbulb_01`, `pull_chain_light_
 
 ## Audio (Freesound, CC0)
 
-Files in `audio/`, listed in `audio/manifest.json`. Source audio is the Freesound HQ mp3 preview of each sound; every sound page was checked to state "Creative Commons 0". Loops are normalised to about -23 LUFS, one-shots to -3 dBFS peak (mono, except `market.mp3` which is stereo).
+Files in `audio/`, listed in `audio/manifest.json`. Source audio is the Freesound HQ mp3 preview of each sound; every sound page was checked to state "Creative Commons 0". Loops are normalised to about -23 LUFS, one-shots to -3 dBFS peak (mono, except `market.mp3` which is stereo). The `cut-*` files are bread being cut unless listed as stand-ins below; they start between two knife strokes and are peak-limited so that every class is about equally loud.
 
 | File | Freesound id | Title | Author | URL | License | Stretch used (source seconds, output length) |
 |---|---|---|---|---|---|---|
@@ -80,11 +80,26 @@ Files in `audio/`, listed in `audio/manifest.json`. Source audio is the Freesoun
 | `clink-1.mp3` | 741353 | Metal Clank (Putting a Spoon into a Pan) | Mish7913 | https://freesound.org/people/Mish7913/sounds/741353/ | CC0 1.0 | 0.17–0.80 s (0.63 s) |
 | `clink-2.mp3` | 418520 | put_down_a_fork.wav | 14FPanskaKremenakova_Marie | https://freesound.org/people/14FPanskaKremenakova_Marie/sounds/418520/ | CC0 1.0 | 2.03–2.28 s (0.25 s) |
 | `clink-3.mp3` | 199454 | Utensil Hit FF383.aif | martinimeniscus | https://freesound.org/people/martinimeniscus/sounds/199454/ | CC0 1.0 | 0.64–0.90 s (0.27 s) |
-| `tear-1.mp3` | 406336 | crunch crispy breadbun | Slowmote | https://freesound.org/people/Slowmote/sounds/406336/ | CC0 1.0 | 0.62–1.32 s (0.70 s) |
-| `tear-2.mp3` | 398763 | banana - tear 05.wav | Anthousai | https://freesound.org/people/Anthousai/sounds/398763/ | CC0 1.0 | 0.00–0.52 s (0.52 s) |
+| `cut-raw-1.mp3` | 680447 | slime - squishing sounds | rubberduck9999 | https://freesound.org/people/rubberduck9999/sounds/680447/ | CC0 1.0 | 47.14–48.28 s (1.14 s) |
+| `cut-raw-2.mp3` | 680447 | slime - squishing sounds | rubberduck9999 | https://freesound.org/people/rubberduck9999/sounds/680447/ | CC0 1.0 | 59.30–60.44 s (1.14 s) |
+| `cut-soft-1.mp3` | 272223 | bread slice serrated knife cut and rip | spanrucker | https://freesound.org/people/spanrucker/sounds/272223/ | CC0 1.0 | 2.44–3.58 s (1.14 s) |
+| `cut-soft-2.mp3` | 142299 | bread slicing.wav | fryzu82 | https://freesound.org/people/fryzu82/sounds/142299/ | CC0 1.0 | 2.76–3.90 s (1.14 s) |
+| `cut-golden-1.mp3` | 476275 | cutting bread.wav | thomas_tamica | https://freesound.org/people/thomas_tamica/sounds/476275/ | CC0 1.0 | 9.10–10.24 s (1.14 s) |
+| `cut-golden-2.mp3` | 272223 | bread slice serrated knife cut and rip | spanrucker | https://freesound.org/people/spanrucker/sounds/272223/ | CC0 1.0 | 6.66–7.80 s (1.14 s) |
+| `cut-crusty-1.mp3` | 487030 | Bread Knife Cutting Sourdough Bread | RobertWedderburn | https://freesound.org/people/RobertWedderburn/sounds/487030/ | CC0 1.0 | 0.50–1.64 s (1.14 s) |
+| `cut-crusty-2.mp3` | 487030 | Bread Knife Cutting Sourdough Bread | RobertWedderburn | https://freesound.org/people/RobertWedderburn/sounds/487030/ | CC0 1.0 | 3.05–4.19 s (1.14 s) |
+| `cut-crusty-3.mp3` | 429493 | Cortando pão // Cutting Bread (Studio) | Cabelin_Brabo | https://freesound.org/people/Cabelin_Brabo/sounds/429493/ | CC0 1.0 | 7.94–9.08 s (1.14 s) |
+| `cut-charred-1.mp3` (strokes) | 508053 | Knife Scraping Toast | ibiles1 | https://freesound.org/people/ibiles1/sounds/508053/ | CC0 1.0 | 16.15–17.29 s (1.14 s) |
+| `cut-charred-1.mp3` (crunch, mixed in) | 443469 | Crisp Crunch.m4a | Yin_Yang_Jake007 | https://freesound.org/people/Yin_Yang_Jake007/sounds/443469/ | CC0 1.0 | 3.16–4.30 s (1.14 s) |
+| `cut-charred-2.mp3` (strokes) | 508053 | Knife Scraping Toast | ibiles1 | https://freesound.org/people/ibiles1/sounds/508053/ | CC0 1.0 | 13.43–14.57 s (1.14 s) |
+| `cut-charred-2.mp3` (crunch, mixed in) | 543462 | 200088_RossJuterbock_Breaking Crackerbread.wav | RossJuterbock | https://freesound.org/people/RossJuterbock/sounds/543462/ | CC0 1.0 | 14.89–16.03 s (1.14 s) |
+| `cut-wet-1.mp3` | 680447 | slime - squishing sounds | rubberduck9999 | https://freesound.org/people/rubberduck9999/sounds/680447/ | CC0 1.0 | 46.21–47.35 s (1.14 s) |
+| `cut-wet-2.mp3` | 538713 | Wet spaghetti being squashed FOODIngr.wav | JoshvanHansen | https://freesound.org/people/JoshvanHansen/sounds/538713/ | CC0 1.0 | 4.77–5.91 s (1.14 s) |
+| `crack-1.mp3` | 443469 | Crisp Crunch.m4a | Yin_Yang_Jake007 | https://freesound.org/people/Yin_Yang_Jake007/sounds/443469/ | CC0 1.0 | 0.59–0.95 s (0.36 s) |
+| `crack-2.mp3` | 543462 | 200088_RossJuterbock_Breaking Crackerbread.wav | RossJuterbock | https://freesound.org/people/RossJuterbock/sounds/543462/ | CC0 1.0 | 9.86–10.22 s (0.36 s) |
 | `brush-1.mp3` | 409608 | Pincel en lienzo | Pipe98x | https://freesound.org/people/Pipe98x/sounds/409608/ | CC0 1.0 | 0.70–1.27 s (0.57 s) |
 | `brush-2.mp3` | 409608 | Pincel en lienzo | Pipe98x | https://freesound.org/people/Pipe98x/sounds/409608/ | CC0 1.0 | 0.07–0.55 s (0.48 s) |
 | `eat-1.mp3` | 320675 | eating a croissant 01.wav | inbeeld | https://freesound.org/people/inbeeld/sounds/320675/ | CC0 1.0 | 0.35–1.25 s (0.90 s) |
 | `eat-2.mp3` | 365550 | Eating a sandwich.mp3 | Caitlin_100 | https://freesound.org/people/Caitlin_100/sounds/365550/ | CC0 1.0 | 1.40–2.40 s (1.00 s) |
 
-Stand-ins, since no closer CC0 recording was found: `pour.mp3` is a bucket of thick liquid spilt onto water (not batter), `tear-1` is a crusty bread bun being squeezed, `tear-2` is a banana peel being torn, `brush-*` are paint-brush strokes on canvas, `eat-*` are a croissant and a sandwich being eaten, `market.mp3` is a Taipei daytime traditional market (Muzha Market), not a night market.
+Stand-ins, since no closer CC0 recording was found: `pour.mp3` is a bucket of thick liquid spilt onto water (not batter), `cut-raw-*` and `cut-wet-1` are slime being squeezed and `cut-wet-2` is wet spaghetti being squashed (not batter or filling), `cut-charred-*` are a knife scraping toast mixed with a rice cracker or crackerbread breaking (not a burnt cake), `crack-*` are the same two crackers, `brush-*` are paint-brush strokes on canvas, `eat-*` are a croissant and a sandwich being eaten, `market.mp3` is a Taipei daytime traditional market (Muzha Market), not a night market.

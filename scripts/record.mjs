@@ -168,8 +168,6 @@ const board = await G(() => window.__game.cutting.cakeScreen());
 await move(board, 30); await pause(600);
 await page.mouse.down(); await pause(70); await page.mouse.up();
 await page.waitForFunction(() => (window.__game.snapshot().cutting.flow?.sinceOpen ?? 0) >= 2.5, null, { timeout: 20000 });
-// The held knife hangs over the cut, so put it down to show the filling running out.
-await page.keyboard.press('Escape');
 await page.mouse.move(board.x + 360, board.y + 160, { steps: 30 });
 await wheel(-100, 3);
 await hold(['ArrowLeft'], 300);

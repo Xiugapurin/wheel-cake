@@ -10,6 +10,7 @@ import { SpoonLoad } from './filling/load.js';
 import { Drops, PlateSpill } from './filling/spills.js';
 import { HeightMap } from './clearance.js';
 import { runJobs } from './core/jobs.js';
+import { PourAim } from './pour.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const TOOL_KEYS = { 1: 'oil', 2: 'batter', 3: 'pick' };
@@ -56,6 +57,7 @@ export class Game {
     this.confirm = new Confirm(document.getElementById('confirm'));
 
     this._buildStream();
+    this.pourAim = new PourAim({ scene, center: gc, holes: this.holes, batter, stream: this.stream });
     this._buildTrayHit();
     this._bind();
     cutting.attach(this);
@@ -625,6 +627,12 @@ export class Game {
     this.local = [lx, lz];
     const over = this.ray.intersectObjects(this.grill.hits, false)[0];
     this.hover = over ? over.object.userData.hole : -1;
+    if (this.tool === 'batter') {
+      const a = this.pourAim;
+      a.aim(this.ray.ray);
+      this.overPlate = a.on;
+      if (a.on) this.local = [a.point.x - this.gc.x, a.point.z - this.gc.z];
+    }
   }
 
   update(dt) {
@@ -690,7 +698,8 @@ export class Game {
     const b = this.batter, on = this.acting && this.overPlate && this.mode === 'grill';
     const [u, v] = b.uvOf(this.local[0], this.local[1]);
     b.brush = on && this.tool === 'oil' ? { u, v, rate: 5 } : null;
-    b.pour = on && this.tool === 'batter' ? { u, v, rate: POUR_RATE } : null;
+    // Batter is laid along the path since the last frame, so a quick drag leaves an unbroken line.
+    b.pour = on && this.tool === 'batter' && this.pourAim.ready ? { u, v, u0: b.pour?.u ?? u, v0: b.pour?.v ?? v, rate: POUR_RATE } : null;
     this.pouring = !!b.pour;
     this.sound.pourLevel = this.pouring ? 1 : 0;
     this.pourTilt += ((this.acting && this.tool === 'batter' ? 1 : 0) - this.pourTilt) * (1 - Math.exp(-dt * 9));
@@ -736,14 +745,21 @@ export class Game {
       if (t.id !== this.tool) {
         t.holder.position.lerp(t.rest.pos, sRest);
         q.setFromEuler(t.rest.rot); t.holder.quaternion.slerp(q, sRest);
+        if (t.id === 'batter') this.pourAim.rest();
         continue;
       }
       target.copy(this.cursor); target.y = this.plateY + t.hover;
       const e = t.carryRot.clone();
       if (t.id === 'batter') {
+        // The body hangs to the viewer's right of the spout from every side, off the target.
+        e.y += this.rig.cur.az;
         e.z = -0.2 + this.pourTilt * 0.5;
         target.y -= this.pourTilt * 0.03;
+        this.pourAim.tip(this.cursor, dt, target);
         target.y += this._potLift(t, target, q.setFromEuler(e));
+        this.pourAim.carry(t.holder, target, dt);
+        t.holder.quaternion.slerp(q, s);
+        continue;
       }
       if (t.id === 'oil') {
         const over = this.acting && this.overPlate;
@@ -765,29 +781,33 @@ export class Game {
       g.position.lerp(target, s);
       q.setFromEuler(new THREE.Euler(0.22 * this.held.lift, 0, 0.12 * this.held.lift)); g.quaternion.slerp(q, s);
     }
-    // Batter stream from the spout tip down to whatever it lands on.
-    const st = this.stream;
-    if (this.pouring) {
-      const tip = this.tools.batter.holder.position;
-      const surf = this.hover >= 0 ? this.plateY - GRILL.holeDepth + Math.max(0, this.batter.stats[this.hover].level) : this.plateY;
-      st.visible = true;
-      st.position.copy(tip);
-      const w = 0.0042 + 0.0006 * Math.sin(this.time * 31);
-      st.scale.set(w, Math.max(0.005, tip.y - surf), w);
-    } else st.visible = false;
+    this.pourAim.draw(dt, { held: this.tool === 'batter', pouring: this.pouring, tip: this.tools.batter.holder.position, time: this.time });
+  }
+
+  // Every cake and heap on the grill and the display plate, as an upright cylinder.
+  _standing() {
+    const out = this.tray.map((c) => ({ x: c.x, z: c.z, r: c.r, top: c.y + c.h }));
+    for (const h of this.holes) {
+      const s = h.shell, pile = s ? s.filling : h.filling;
+      if (!s && !pile) continue;
+      const heap = pile ? (s ? h.pos.y : 0) + pile.group.position.y + pile.top : 0;
+      out.push({ x: h.pos.x, z: h.pos.z, r: Math.max(CAKE_R, pile?.reach ?? 0), top: Math.max(heap, s ? h.pos.y + s.height + (s.lid ? s.gap + s.lid.height : 0) : 0) });
+    }
+    return out;
   }
 
   // How far the pot, posed at `at` with rotation `q`, must rise to clear everything under it.
   _potLift(t, at, q) {
-    const pts = this._potPts ??= [], v = new THREE.Vector3(), pad = 0.005, hm = this.clearance;
+    const pts = this._potPts ??= [], v = new THREE.Vector3(), pad = 0.005, hm = this.clearance, standing = this._standing();
     pts.length = 0;
     let need = 0;
     for (const s of t.obj.userData.probes) {
       v.copy(s.p).applyQuaternion(q).add(at);
       if (hm) pts.push({ x: v.x, y: v.y, z: v.z, r: s.r });
       else need = Math.max(need, this.plateY + pad - (v.y - s.r));
+      for (const c of standing) if (Math.hypot(v.x - c.x, v.z - c.z) < c.r + s.r + pad) need = Math.max(need, c.top + pad - (v.y - s.r));
     }
-    return Math.max(0, hm ? hm.sink(pts, pad) : need);
+    return Math.max(need, hm ? hm.sink(pts, pad) : 0);
   }
 
   // Keyboard actions only; what the mouse can do is shown by the cursor.

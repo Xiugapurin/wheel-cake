@@ -30,11 +30,11 @@ The bar at the bottom of the screen lists only the keys that do something right 
 | Reset view | R |
 | Pick up a tool | 1 oil brush, 2 batter pot, 3 skewer, or click the tool on the counter |
 | Oil the griddle | Hold the brush and press-drag over the griddle; release to stop |
-| Pour batter | Hold the batter pot and press-drag over the griddle; where and how much is up to you |
+| Pour batter | Hold the batter pot and press-drag over the griddle; a cross marks where the batter will land. Where and how much is up to you |
 | Scoop filling | Click a filling tub to zoom in, then press-drag to scrape. The spoon digs in along the drag direction; the longer you scrape, the deeper it goes and the more comes up. There is no limit, but an overloaded spoon sheds filling over its rim until it can carry the rest. Release to carry it back to the griddle; clicking another tub on the way adds that flavour on top |
 | Add filling | With a loaded spoon, click a cup: on batter, on a baked shell, on filling already there, or straight into an empty cup. Add as many spoonfuls of as many flavours as you like |
 | Lift a shell / close a cake / move to the tray | Click a cup with the skewer. A shell comes out with whatever filling is on it, and filling without a shell comes out on its own; click the display tray to lay it down as it is, or another shell to close the two into a cake |
-| Cut a cake | With no tool in hand, click anything on the display tray (a cake, a single shell, a lump of filling) to move it to the cutting board; press 4 (or click the knife) to pick up the knife, then click the cake |
+| Cut a cake | With no tool in hand, click anything on the display tray (a cake, a single shell, a lump of filling) to move it to the cutting board; press 4 (or click the knife) to pick up the knife, then click the cake. The knife goes back to its place after the cut |
 | Eat a cake | Z while a cake is on the board |
 | Put a cake back on the tray | Click an uncut cake on the board while not holding the knife |
 | Put down the tool / leave the board | Esc |
