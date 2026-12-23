@@ -149,7 +149,7 @@ export class SpoonRig {
 
   // o: { mode: 'scoop' | 'carry' | 'rest', pan, aim: {x, z} pan-local, scraping, lifting,
   //      load (the SpoonLoad in the bowl), carry: Vector3, roll (how far it is turned over while carried),
-  //      over (height to stay above on the way to the rest) }.
+  //      up (how much higher than needed it goes), standing (what is in the way: { x, z, r, top }) }.
   // Returns true when the load has been moved along with the bowl.
   update(dt, o) {
     const S = SPOON, k = 1 - Math.exp(-dt * 16), ka = 1 - Math.exp(-dt * 11);
@@ -227,8 +227,15 @@ export class SpoonRig {
     }
     if (scoop && !this.inPan) { if (far > 0.004) ty = Math.max(ty, rim + CRUISE); else this.inPan = true; }
     const landing = o.mode === 'rest' && far <= 0.012;
-    if (o.mode === 'rest' && !landing) { ty = Math.max(ty, rim + CRUISE, o.over); pitchT = 0; }
+    if (o.mode === 'rest' && !landing) { ty = Math.max(ty, rim + CRUISE); pitchT = 0; }
     if (o.mode === 'rest') kx = Math.min(kx, BACK * dt / Math.max(far, 1e-6));
+    if (!this.inPan && !landing) {
+      const way = this._way(o.standing, T, far);
+      ty = Math.max(ty, way.over);
+      if (far > 1e-6) kx = Math.min(kx, way.free / far);
+    }
+    ty += o.up ?? 0;
+    this.arrived = far < 0.006 && c.y > ty - 0.006;
     c.x += (T.x - c.x) * kx; c.z += (T.z - c.z) * kx; c.y += (ty - c.y) * k;
     this.yaw += wrap(yawT - this.yaw) * ka;
     this.pitch += (pitchT - this.pitch) * ka;
@@ -276,6 +283,25 @@ export class SpoonRig {
       h.position.copy(rest.pos); h.quaternion.setFromEuler(rest.rot);
     }
     return fed;
+  }
+
+  // What is in the way to T, `far` away: how high the spoon has to be to pass over all of it, and
+  // how far it can go at the height it has now. The bowl with its heap counts as a flat disc.
+  _way(standing, T, far) {
+    const c = this.c, q = this.tool.holder.quaternion, v = this._v, ux = far > 1e-6 ? (T.x - c.x) / far : 0, uz = far > 1e-6 ? (T.z - c.z) / far : 0;
+    let over = 0, free = Infinity;
+    const pass = (x, z, low, reach) => {
+      for (const s of standing) {
+        const dx = s.x - c.x - x, dz = s.z - c.z - z, R = s.r + reach, along = dx * ux + dz * uz, t = clamp(along, 0, far);
+        if (Math.hypot(dx - ux * t, dz - uz * t) >= R) continue;
+        over = Math.max(over, s.top + low + 0.0175);
+        if (c.y - low > s.top + 0.006) continue;
+        free = Math.min(free, Math.max(0, along - Math.sqrt(Math.max(0, R * R - dx * dx - dz * dz + along * along))));
+      }
+    };
+    pass(0, 0, SPOON.depth, Math.max(SPOON.a, this.heapR?.x ?? 0, this.heapR?.z ?? 0) + 0.003);
+    for (const p of this.shank) { v.copy(p.p).applyQuaternion(q); pass(v.x, v.z, p.r - v.y, p.r + 0.003); }
+    return { over, free };
   }
 
   // The pan's walls and floor as planes in the spoon's own frame, so a heap is squeezed in by them.

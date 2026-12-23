@@ -741,19 +741,14 @@ export class Game {
     if (this.tipping && !this._takes(this.tipping.hole)) { this.tipping = null; this._emptySpoon(); }
     const sp = this.spoon, tip = this.tipping, held = this.tool === 'fill' || !!tip, scoop = !tip && held && this.mode === 'scoop';
     const carry = this.cursor.clone(); carry.y = this.plateY + this.tools.fill.hover;
-    // Over a heap or a cake the spoon rides higher, and on its way back to the rest it does not
-    // come down until it is past them.
-    const standing = this._standing(), over = (p, gap) => standing.reduce((y, c) => (Math.hypot(c.x - p.x, c.z - p.z) < c.r + CAKE_R ? Math.max(y, c.top + gap) : y), 0);
     if (tip) { carry.x = tip.hole.pos.x; carry.z = tip.hole.pos.z; }
-    carry.y = Math.max(carry.y, over(carry, 0.03)) + (tip?.up ?? 0);
     this.fed = this.spoonRig.update(dt, {
       mode: !held ? 'rest' : scoop ? 'scoop' : 'carry',
       pan: scoop ? this.pans[this.pan] : null, aim: scoop ? this.scoopPt : null,
-      scraping: scoop && this.scraping, lifting: this.leave > 0, load: sp, carry, roll: tip?.over ? 2.8 : 0, over: held ? 0 : over(this.tools.fill.holder.position, 0.03),
+      scraping: scoop && this.scraping, lifting: this.leave > 0, load: sp, carry, roll: tip?.over ? 2.8 : 0, up: tip?.up, standing: this._standing(true),
     });
     if (!tip) return;
-    const at = this.tools.fill.holder.position;
-    tip.over ||= Math.hypot(at.x - carry.x, at.z - carry.z) < 0.006 && at.y > carry.y - 0.006;
+    tip.over ||= this.spoonRig.arrived;
     // Not before nothing but air is under the filling: the bowl's lip would go through it.
     const fall = this.spoonRig.roll > 2.2 ? sp.letGo(dt) : 0;
     if (fall) { this._pourSpoon(tip.hole, fall); this.tipping = null; }
@@ -851,10 +846,12 @@ export class Game {
     this.pourAim.draw(dt, { held: this.tool === 'batter', pouring: this.pouring, tip: this.tools.batter.holder.position, time: this.time });
   }
 
-  // Every cake and heap on the grill and the display plate, as an upright cylinder.
-  _standing() {
+  // Every cake and heap on the grill and the display plate, as an upright cylinder; with `spills`
+  // also the filling that lies on the grill plate itself.
+  _standing(spills = false) {
     const out = this.tray.map((c) => ({ x: c.x, z: c.z, r: c.r, top: c.y + c.h }));
     for (const h of this.holes) {
+      if (spills && h.spill) out.push({ x: h.pos.x, z: h.pos.z, r: h.spill.reach, top: this.plateY + h.spill.top });
       const s = h.shell, pile = s ? s.filling : h.filling;
       if (!s && !pile) continue;
       const heap = pile ? (s ? h.pos.y : 0) + pile.group.position.y + pile.top : 0;

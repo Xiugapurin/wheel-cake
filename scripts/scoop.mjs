@@ -233,6 +233,42 @@ await run('carry', async () => {
   bad += await clips('return to rest');
 });
 
+// A grill covered in heaps and spilled filling: the loaded spoon is swept across it, and put away
+// from several places so that its way back leads over all of it. What lies there is at rest, so
+// every vertex of the spoon is held against a height map of it, on every frame at full speed.
+await run('over', async () => {
+  await G(() => { window.__clipOn = false; });
+  await view(0, 50, 1.3); await wait(800);
+  const to = async (i, steps) => { const p = await G((i) => window.__game.holeScreen(i), i); await page.mouse.move(p.x, p.y, { steps }); };
+  const stock = (ml) => G((ml) => { const g = window.__game, sp = g.spoon; if (g.tool !== 'fill') g.selectTool('fill'); sp.empty(); if (ml) sp.stock('chocolate', ml); }, ml);
+  for (const i of [4, 5, 2]) { await to(i, 5); await stock(390); await wait(2200); await page.mouse.down(); await page.mouse.up(); await wait(1800); }
+  await wait(1500);
+  console.log('on the grill', await G(() => window.__game.holes.map((h) => `${h.i}: ${Math.round((h.filling?.top ?? 0) * 1000)}/${Math.round((h.spill?.top ?? 0) * 1000)}`).join('  ')), 'mm (heap/spill)');
+  await G(() => {
+    const g = window.__game, T = window.__dbg.THREE, C = 0.002, map = new Map(), v = new T.Vector3(), key = (x, z) => Math.floor(x / C) * 4096 + Math.floor(z / C);
+    g.dyn.updateMatrixWorld(true);
+    g.dyn.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position; for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k).applyMatrix4(o.matrixWorld); const q = key(v.x, v.z); if (v.y > (map.get(q) ?? -9)) map.set(q, v.y); } });
+    window.__over = { frames: 0, deep: -9, at: null };
+    const tick = () => {
+      const S = g.tools.fill.holder, r = window.__over; r.frames++; S.updateMatrixWorld(true);
+      S.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position; for (let k = 0; k < p.count; k++) { v.fromBufferAttribute(p, k).applyMatrix4(o.matrixWorld); const d = (map.get(key(v.x, v.z)) ?? -9) - v.y; if (d > r.deep) { r.deep = d; r.at = [o.parent === g.spoon.group ? 'load' : o.geometry.type, ...v.toArray().map((q) => +q.toFixed(3))]; } } });
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const judge = async (what) => {
+    const r = await G(() => { const r = window.__over; window.__over = { frames: 0, deep: -9, at: null }; return r; }), mm = +(r.deep * 1000).toFixed(1);
+    console.log(`  ${what.padEnd(34)} ${String(r.frames).padStart(4)} frames, ${mm > 0 ? `${mm} mm into it at ${r.at}` : r.deep < -1 ? 'never above any' : `${-mm} mm clear`}`);
+    if (mm > 0 || r.frames < 10) { bad++; console.log(`    FAIL ${what}: the spoon stays clear of what lies on the grill`); }
+  };
+  for (const [ml, label] of [[0, 'empty'], [110, 'loaded']]) {
+    await to(7, 3); await stock(ml); await wait(900); await judge(`${label}, picked up`);
+    for (const [i, steps] of [[4, 3], [7, 2], [0, 2], [11, 2], [4, 6], [3, 4]]) { await to(i, steps); await wait(350); await judge(`${label}, swept to cup ${i}`); }
+    await shot(`over-${label}`);
+  }
+  for (const i of [3, 7, 11, 6, 1]) { await to(i, 4); await stock(0); await wait(900); await judge(`picked up to cup ${i}`); await page.keyboard.press('Escape'); await wait(1300); await judge(`put away from cup ${i}`); }
+});
+
 // How filling gets onto the spoon, looked at on every single frame of real strokes: it has to come
 // in where it lay in the tub, never through the air, never upward by itself. Not ray-tested.
 await run('enter', async () => {
