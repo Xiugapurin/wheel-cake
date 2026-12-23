@@ -2,9 +2,12 @@ import * as THREE from 'three';
 import { LAYOUT } from './layout.js';
 import { GRILL, FLAVORS } from './config.js';
 import { buildBoard, buildKnife, KNIFE } from './knife.js';
-import { Ooze, Reservoir, fillingRheology, batterRheology, FACE, FOOT_R } from './ooze.js';
+import { Ooze, Reservoir, mixRheology, batterRheology, FACE } from './ooze.js';
 import { cutCake, capMaterial } from './cutgeo.js';
-import { Shell, makeDollop, squash, initCakeAssets, CAKE_DIM } from './cake.js';
+import { Shell, Bare, initCakeAssets, CAKE_DIM } from './cake.js';
+import { Pile, blend, closedShape, getFillingMaterial, splitPortions } from './filling/pile.js';
+import { FLAVOR_INDEX } from './filling/look.js';
+import { enqueue, finishJob } from './core/jobs.js';
 import { texSet } from './core/materials.js';
 import { easeInOut, easeOut, easeOutBack } from './fx.js';
 
@@ -17,9 +20,13 @@ const OPEN = { angle: 0.4, apart: 0.0065, wedge: 0.0011 };
 const CRUMB_DENSITY = 550;        // kg/m³, a set batter cake; its weight bears on the filling
 const lin = (c) => new THREE.Color(c).convertSRGBToLinear();
 
+const FREE_ML = 34;                // more filling than this mostly stays put when a cake is opened
+
+const shellsOf = (cake) => [cake.base, cake.lid].filter((s) => s?.isShell);
 // Mean doneness of the cake, weighted by how much batter each shell holds.
 export function cakeDoneness(cake) {
-  const shells = [cake.base, cake.lid].filter(Boolean);
+  const shells = shellsOf(cake);
+  if (!shells.length) return cake.base.done;
   return shells.reduce((a, s) => a + s.done * s.fill, 0) / shells.reduce((a, s) => a + s.fill, 0);
 }
 
@@ -161,6 +168,7 @@ export class CuttingStation {
     this._dismiss();
     const at = g.tray.indexOf(cake);
     if (at >= 0) g.tray.splice(at, 1);
+    g._settleTray();
     cake.moving = true;
     const it = this.item = { cake, stage: 'flying', cut: null, info: this._describe(cake) };
     const grp = cake.group, p0 = grp.position.clone(), p1 = this.center.clone();
@@ -221,11 +229,8 @@ export class CuttingStation {
 
   // What the cake is made of, and how its insides will behave when it is opened.
   _describe(cake) {
-    const dollop = cake.base.filling, flavor = dollop?.userData.flavor ?? null, ml = dollop?.userData.ml ?? 0;
-    const done = cakeDoneness(cake);
-    const fill = fillingRheology(flavor ?? 'custard', done);
-    const shells = [cake.base, cake.lid].filter(Boolean);
-    return { doneness: done, flavor, fillingMl: ml, filling: fill, shells: shells.map((s) => ({ done: s.done, fill: s.fill })), heat: 1 };
+    const pile = cake.base.filling, flavors = pile?.flavors ?? {}, done = cakeDoneness(cake);
+    return { doneness: done, flavor: pile?.flavor ?? null, flavors, fillingMl: pile?.ml ?? 0, filling: mixRheology(flavors, done), shells: shellsOf(cake).map((s) => ({ done: s.done, fill: s.fill })), heat: 1 };
   }
 
   // ---------- the cut ----------
@@ -238,6 +243,8 @@ export class CuttingStation {
     const at = (y, slide, roll = 0) => this._pose(this._v.copy(c).addScaledVector(t, slide).setY(c.y + y), a, roll);
     const grp = cake.group, q1 = new THREE.Quaternion().setFromAxisAngle(UP, a - Math.PI / 2);
     it.info.heat = Math.exp(-Math.max(0, g.time - (cake.t0 ?? g.time)) / 150);
+    // The halves are made while the knife is still on its way down.
+    this._prepare(it, t);
 
     // Over the middle of the cake and down onto the crust.
     T.add(0.3, (k) => {
@@ -251,7 +258,7 @@ export class CuttingStation {
       }, () => {
         grp.scale.set(1, 1, 1);
         g.sound.tear();
-        const cut = it.cut = this._split(it, t);
+        const cut = it.cut = this._split(it);
         this._release(it);
         const [h0, h1] = cut.halves;
         const y0 = top - dent, depth = y0 - 0.0004;
@@ -285,19 +292,25 @@ export class CuttingStation {
     }, easeInOut);
   }
 
-  // Replaces the whole cake by its two halves, standing exactly where it stood.
-  _split(it, tangent) {
-    const cake = it.cake;
+  _prepare(it, tangent) {
     this.board.updateMatrixWorld(true);
-    const cut = cutCake(cake, new THREE.Matrix4().copy(this.board.matrixWorld).invert(), tangent, this.crumbDetail);
-    this.game.dyn.remove(cake.group);
+    it.job = enqueue(cutCake(it.cake, new THREE.Matrix4().copy(this.board.matrixWorld).invert(), tangent, this.crumbDetail), (cut) => {
+      cut.tangent = tangent.clone(); it.ready = cut;
+      this.ooze.renderer.initTexture(cut.map);
+    });
+  }
+  // Replaces the whole cake by its two halves, standing exactly where it stood.
+  _split(it) {
+    finishJob(it.job);
+    const cut = it.ready;
+    this.game.dyn.remove(it.cake.group);
     for (const h of cut.halves) this.board.add(h);
-    cut.tangent = tangent.clone();
+    cut.hinge = it.cake.r + 0.004;
     return cut;
   }
   // Halves swing open like a book hinged at the far end of the cut, and slide apart.
   _open(cut, k, wedge, squashY) {
-    const t = cut.tangent, n = cut.normal, pivot = this._v.copy(t).multiplyScalar(-(CAKE_DIM.R + 0.006));
+    const t = cut.tangent, n = cut.normal, pivot = this._v.copy(t).multiplyScalar(-cut.hinge);
     cut.halves.forEach((h, i) => {
       const s = i === 0 ? 1 : -1, ang = s * OPEN.angle * k, ca = Math.cos(ang), sa = Math.sin(ang);
       const off = s * (wedge + OPEN.apart * k);
@@ -312,7 +325,7 @@ export class CuttingStation {
   _smear(k) {
     const it = this.item, m = this.knife.userData.smear, info = it.info;
     if (!info.smear) {
-      const col = it.cake.base.filling ? it.cake.base.filling.material.color.clone() : lin('#ecdca4');
+      const col = it.cake.base.filling ? it.cake.base.filling.color : lin('#ecdca4');
       if (info.rawMl > 0.5) col.lerp(lin('#ecdca4'), THREE.MathUtils.clamp(info.rawMl / (info.rawMl + info.fillingMl + 1e-6), 0, 0.8));
       // Runny insides coat the blade; a stiff paste only leaves a streak.
       const wet = THREE.MathUtils.clamp(1.15 - Math.log10(Math.max(1, info.filling.tau)) * 0.28, 0.3, 0.95);
@@ -326,31 +339,36 @@ export class CuttingStation {
   // Sets up what will run out of the two halves and starts the films.
   _release(it) {
     const { cake, cut, info } = it;
-    const dollop = cake.base.filling, flavor = FLAVORS.find((f) => f.id === info.flavor) ?? null;
-    const sq = squash(info.fillingMl), gap = cake.gap ?? 0;
+    const pile = cake.base.filling, gap = cake.gap ?? 0;
+    const a = cake.lid ? closedShape(info.fillingMl).reach : pile?.reach || CAKE_DIM.R;
+    // A big heap mostly holds itself up; only so much of it is free to run.
+    const free = Math.min(info.fillingMl, FREE_ML) + Math.max(0, info.fillingMl - FREE_ML) * 0.25;
     const push = cake.lid ? CRUMB_DENSITY * 9.81 * cake.lid.height * (gap > 0 ? 1 : 0.3) : 0;
     const mk = () => {
-      const fill = new Reservoir({ volume: info.fillingMl * 1e-6 / 2, area: Math.PI * sq.a * sq.a / 2, depth: 0.6 * sq.a, width: 2 * sq.a, ...info.filling, push, confined: !!cake.lid });
+      const fill = new Reservoir({ volume: free * 1e-6 / 2, area: Math.PI * a * a / 2, depth: 0.6 * a, width: 2 * a, ...info.filling, push, confined: !!cake.lid });
       const raw = cut.sections.map((sec, k) => {
         const thick = Math.max(0, sec.thick - sec.cooked), r = Math.max(0.001, CAKE_DIM.R - sec.cooked);
         // Only the part of the wet layer that shows on the face is there to drain; the filling has pushed the rest aside.
         const open = thick > 0 ? Math.min(1, (k ? cut.areas.lid : cut.areas.base) / (2 * r * thick)) : 0;
         return new Reservoir({ volume: Math.PI * r * r / 2 * thick * open, area: Math.PI * r * r / 2, depth: 0.6 * r, width: 2 * r, ...batterRheology(sec.shell.done) });
       });
-      return { fill, base: raw[0], lid: raw[1] ?? new Reservoir({ volume: 0, area: 1, depth: 1, width: 0, mu: 1, tau: 0, rho: 1 }) };
+      const none = () => new Reservoir({ volume: 0, area: 1, depth: 1, width: 0, mu: 1, tau: 0, rho: 1 });
+      return { fill, base: raw[0] ?? none(), lid: raw[1] ?? none() };
     };
     const res = [mk(), mk()];
     const rawV = res[0].base.v0 + res[0].lid.v0;
     const rawDone = rawV > 0 ? (res[0].base.v0 * cut.sections[0].shell.done + res[0].lid.v0 * (cut.sections[1]?.shell.done ?? 0)) / rawV : info.doneness;
     info.batter = batterRheology(rawDone);
     info.rawMl = rawV * 2e6;
+    const mean = (get) => { let sum = 0, ml = 0; for (const [id, v] of Object.entries(info.flavors)) { sum += get(FLAVORS[FLAVOR_INDEX[id]]) * v; ml += v; } return ml ? sum / ml : null; };
     const look = {
-      color: dollop ? dollop.material.color : lin('#ecdca4'),
-      rough: flavor?.rough ?? 0.25,
-      lumpy: flavor?.bump === 'chunky' ? 1.6 : flavor?.bump === 'fine' ? 0.7 : 0,
-      gloss: flavor?.bump === 'smooth' ? 0.6 : 0.2,
-      sheen: new THREE.Color(flavor?.sheen ?? '#fff0b0'),
+      color: pile ? pile.color : lin('#ecdca4'),
+      rough: mean((f) => f.rough) ?? 0.25,
+      lumpy: mean((f) => (f.bump === 'chunky' ? 1.6 : f.bump === 'fine' ? 0.7 : 0)) ?? 0,
+      gloss: mean((f) => (f.bump === 'smooth' ? 0.6 : 0.2)) ?? 0.2,
+      sheen: pile ? blend(info.flavors, (f, c) => c.set(f.sheen)) : new THREE.Color('#fff0b0'),
     };
+    it.left = (r) => (info.fillingMl > 0 ? 1 - r.out * 2e6 / info.fillingMl : 1);
     this.ooze.begin({
       halves: cut.halves.map((group, i) => ({ group, tangent: cut.tangent, normal: cut.normal.clone().multiplyScalar(i === 0 ? 1 : -1), flip: i === 0 ? 1 : -1 })),
       res, mask: cut.emit, areas: cut.areas, filling: info.filling, batter: info.batter, look,
@@ -366,7 +384,9 @@ export class CuttingStation {
     const pool = this.ooze.boardMesh.clone(), film = this.ooze.faceMeshes[0].clone();
     pool.visible = true;
     cap.receiveShadow = true;
-    tmp.add(cap, pool, film);
+    const heap = new THREE.Mesh(g.drops.meshes[0].geometry, getFillingMaterial());
+    heap.receiveShadow = true;
+    tmp.add(cap, pool, film, heap);
     this.ooze.renderer.compile(tmp, g.camera, g.scene);
     cap.geometry.dispose(); cap.material.dispose();
   }
@@ -380,7 +400,7 @@ export class CuttingStation {
     if (it?.res) {
       it.cut.caps.forEach((cap, i) => {
         const r = it.res[i].fill;
-        cap.material.userData.uniforms.uLevel.value.set(it.cut.cavity.y0 / FACE.h, it.cut.cavity.y1 / FACE.h, r.v0 > 0 ? r.v / r.v0 : 1);
+        cap.material.userData.uniforms.uLevel.value.set(it.cut.cavity.y0 / FACE.h, it.cut.cavity.y1 / FACE.h, it.left(r));
       });
       if (this.steamFor > 0) {
         this.steamFor -= dt;
@@ -411,7 +431,7 @@ export class CuttingStation {
     if (it) {
       const i = it.info;
       out.cake = {
-        doneness: r(i.doneness, 3), flavor: i.flavor, fillingMl: r(i.fillingMl, 1), heat: r(i.heat),
+        doneness: r(i.doneness, 3), flavor: i.flavor, flavors: Object.fromEntries(Object.entries(i.flavors).map(([k, v]) => [k, r(v, 1)])), fillingMl: r(i.fillingMl, 1), shells: i.shells.length, h: r(it.cake.h * 1000, 1), heat: r(i.heat),
         viscosity: r(i.filling.mu, 1), yieldStress: r(i.filling.tau, 1),
         batterViscosity: i.batter ? r(i.batter.mu, 1) : null, batterYield: i.batter ? r(i.batter.tau, 2) : null,
         rawBatterMl: i.rawMl !== undefined ? r(i.rawMl, 1) : null,
@@ -435,24 +455,51 @@ function flatSample(fill, done, spill = 0) {
 }
 
 // Puts a finished cake straight onto the display plate, for trying the cut without baking.
-// { done, lidDone, flavor, fillingMl, baseFill, lidFill, spill }
+//   { done, lidDone, baseFill, lidFill, spill }   the shells
+//   flavor + fillingMl, or fill: { redbean: 60, custard: 40, … }   the filling, in order of spooning
+//   kind: 'whole' (default) | 'open' (one shell, filling up) | 'shell' (one bare shell) | 'filling' (no shell)
 export function spawnCake(game, o = {}) {
-  const { done = 1, lidDone = done, flavor = 'custard', fillingMl = 30, baseFill = 0.85, lidFill = 0.8, spill = 0 } = o;
-  const base = new Shell(flatSample(baseFill, done, spill), done), lid = new Shell(flatSample(lidFill, lidDone), lidDone);
-  const sq = fillingMl > 0 ? squash(fillingMl) : { a: 0, c: 0, gap: 0 };
-  if (fillingMl > 0) {
-    const d = makeDollop(flavor, fillingMl);
-    base.setFilling(d);
-    d.scale.set(sq.a, sq.c, sq.a); d.position.y = base.height + sq.gap / 2;
+  const { done = 1, lidDone = done, flavor = 'custard', fillingMl = 30, baseFill = 0.85, lidFill = 0.8, spill = 0, kind = 'whole' } = o;
+  const fill = kind === 'shell' ? {} : o.fill ?? (fillingMl > 0 ? { [flavor]: fillingMl } : {});
+  const pile = new Pile(), entries = Object.entries(fill).filter(([, ml]) => ml > 0);
+  let y = 0.012;
+  for (const [id, ml] of entries) {
+    // Each spoonful lands off to its own side, as it would in play.
+    const a = Math.random() * 6.28, d = entries.length > 1 ? 0.009 : 0.002, parts = splitPortions(FLAVOR_INDEX[id], ml), s = Math.cbrt(ml / 40) * 0.016;
+    for (const p of parts) Object.assign(p, { x: Math.cos(a) * d + (Math.random() - 0.5) * 2 * s, y: y + Math.random() * s * 1.6, z: Math.sin(a) * d + (Math.random() - 0.5) * 2 * s });
+    y += s * 1.8;
+    pile.parts.push(...parts);
   }
-  lid.group.quaternion.setFromAxisAngle(XAXIS, Math.PI);
-  lid.group.position.set(0, base.height + sq.gap + lid.height, 0);
-  base.group.add(lid.group);
-  base.lid = lid; base.gap = sq.gap;
+  const full = pile.parts.length > 0;
+  let base;
+  if (kind === 'filling') { pile.bare = true; pile.plate = GRILL.holeDepth; base = new Bare(pile, done); } else {
+    base = new Shell(flatSample(baseFill, done, spill), done);
+    if (full) { base.setFilling(pile); pile.plate = GRILL.holeDepth - base.height + 0.002; }
+  }
+  if (full) {
+    // Let it settle here and now, putting back whatever rolls off.
+    pile.onSlide = (p) => { Object.assign(p, { x: 0, y: pile.shape.H * 0.7, z: 0, loose: false, touched: false, gliding: null, slid: 0, vx: 0, vy: 0, vz: 0 }); pile.parts.push(p); };
+    pile.add([]);
+    pile.settle();
+    pile.liftOff();
+    pile.settle();
+  }
+  if (kind === 'whole') {
+    const lid = new Shell(flatSample(lidFill, lidDone), lidDone);
+    const { gap } = full ? pile.beginPress() : { gap: 0 };
+    if (full) pile.press(1);
+    const lean = Math.min(0.15, Math.max(0, gap - 0.006) * 4.5) * 0.8, at = Math.random() * 6.28;
+    lid.group.quaternion.setFromAxisAngle(new THREE.Vector3(Math.cos(at), 0, Math.sin(at)), lean).multiply(new THREE.Quaternion().setFromAxisAngle(XAXIS, Math.PI));
+    lid.group.position.set(Math.sin(at) * lean * 0.02, base.height + gap + lid.height, -Math.cos(at) * lean * 0.02);
+    base.group.add(lid.group);
+    base.lid = lid; base.gap = gap; base.lean = lean;
+  }
+  if (full) pile.refine(true);
+  pile.onSlide = null;
   const t = LAYOUT.tray;
   base.group.position.set(t.center[0], t.center[1] + 0.12, t.center[2]);
   game.dyn.add(base.group);
-  const cake = { base, lid, gap: sq.gap, group: base.group, h: base.height + sq.gap + lid.height, flip: false };
+  const cake = game._asCake(base, kind === 'shell');
   game._fly(cake);
   return game.tray.indexOf(cake);
 }

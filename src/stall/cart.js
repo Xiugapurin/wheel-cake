@@ -6,6 +6,7 @@ import { FLAVORS } from '../config.js';
 import { worldUV, canvasTex } from '../core/materials.js';
 import { makeFbm, mulberry32 } from '../core/noise.js';
 import { initCakeAssets } from '../cake.js';
+import { PIECES } from '../filling/look.js';
 
 const HAND = '"Hannotate TC","HanziPen TC","Kaiti TC","BiauKai","DFKai-SB",serif';
 const SANS = '"PingFang TC","Heiti TC","Noto Sans TC",sans-serif';
@@ -153,15 +154,11 @@ function fillSurface(i, f, hx, hz, r) {
 }
 
 function fillChunks(f, surf, hx, hz, mat) {
-  const spec = {
-    redbean: { n: 150, geo: new THREE.SphereGeometry(1, 10, 7), s: [0.0048, 0.0031, 0.0033], v: 0.25, sink: 0.3 },
-    taro: { n: 34, geo: rbox(2, 2, 2, 0.75, 2), s: [0.0058, 0.0026, 0.0046], v: 0.7, sink: 0.42 },
-    peanut: { n: 320, geo: new THREE.IcosahedronGeometry(1, 0), s: [0.0026, 0.002, 0.0024], v: 0.6, sink: 0.2 },
-    radish: { n: 240, geo: rbox(2, 2, 2, 0.5, 1), s: [0.0036, 0.0016, 0.0022], v: 0.5, sink: 0.25 },
-  }[f.id];
-  if (!spec) return null;
+  const piece = PIECES[f.id];
+  if (!piece) return null;
+  const spec = { n: piece.perPan, s: piece.size, v: piece.vary, sink: piece.sink };
   const { rnd, height } = surf;
-  const im = new THREE.InstancedMesh(spec.geo, mat, spec.n);
+  const im = new THREE.InstancedMesh(piece.geo(), mat, spec.n);
   const o = new THREE.Object3D(), col = new THREE.Color();
   for (let k = 0; k < spec.n; k++) {
     const x = (rnd() * 2 - 1) * (hx - 0.012), z = (rnd() * 2 - 1) * (hz - 0.012);
@@ -438,7 +435,9 @@ export function buildCart(ctx) {
     root.add(fill);
     const chunks = fillChunks(f, surf, hx, hz, A.fillMats[f.id]);
     if (chunks) root.add(chunks);
-    root.userData.scoop = { fill, chunks, hx, hz, nx: 60, nz: 66 };
+    if (chunks) chunks.userData.rest = chunks.instanceMatrix.array.slice();
+    const level = Float32Array.from({ length: surf.geo.attributes.position.count }, (_, v) => surf.geo.attributes.position.getY(v));
+    root.userData.scoop = { fill, chunks, hx, hz, nx: 60, nz: 66, level, dug: false, flavor: f.id };
 
     const tag = new THREE.Group();
     tag.position.set((i % 2 ? 1 : -1) * 0.036, 0, -P.d / 2 + 0.005);

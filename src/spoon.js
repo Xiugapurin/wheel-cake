@@ -9,7 +9,8 @@ const RIDGE_TOP = -0.005;
 const HAND = 0.9;            // the hand sits this far round to the right of the camera (rad)
 const PITCH_MAX = 1.25;
 const WALL_GAP = 0.004;
-const STICK = 0.42;          // share of the filling in the bowl's path that stays on the spoon
+const STICK = 0.86;          // share of the filling in the bowl's path that stays on the spoon
+const HEAL = 0.0035;         // how fast a dug pan closes up again (m/s)
 const CRUISE = 0.07;         // height above the pan rims at which the spoon travels between places
 
 // Inner wall of a pan leans in toward the floor: its inset from the outer size at depth y.
@@ -23,6 +24,55 @@ export function surfaceY(s, x, z) {
   const ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz;
   const y = (a, b) => pos.getY(b * (nx + 1) + a);
   return (y(ix, iz) * (1 - tx) + y(ix + 1, iz) * tx) * (1 - tz) + (y(ix, iz + 1) * (1 - tx) + y(ix + 1, iz + 1) * tx) * tz;
+}
+
+// Raises the surface where a blob of `ml` falls back into the pan.
+export function dropInto(s, x, z, ml) {
+  const pos = s.fill.geometry.attributes.position, r = 0.014, cell = (2 * s.hx / s.nx) * (2 * s.hz / s.nz), near = [];
+  let sum = 0;
+  for (let v = 0; v < pos.count; v++) { const d = Math.hypot(pos.getX(v) - x, pos.getZ(v) - z) / r; if (d < 1) { const w = (1 - d * d) ** 2; near.push(v, w); sum += w; } }
+  for (let i = 0; i < near.length; i += 2) pos.setY(near[i], Math.min(RIDGE_TOP, pos.getY(near[i]) + Math.min(0.006, ml * 1e-6 * near[i + 1] / (sum * cell))));
+  pos.needsUpdate = true; s.fill.geometry.computeVertexNormals(); s.dug = true;
+}
+
+const STEEP = { custard: 0.75, chocolate: 0.6 };   // rise over run a dug wall holds before it caves in; a paste holds more
+function slump(s, max) {
+  const a = s.fill.geometry.attributes.position.array, w = s.nx + 1, dx = 2 * s.hx / s.nx * max, dz = 2 * s.hz / s.nz * max;
+  let moved = false;
+  const settle = (p, q, lim) => { const d = a[p] - a[q]; if (d > lim) { const k = (d - lim) * 0.24; a[p] -= k; a[q] += k; moved = true; } else if (d < -lim) { const k = (-d - lim) * 0.24; a[p] += k; a[q] -= k; moved = true; } };
+  for (let j = 0; j <= s.nz; j++) for (let i = 0; i <= s.nx; i++) { const v = (j * w + i) * 3 + 1; if (i < s.nx) settle(v, v + 3, dx); if (j < s.nz) settle(v, v + w * 3, dz); }
+  return moved;
+}
+
+// Lets a dug pan cave in where it was left too steep and, unless someone is still `digging`,
+// level out to how it was filled, loose pieces and all.
+export function healPan(s, dt, digging = false) {
+  if (!s.dug) return;
+  let caved = false;
+  for (let k = 0; k < 4; k++) caved = slump(s, STEEP[s.flavor] ?? 1.5) || caved;
+  if (digging) { if (caved) { s.fill.geometry.attributes.position.needsUpdate = true; s.fill.geometry.computeVertexNormals(); } return; }
+  const pos = s.fill.geometry.attributes.position, step = HEAL * dt;
+  let left = 0;
+  for (let v = 0; v < pos.count; v++) {
+    const y = pos.getY(v), d = s.level[v] - y;
+    if (d > 1e-5 || d < -1e-5) { pos.setY(v, y + clamp(d, -step, step)); left++; }
+  }
+  pos.needsUpdate = true; s.fill.geometry.computeVertexNormals();
+  const c = s.chunks;
+  if (c) {
+    const a = c.instanceMatrix.array, r = c.userData.rest;
+    for (let k = 0; k < c.count; k++) {
+      const o = k * 16, x = r[o + 12], z = r[o + 14], want = Math.hypot(r[o], r[o + 1], r[o + 2]), have = Math.hypot(a[o], a[o + 1], a[o + 2]);
+      if (have >= want * 0.999) continue;
+      left++;
+      // A piece comes back only once there is filling under it again.
+      if (surfaceY(s, x, z) < r[o + 13] - 0.006) continue;
+      const f = Math.min(1, have / want + dt * 1.5);
+      for (let e = 0; e < 11; e++) a[o + e] = r[o + e] * f;
+    }
+    c.instanceMatrix.needsUpdate = true;
+  }
+  if (!left) s.dug = false;
 }
 
 // Poses the filling spoon in the hand. The pose is driven by what the hand is doing
@@ -40,7 +90,7 @@ export class SpoonRig {
     this.m = new THREE.Vector2();
     this.stroke = 0; this.aimPrev = null; this.carved = null;
     this.inPan = false; this.active = false;
-    this._q = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YZX');
+    this._q = new THREE.Quaternion(); this._qi = new THREE.Quaternion(); this._e = new THREE.Euler(0, 0, 0, 'YZX');
     this._v = new THREE.Vector3(); this._o = new THREE.Vector3(); this._t = new THREE.Vector3();
     this._x = new THREE.Vector3(); this._n = new THREE.Vector3(); this._z = new THREE.Vector3();
     this._pts = [];
@@ -55,7 +105,7 @@ export class SpoonRig {
     this.active = true;
   }
 
-  // Half-extents of the heap riding on the bowl, so it is kept off the walls too.
+  // Half-extents of the heap riding on the bowl, so it is kept off everything the spoon passes.
   setHeap(rx, rz) { this.heapR = rx > 0 ? { x: rx, z: rz } : null; }
 
   _quat(yaw, pitch, roll) { return this._q.setFromEuler(this._e.set(roll, yaw, pitch, 'YZX')); }
@@ -81,7 +131,7 @@ export class SpoonRig {
   }
 
   // o: { mode: 'scoop' | 'carry' | 'rest', pan, aim: {x, z} pan-local, scraping, lifting,
-  //      room (ml the spoon can still take), full (0..1), carry: Vector3 }.
+  //      load (the SpoonLoad in the bowl), carry: Vector3 }.
   // Returns the filling taken this frame, in ml.
   update(dt, o) {
     const S = SPOON, k = 1 - Math.exp(-dt * 16), ka = 1 - Math.exp(-dt * 11);
@@ -124,7 +174,7 @@ export class SpoonRig {
         rollT = 0.6 * side + 0.35 * smoothstep(-nose, 0.6, 1);
       } else if (!o.lifting) pitchT = 0.08;
 
-      const A = Math.max(S.a, this.heapR?.x ?? 0), B = Math.max(S.b, this.heapR?.z ?? 0);
+      const A = S.a + (this.heapR ? 0.003 : 0), B = S.b + (this.heapR ? 0.003 : 0);
       const cw = Math.cos(this.yaw), sw = Math.sin(this.yaw);
       const inset = wallInset(c.y - origin.y - S.a * Math.sin(Math.max(0, this.pitch)) - S.depth);
       lx = P.w / 2 - inset - Math.hypot(A * cw, B * sw) - WALL_GAP;
@@ -141,7 +191,7 @@ export class SpoonRig {
       const tilt = Math.hypot(S.a * Math.sin(pitchT), S.b * Math.sin(rollT) * Math.cos(pitchT));
       let ay;
       if (o.scraping) {
-        const depth = (0.003 + 0.007 * (1 - Math.exp(-this.stroke / 0.035))) * (1 - 0.6 * o.full * o.full);
+        const depth = 0.007 + 0.019 * (1 - Math.exp(-this.stroke / 0.03));
         ay = Math.max(around - depth, FLOOR + 0.0005) + tilt;
       } else ay = top + S.depth + tilt + (o.lifting ? 0.03 : 0.008);
       T.set(origin.x + ax, origin.y + ay, origin.z + az);
@@ -195,7 +245,8 @@ export class SpoonRig {
       const lift = hm.sink(pts, 0.001);
       if (lift > 0) y += lift;
     }
-    if (inside && o.scraping) gained = this._carve(s, c.x - origin.x, y - origin.y, c.z - origin.z, q, o.room);
+    if (inside && o.scraping) gained = this._carve(s, c.x - origin.x, y - origin.y, c.z - origin.z, q);
+    if (o.load) this._fence(o.load.walls, o.pan, y, q);
 
     const h = this.tool.holder;
     h.position.set(c.x, y, c.z);
@@ -207,10 +258,21 @@ export class SpoonRig {
     return gained;
   }
 
+  // The pan's walls as planes in the spoon's own frame, so a heap is squeezed in by them.
+  _fence(walls, pan, y, q) {
+    walls.length = 0;
+    if (pan) this.lastPan = pan;
+    if (!this.inPan || !this.lastPan) return;
+    const o = this.lastPan.getWorldPosition(this._o), inset = wallInset(-0.007) + 0.002, inv = this._qi.copy(q).invert(), c = this.c;
+    for (const [nx, nz, at] of [[1, 0, o.x - P.w / 2 + inset], [-1, 0, -(o.x + P.w / 2 - inset)], [0, 1, o.z - P.d / 2 + inset], [0, -1, -(o.z + P.d / 2 - inset)]]) {
+      walls.push({ n: new THREE.Vector3(nx, 0, nz).applyQuaternion(inv), d: at - nx * c.x - nz * c.z });
+    }
+  }
+
   // Removes the filling the bowl has swept through since the last frame, so the groove is
   // exactly where the bowl went. Most of it ends up on the spoon; the rest is pushed up
   // around the bowl. Returns ml taken.
-  _carve(s, cx, cy, cz, q, room) {
+  _carve(s, cx, cy, cz, q) {
     const S = SPOON, pos = s.fill.geometry.attributes.position, nx = s.nx, nz = s.nz;
     const X = this._x.set(1, 0, 0).applyQuaternion(q), N = this._n.set(0, 1, 0).applyQuaternion(q), Z = this._z.set(0, 0, 1).applyQuaternion(q);
     const cell = (2 * s.hx / nx) * (2 * s.hz / nz), reach = S.a * 1.7;
@@ -236,7 +298,7 @@ export class SpoonRig {
           if (was > to) { removed += (was - to) * cell; pos.setY(v, to); }
         } else if (r2 < 2.4) ring.push(v);
       }
-      const take = Math.min(Math.max(0, room - gained), removed * STICK * 1e6);
+      const take = removed * STICK * 1e6;
       gained += take;
       if (ring.length) {
         const up = Math.min(0.003, (removed - take * 1e-6) / (ring.length * cell));
@@ -258,7 +320,7 @@ export class SpoonRig {
       }
     }
     this.carved = { x: cx, y: cy, z: cz };
-    pos.needsUpdate = true;
+    pos.needsUpdate = true; s.dug = true;
     s.fill.geometry.computeVertexNormals();
     return gained;
   }

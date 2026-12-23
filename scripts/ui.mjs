@@ -105,6 +105,27 @@ await page.keyboard.press('Escape'); await page.waitForTimeout(500);
 await click(await at(spots.pans[1][0], spots.pans[1][1] - 0.02, spots.pans[1][2])); await page.waitForTimeout(600);
 await page.keyboard.press('Escape'); await page.waitForTimeout(600);
 ok(!(await badge()).on && (await G(() => window.__game.tool)) === null, 'Esc leaves the scoop view and removes the badge');
+// Far more than the bowl holds: still digging, and never told to stop.
+await click(await at(pan1[0], pan1[1] - 0.02, pan1[2])); await page.waitForTimeout(900);
+const loads = [];
+p = await at(pan1[0] - 0.04, pan1[1] - 0.02, pan1[2] - 0.04); await page.mouse.move(p.x, p.y, { steps: 5 }); await page.mouse.down();
+for (let k = 0; k < 8; k++) {
+  p = await at(pan1[0] + (k % 2 ? -0.045 : 0.045), pan1[1] - 0.02, pan1[2] - 0.04 + 0.02 * (k % 5)); await page.mouse.move(p.x, p.y, { steps: 14 });
+  loads.push(await G(() => { const g = window.__game; return +(g.spoon.ml + g.drops.fallen).toFixed(1); }));
+  const now = await badge(); ok(now.on && now.text === '長按拖曳挖餡', `badge says the same with ${loads.at(-1)} ml dug`);
+}
+console.log('dug so far (ml)', loads.join(' '));
+ok(loads.every((v, i) => i === 0 || v > loads[i - 1]), 'every stroke brings up more filling');
+ok(loads.at(-1) > 200 && await G(() => window.__game.drops.fallen) > 10, 'an overloaded spoon sheds filling');
+await record('scoop view, overloaded');
+await page.screenshot({ path: `${prefix}-overloaded.png` });
+await page.mouse.up(); await page.waitForTimeout(400); await page.keyboard.press('Escape'); await page.waitForTimeout(900);
+// Whatever lies on the plate can be picked up, however little of a cake it is.
+for (const o of [{ kind: 'whole', fillingMl: 40 }, { kind: 'whole', fillingMl: 0 }, { kind: 'open', fillingMl: 60 }, { kind: 'shell' }, { kind: 'filling', flavor: 'taro', fillingMl: 50 }]) {
+  const i = await G((o) => window.__dbg.spawnCake(o), o); await page.waitForFunction((i) => !window.__game.tray[i].moving, i); await page.waitForTimeout(200);
+  const c = await G((i) => { const c = window.__game.tray[i]; return [c.x, c.y + c.h * 0.5, c.z]; }, i);
+  await expectCursor(`${o.kind} with ${o.fillingMl ?? 0} ml on the plate`, await at(...c), 'grab');
+}
 for (const [k, v] of Object.entries(states)) console.log(`prompt(${k}): ${v}`);
 
 console.log(`${checks} checks passed`);

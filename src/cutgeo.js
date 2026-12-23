@@ -2,91 +2,101 @@ import * as THREE from 'three';
 import { FACE, cookedDepth } from './ooze.js';
 import { shellProfile, bakeColor, CAKE_DIM } from './cake.js';
 import { FLAVORS } from './config.js';
-import { mulberry32 } from './core/noise.js';
+import { makeFbm, mulberry32 } from './core/noise.js';
+import { NF } from './filling/look.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const MM = 1000;
 const PX = 8;                                   // cross-section texture resolution, pixels per mm
 const TW = Math.round(FACE.w * MM * PX), TH = Math.round(FACE.h * MM * PX);
 
-// Splits a mesh's geometry by the vertical plane through the origin with normal `n`,
-// after moving it by `matrix`. Returns one geometry per side (index 0: n·p > 0) and the
-// segments where the surface crosses the plane.
-function clipMesh(mesh, matrix, n) {
-  const g = mesh.geometry, pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv, br = g.attributes.aBrown;
-  const nm = new THREE.Matrix3().getNormalMatrix(matrix);
-  const W = 9, count = pos.count, V = new Float32Array(count * W), D = new Float32Array(count);
-  const p = new THREE.Vector3(), q = new THREE.Vector3();
-  for (let i = 0; i < count; i++) {
-    p.fromBufferAttribute(pos, i).applyMatrix4(matrix);
-    q.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize();
-    V.set([p.x, p.y, p.z, q.x, q.y, q.z, uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0, br ? br.getX(i) : 1], i * W);
-    D[i] = p.dot(n);
-  }
-  const out = [[], []], segs = [];
-  const idx = g.index ? g.index.array : null, tris = (idx ? idx.length : count) / 3;
-  const range = g.drawRange, t0 = Math.floor(range.start / 3), t1 = Math.min(tris, range.count === Infinity ? tris : t0 + range.count / 3);
-  const lerp = (a, b, t) => { const r = new Array(W); for (let k = 0; k < W; k++) r[k] = V[a * W + k] + (V[b * W + k] - V[a * W + k]) * t; return r; };
-  const vert = (a) => Array.from(V.subarray(a * W, a * W + W));
-  for (let t = t0; t < t1; t++) {
-    const tri = idx ? [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]] : [t * 3, t * 3 + 1, t * 3 + 2];
-    const d = tri.map((i) => D[i]);
-    if (d[0] >= 0 && d[1] >= 0 && d[2] >= 0) { for (const i of tri) out[0].push(vert(i)); continue; }
-    if (d[0] <= 0 && d[1] <= 0 && d[2] <= 0) { for (const i of tri) out[1].push(vert(i)); continue; }
-    const poly = [[], []], cut = [];
-    for (let k = 0; k < 3; k++) {
-      const a = tri[k], b = tri[(k + 1) % 3], da = d[k], db = d[(k + 1) % 3];
-      if (da >= 0) poly[0].push(vert(a));
-      if (da <= 0) poly[1].push(vert(a));
-      if ((da > 0 && db < 0) || (da < 0 && db > 0)) {
-        const x = lerp(a, b, da / (da - db));
-        poly[0].push(x); poly[1].push(x); cut.push(x);
-      } else if (da === 0) cut.push(vert(a));
-    }
-    for (const s of [0, 1]) for (let k = 1; k + 1 < poly[s].length; k++) out[s].push(poly[s][0], poly[s][k], poly[s][k + 1]);
-    if (cut.length >= 2) segs.push([cut[0], cut[1]]);
-  }
-  const build = (list) => {
-    if (!list.length) return null;
-    const P = new Float32Array(list.length * 3), N = new Float32Array(list.length * 3), U = new Float32Array(list.length * 2), Bn = new Float32Array(list.length);
-    list.forEach((v, i) => {
-      P.set(v.slice(0, 3), i * 3);
-      const l = Math.hypot(v[3], v[4], v[5]) || 1;
-      N.set([v[3] / l, v[4] / l, v[5] / l], i * 3);
-      U.set(v.slice(6, 8), i * 2); Bn[i] = v[8];
-    });
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(P, 3));
-    geo.setAttribute('normal', new THREE.BufferAttribute(N, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(U, 2));
-    if (br) geo.setAttribute('aBrown', new THREE.BufferAttribute(Bn, 1));
-    return geo;
-  };
-  return { geos: [build(out[0]), build(out[1])], segs };
+const CARRIED = ['position', 'normal', 'uv', 'aBrown', 'aRest', 'aRestN', 'aMix0', 'aMix1'];
+class Grow {
+  constructor(Type, n) { this.a = new Type(n); this.n = 0; }
+  room(k) { if (this.n + k > this.a.length) { const b = new this.a.constructor(Math.max(this.a.length * 2, this.n + k)); b.set(this.a); this.a = b; } }
 }
 
-// Orders the points where a closed, star-shaped surface crosses the plane into one outline.
-function outline(segs, tangent) {
-  const pts = [];
-  for (const s of segs) for (const v of s) pts.push([v[0] * tangent.x + v[2] * tangent.z, v[1]]);
-  if (pts.length < 6) return null;
-  const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
-  pts.sort((a, b) => Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx));
-  const loop = [];
-  for (const p of pts) { const l = loop[loop.length - 1]; if (!l || Math.hypot(p[0] - l[0], p[1] - l[1]) > 2e-5) loop.push(p); }
-  return loop.length >= 3 ? loop : null;
+// Splits a mesh's geometry by the vertical plane through the origin with normal `n`,
+// after moving it by `matrix`. Returns one geometry per side (index 0: n·p > 0) and the
+// closed outlines [[x, y, z], ...] in which the surface crosses the plane.
+function clipMesh(mesh, matrix, n) {
+  const g = mesh.geometry, src = CARRIED.filter((k) => g.attributes[k]).map((k) => ({ k, at: 0, attr: g.attributes[k], size: g.attributes[k].itemSize }));
+  let W = 0;
+  for (const s of src) { s.at = W; W += s.size; }
+  const count = g.attributes.position.count, V = new Float32Array(count * W), D = new Float32Array(count);
+  for (const s of src) { const a = s.attr.array; for (let i = 0; i < count; i++) for (let c = 0; c < s.size; c++) V[i * W + s.at + c] = a[i * s.size + c]; }
+  const e = matrix.elements, m = new THREE.Matrix3().getNormalMatrix(matrix).elements;
+  for (let i = 0; i < count; i++) {
+    const o = i * W, x = V[o], y = V[o + 1], z = V[o + 2], a = V[o + 3], b = V[o + 4], c = V[o + 5];
+    V[o] = e[0] * x + e[4] * y + e[8] * z + e[12]; V[o + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; V[o + 2] = e[2] * x + e[6] * y + e[10] * z + e[14];
+    const nx = m[0] * a + m[3] * b + m[6] * c, ny = m[1] * a + m[4] * b + m[7] * c, nz = m[2] * a + m[5] * b + m[8] * c, l = 1 / (Math.hypot(nx, ny, nz) || 1);
+    V[o + 3] = nx * l; V[o + 4] = ny * l; V[o + 5] = nz * l;
+    // Never exactly on the plane, so every triangle it meets is crossed along two edges.
+    D[i] = V[o] * n.x + V[o + 1] * n.y + V[o + 2] * n.z || 1e-9;
+  }
+  const idx = g.index ? g.index.array : null, end = Math.min(idx ? idx.length : count, g.drawRange.start + g.drawRange.count);
+  const verts = [new Grow(Float32Array, count * W * 0.7 | 0), new Grow(Float32Array, count * W * 0.7 | 0)], tris = [new Grow(Uint32Array, 4096), new Grow(Uint32Array, 4096)];
+  const map = [new Int32Array(count).fill(-1), new Int32Array(count).fill(-1)];
+  const keep = (s, i) => {
+    if (map[s][i] < 0) { const v = verts[s]; v.room(W); v.a.set(V.subarray(i * W, i * W + W), v.n); map[s][i] = v.n / W; v.n += W; }
+    return map[s][i];
+  };
+  const crossings = new Map(), rim = [];
+  const cross = (a, b) => {
+    const lo = Math.min(a, b), hi = Math.max(a, b), key = lo * count + hi;
+    let c = crossings.get(key);
+    if (c === undefined) {
+      const t = D[lo] / (D[lo] - D[hi]), ids = [0, 0];
+      for (const s of [0, 1]) { const v = verts[s]; v.room(W); for (let k = 0; k < W; k++) v.a[v.n + k] = V[lo * W + k] + (V[hi * W + k] - V[lo * W + k]) * t; ids[s] = v.n / W; v.n += W; }
+      const o = ids[0] * W, a0 = verts[0].a;
+      c = rim.length; rim.push({ ids, p: [a0[o], a0[o + 1], a0[o + 2]], next: [] });
+      crossings.set(key, c);
+    }
+    return c;
+  };
+  const put = (s, a, b, c) => { const t = tris[s]; t.room(3); t.a[t.n++] = a; t.a[t.n++] = b; t.a[t.n++] = c; };
+  for (let t = g.drawRange.start; t + 2 < end; t += 3) {
+    const i = idx ? idx[t] : t, j = idx ? idx[t + 1] : t + 1, k = idx ? idx[t + 2] : t + 2, a = D[i] > 0, b = D[j] > 0, c = D[k] > 0;
+    if (a === b && b === c) { const s = a ? 0 : 1; put(s, keep(s, i), keep(s, j), keep(s, k)); continue; }
+    // One corner is alone on its side of the plane; turn the triangle so it comes first.
+    const [p, q, r] = b === c ? [i, j, k] : a === c ? [j, k, i] : [k, i, j], s = D[p] > 0 ? 0 : 1, o = 1 - s, x = cross(p, q), y = cross(p, r);
+    put(s, keep(s, p), rim[x].ids[s], rim[y].ids[s]);
+    put(o, rim[x].ids[o], keep(o, q), keep(o, r)); put(o, rim[x].ids[o], keep(o, r), rim[y].ids[o]);
+    rim[x].next.push(y); rim[y].next.push(x);
+  }
+  const geos = [0, 1].map((s) => {
+    if (!tris[s].n) return null;
+    const out = new THREE.BufferGeometry(), nv = verts[s].n / W, v = verts[s].a;
+    for (const { k, at, size, attr } of src) {
+      const a = new attr.array.constructor(nv * size);
+      for (let i = 0; i < nv; i++) for (let c = 0; c < size; c++) a[i * size + c] = v[i * W + at + c];
+      out.setAttribute(k, new THREE.BufferAttribute(a, size, attr.normalized));
+    }
+    out.setIndex(new THREE.BufferAttribute(tris[s].a.slice(0, tris[s].n), 1));
+    return out;
+  });
+  const loops = [];
+  for (const start of rim) {
+    if (start.seen) continue;
+    const loop = [];
+    for (let at = start; at && !at.seen; at = at.next.map((i) => rim[i]).find((r) => !r.seen)) { at.seen = true; loop.push(at.p); }
+    if (loop.length > 2) loops.push(loop);
+  }
+  return { geos, loops };
 }
 
 // Cross-section of one shell in the cut plane: `path` runs along the faces that were
-// against the mould (rim → floor → rim); closing it gives the whole section.
-function shellSection(shell, matrix) {
-  const { pts, brown } = shellProfile();
-  const y0 = new THREE.Vector3(0, 0, 0).applyMatrix4(matrix).y, y1 = new THREE.Vector3(0, 1, 0).applyMatrix4(matrix).y;
-  const sy = (y1 - y0) * shell.fill;
+// against the mould (rim → floor → rim); closing it gives the whole section. The shell may be
+// upside down and a little tilted.
+function shellSection(shell, matrix, tangent) {
+  const { pts, brown } = shellProfile(), v = new THREE.Vector3();
+  const across = tangent.clone().transformDirection(matrix.clone().invert()).setY(0).normalize();
+  const at = (u, y, b) => { v.copy(across).multiplyScalar(u).setY(y * shell.fill).applyMatrix4(matrix); return { u: v.dot(tangent), y: v.y, b }; };
   const path = [];
-  for (let j = pts.length - 1; j >= 1; j--) path.push({ u: -pts[j].x, y: y0 + sy * pts[j].y, b: brown[j] });
-  for (let j = 0; j < pts.length; j++) path.push({ u: pts[j].x, y: y0 + sy * pts[j].y, b: brown[j] });
-  return { shell, path, top: y0 + sy * CAKE_DIM.H, floor: y0, up: Math.sign(sy), cooked: cookedDepth(shell.done), thick: shell.height };
+  for (let j = pts.length - 1; j >= 1; j--) path.push(at(-pts[j].x, pts[j].y, brown[j]));
+  for (let j = 0; j < pts.length; j++) path.push(at(pts[j].x, pts[j].y, brown[j]));
+  const floor = at(0, 0, 0).y, top = at(0, CAKE_DIM.H, 0).y;
+  return { shell, path, top, floor, up: Math.sign(top - floor), cooked: cookedDepth(shell.done), thick: shell.height };
 }
 
 const css = (c, a = 1) => { const s = new THREE.Color().copy(c).convertLinearToSRGB(); return `rgba(${Math.round(s.r * 255)},${Math.round(s.g * 255)},${Math.round(s.b * 255)},${a})`; };
@@ -103,7 +113,8 @@ function paintShell(ctx, sec, rnd) {
   const done = sec.shell.done, mm = PX;
   const crumb = hex('#fbf0cf').lerp(hex('#f8e4ab'), THREE.MathUtils.smoothstep(done, 0.3, 1.0)).lerp(hex('#d9b068'), THREE.MathUtils.smoothstep(done, 1.1, 1.8));
   const raw = hex('#ecdba2'), gel = crumb.clone().lerp(hex('#c9a865'), 0.55);
-  const box = { u0: -CAKE_DIM.R, u1: CAKE_DIM.R, y0: Math.min(sec.floor, sec.top), y1: Math.max(sec.floor, sec.top) };
+  const us = sec.path.map((p) => p.u), ys = sec.path.map((p) => p.y);
+  const box = { u0: Math.min(...us), u1: Math.max(...us), y0: Math.min(...ys), y1: Math.max(...ys) };
   ctx.save();
   trace(ctx, sec.path, true); ctx.clip();
   ctx.fillStyle = css(crumb); ctx.fillRect(0, 0, TW, TH);
@@ -174,55 +185,106 @@ function paintShell(ctx, sec, rnd) {
   }
 }
 
-function paintFilling(ctx, loop, color, flavor, rnd) {
-  const mm = PX;
-  const us = loop.map((p) => p[0]), ys = loop.map((p) => p[1]);
+// What a filling looks like cut through (the face stands upright, out of the overhead light, so
+// dark fillings are painted a little lighter than their skin): `mix(u, y)` gives the share of each flavour there.
+const swirl = makeFbm(83, 4, 3, 0.55);
+function* paintFilling(ctx, loops, flavors, mix, rnd) {
+  const mm = PX, list = Object.keys(flavors).map((id) => FLAVORS.findIndex((f) => f.id === id)), solo = list.length === 1;
+  const pts = loops.flat(), us = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const u0 = Math.min(...us), u1 = Math.max(...us), y0 = Math.min(...ys), y1 = Math.max(...ys);
-  const dark = color.clone().multiplyScalar(0.55), light = color.clone().lerp(new THREE.Color(1, 1, 1), 0.35);
+  const tone = FLAVORS.map((f) => { const c = new THREE.Color(f.color); c.multiplyScalar(1 + 0.6 * (1 - Math.max(c.r, c.g, c.b))); return { c, dark: c.clone().multiplyScalar(0.55), light: c.clone().lerp(new THREE.Color(1, 1, 1), 0.35) }; });
+  const clip = () => { ctx.beginPath(); for (const l of loops) { l.forEach((p, i) => (i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])))); ctx.closePath(); } };
+
+  // Shares on a millimetre grid, then drawn finer with noise breaking up the borders.
+  const G = 0.00125, gw = Math.ceil((u1 - u0) / G) + 2, gh = Math.ceil((y1 - y0) / G) + 2, share = new Float32Array(gw * gh * NF), out = new Float32Array(NF);
+  if (!solo) for (let j = 0; j < gh; j++) {
+    for (let i = 0; i < gw; i++) { mix(u0 + i * G, y0 + j * G, out); share.set(out, (j * gw + i) * NF); }
+    if (j % 8 === 7) yield;
+  }
+  const main = (u, y) => {
+    if (solo) return list[0];
+    const o = (Math.min(gh - 1, Math.max(0, Math.round((y - y0) / G))) * gw + Math.min(gw - 1, Math.max(0, Math.round((u - u0) / G)))) * NF;
+    let b = list[0]; for (const f of list) if (share[o + f] > share[o + b]) b = f;
+    return b;
+  };
+  const layer = document.createElement('canvas'), Q = 3;       // pixels per mm
+  layer.width = Math.max(1, Math.ceil((u1 - u0) * MM * Q)); layer.height = Math.max(1, Math.ceil((y1 - y0) * MM * Q));
+  const lc = layer.getContext('2d');
+  if (solo) { lc.fillStyle = css(tone[list[0]].c); lc.fillRect(0, 0, layer.width, layer.height); } else {
+    const img = lc.createImageData(layer.width, layer.height), k = 1 / (Q * MM), srgb = (v) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055) * 255;
+    const lut = Uint8Array.from({ length: 1025 }, (_, i) => srgb(i / 1024));
+    for (let j = 0; j < layer.height; j++) {
+      const y = y1 - (j + 0.5) * k, fy = Math.min(gh - 1.001, Math.max(0, (y - y0) / G)), gj = Math.floor(fy), ty = fy - gj;
+      for (let i = 0; i < layer.width; i++) {
+        const u = u0 + (i + 0.5) * k, fx = Math.min(gw - 1.001, Math.max(0, (u - u0) / G)), gi = Math.floor(fx), tx = fx - gi, o = (gj * gw + gi) * NF, s = o + gw * NF;
+        let r = 0, g = 0, b = 0, sum = 1e-6;
+        for (const f of list) {
+          let w = (share[o + f] * (1 - tx) + share[o + NF + f] * tx) * (1 - ty) + (share[s + f] * (1 - tx) + share[s + NF + f] * tx) * ty;
+          if (w <= 0.004) continue;
+          w *= Math.exp(7 * (swirl(u * 24 + f * 0.37 + 9, y * 24 + f * 0.61 + 9) - 0.5)); w = w * w * w;
+          const c = tone[f].c; r += c.r * w; g += c.g * w; b += c.b * w; sum += w;
+        }
+        const q = (j * layer.width + i) * 4;
+        img.data[q] = lut[r / sum * 1024 | 0]; img.data[q + 1] = lut[g / sum * 1024 | 0]; img.data[q + 2] = lut[b / sum * 1024 | 0]; img.data[q + 3] = 255;
+      }
+      if (j % 32 === 31) yield;
+    }
+    lc.putImageData(img, 0, 0);
+  }
+
   // Moisture the filling has lent to the crumb around it.
-  trace(ctx, loop, true);
-  ctx.lineJoin = 'round'; ctx.strokeStyle = css(color, 0.22); ctx.lineWidth = 1.6 * mm; ctx.stroke();
+  const all = list.reduce((a, f) => a.add(tone[f].c.clone().multiplyScalar(flavors[FLAVORS[f].id])), new THREE.Color(0, 0, 0)).multiplyScalar(1 / Object.values(flavors).reduce((a, b) => a + b, 0));
+  clip(); ctx.lineJoin = 'round'; ctx.strokeStyle = css(all, 0.22); ctx.lineWidth = 1.6 * mm; ctx.stroke();
   ctx.save();
-  trace(ctx, loop, true); ctx.clip();
-  ctx.fillStyle = css(color); ctx.fillRect(0, 0, TW, TH);
+  clip(); ctx.clip();
+  ctx.drawImage(layer, X(u0), Y(y1), layer.width * PX / Q, layer.height * PX / Q);
   const g = ctx.createLinearGradient(0, Y(y1), 0, Y(y0));
-  g.addColorStop(0, css(light, 0.22)); g.addColorStop(1, css(dark, 0.22));
-  ctx.fillStyle = g; ctx.fillRect(0, 0, TW, TH);
-  const spot = () => [X(u0 + rnd() * (u1 - u0)), Y(y0 + rnd() * (y1 - y0))];
+  g.addColorStop(0, 'rgba(255,255,255,0.07)'); g.addColorStop(1, 'rgba(0,0,0,0.12)');
+  ctx.fillStyle = g; ctx.fillRect(X(u0), Y(y1), (u1 - u0) * MM * PX, (y1 - y0) * MM * PX);
+  yield;
   const area = (u1 - u0) * (y1 - y0) * 1e6;
-  if (flavor.bump === 'chunky') {
-    const bean = flavor.id === 'redbean';
-    for (let k = 0; k < area * 0.16 * flavor.chunk; k++) {
-      const [x, y] = spot(), r = (bean ? 0.9 + rnd() * 0.8 : 0.35 + rnd() * 0.7) * mm, rot = rnd() * 3.14;
-      const c = rnd() < 0.5 ? dark : color.clone().lerp(light, rnd() * 0.6);
-      ctx.fillStyle = css(c, 0.8);
-      ctx.beginPath(); ctx.ellipse(x, y, r * (bean ? 1.45 : 1.1), r, rot, 0, 7); ctx.fill();
-      ctx.strokeStyle = css(light, 0.35); ctx.lineWidth = Math.max(1, 0.12 * mm);
-      ctx.beginPath(); ctx.ellipse(x, y, r * (bean ? 1.2 : 0.9), r * 0.75, rot, 3.6, 5.4); ctx.stroke();
+  for (const f of list) {
+    const flavor = FLAVORS[f], { c, dark, light } = tone[f];
+    // Only where this flavour is what the knife went through.
+    const spot = () => { const u = u0 + rnd() * (u1 - u0), y = y0 + rnd() * (y1 - y0); return main(u, y) === f ? [X(u), Y(y)] : null; };
+    if (flavor.bump === 'chunky') {
+      const bean = flavor.id === 'redbean';
+      for (let k = 0; k < area * 0.16 * flavor.chunk; k++) {
+        const at = spot(), r = (bean ? 0.9 + rnd() * 0.8 : 0.35 + rnd() * 0.7) * mm, rot = rnd() * 3.14;
+        if (!at) continue;
+        const [x, y] = at, tint = rnd() < 0.5 ? dark : c.clone().lerp(light, rnd() * 0.6);
+        ctx.fillStyle = css(tint, 0.8);
+        ctx.beginPath(); ctx.ellipse(x, y, r * (bean ? 1.45 : 1.1), r, rot, 0, 7); ctx.fill();
+        ctx.strokeStyle = css(light, 0.35); ctx.lineWidth = Math.max(1, 0.12 * mm);
+        ctx.beginPath(); ctx.ellipse(x, y, r * (bean ? 1.2 : 0.9), r * 0.75, rot, 3.6, 5.4); ctx.stroke();
+      }
+    } else if (flavor.bump === 'fine') {
+      for (let k = 0; k < area * 0.5; k++) {
+        const at = spot(), r = (0.3 + rnd() * 0.9) * mm;
+        if (!at) continue;
+        ctx.fillStyle = css(rnd() < 0.5 ? dark : light, 0.16);
+        ctx.beginPath(); ctx.ellipse(at[0], at[1], r * 1.4, r, rnd() * 3.14, 0, 7); ctx.fill();
+      }
+    } else {
+      // A smooth cream: soft folds where the spoon turned it over.
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 7 * Math.max(1, area / 700); k++) {
+        const at = spot(), len = (4 + rnd() * 9) * mm * (solo ? 1 : 0.4);
+        if (!at) continue;
+        const [x, y] = at;
+        ctx.strokeStyle = css(rnd() < 0.5 ? light : dark, 0.1); ctx.lineWidth = (0.5 + rnd() * 1.2) * mm;
+        ctx.beginPath(); ctx.moveTo(x - len / 2, y); ctx.quadraticCurveTo(x, y + (rnd() - 0.5) * 3 * mm, x + len / 2, y + (rnd() - 0.5) * mm); ctx.stroke();
+      }
     }
-  } else if (flavor.bump === 'fine') {
-    for (let k = 0; k < area * 0.5; k++) {
-      const [x, y] = spot(), r = (0.3 + rnd() * 0.9) * mm;
-      ctx.fillStyle = css(rnd() < 0.5 ? dark : light, 0.16);
-      ctx.beginPath(); ctx.ellipse(x, y, r * 1.4, r, rnd() * 3.14, 0, 7); ctx.fill();
-    }
-  } else {
-    // A smooth cream: soft folds where the spoon turned it over.
-    ctx.lineCap = 'round';
-    for (let k = 0; k < 7; k++) {
-      const [x, y] = spot(), len = (4 + rnd() * 9) * mm;
-      ctx.strokeStyle = css(rnd() < 0.5 ? light : dark, 0.1); ctx.lineWidth = (0.5 + rnd() * 1.2) * mm;
-      ctx.beginPath(); ctx.moveTo(x - len / 2, y); ctx.quadraticCurveTo(x, y + (rnd() - 0.5) * 3 * mm, x + len / 2, y + (rnd() - 0.5) * mm); ctx.stroke();
-    }
+    yield;
   }
   ctx.restore();
-  trace(ctx, loop, true);
-  ctx.strokeStyle = css(dark, 0.35); ctx.lineWidth = 0.22 * mm; ctx.stroke();
+  clip(); ctx.strokeStyle = 'rgba(30,14,6,0.3)'; ctx.lineWidth = 0.22 * mm; ctx.stroke();
 }
 
 // Emitter / wetness map at the film resolution: r = filling, g = raw batter of the
 // first shell, b = raw batter of the second. Also returns the area of each (m²).
-function buildMask(sections, loop, seam) {
+function* buildMask(sections, loops) {
   const w = FACE.nx, h = FACE.ny, s = w / (FACE.w * MM);
   const sx = (u) => (u * MM + FACE.w * MM / 2) * s, sy = (y) => (FACE.h * MM - y * MM) * s;
   const chan = (draw) => {
@@ -232,14 +294,15 @@ function buildMask(sections, loop, seam) {
     draw(c);
     return c.getImageData(0, 0, w, h).data;
   };
+  const pts = loops.flat(), us = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), any = pts.length > 0;
+  const pocket = (c) => { c.beginPath(); for (const l of loops) { l.forEach((p, i) => (i ? c.lineTo(sx(p[0]), sy(p[1])) : c.moveTo(sx(p[0]), sy(p[1])))); c.closePath(); } };
   // Filling is pushed out hardest through the middle of the pocket and not at all along its rim.
   const fill = chan((c) => {
-    if (!loop) return;
-    const us = loop.map((p) => p[0]), ys = loop.map((p) => p[1]);
+    if (!any) return;
     const cx = sx((Math.min(...us) + Math.max(...us)) / 2), cy = sy((Math.min(...ys) + Math.max(...ys)) / 2);
     const rx = (Math.max(...us) - Math.min(...us)) / 2 * MM * s, ry = (Math.max(...ys) - Math.min(...ys)) / 2 * MM * s;
     c.save();
-    trace(c, loop, true, sx, sy); c.clip();
+    pocket(c); c.clip();
     c.translate(cx, cy); c.scale(1, ry / rx);
     const g = c.createRadialGradient(0, 0, 0, 0, 0, rx);
     for (let k = 0; k <= 8; k++) { const v = Math.round(255 * (1 - (k / 8) ** 2)); g.addColorStop(k / 8, `rgb(${v},${v},${v})`); }
@@ -249,10 +312,10 @@ function buildMask(sections, loop, seam) {
   const body = chan((c) => {
     c.fillStyle = '#fff';
     for (const sec of sections) { trace(c, sec.path, true, sx, sy); c.fill(); }
-    if (loop) { trace(c, loop, true, sx, sy); c.fill(); }
-    if (seam) { trace(c, seam, true, sx, sy); c.fill(); }
+    if (any) { pocket(c); c.fill(); }
   });
-  const inLoop = chan((c) => { if (loop) { trace(c, loop, true, sx, sy); c.fillStyle = '#fff'; c.fill(); } });
+  yield;
+  const inLoop = chan((c) => { if (any) { pocket(c); c.fillStyle = '#fff'; c.fill(); } });
   const wet = sections.map((sec) => chan((c) => {
     if (sec.cooked >= sec.thick - 0.0004) return;
     trace(c, sec.path, true, sx, sy); c.fillStyle = '#fff'; c.fill();
@@ -263,8 +326,8 @@ function buildMask(sections, loop, seam) {
   // of the pocket and slumps out there first, so the filling emitter leans low and central;
   // the upper face only weeps. This is what gathers the outflow into one tongue.
   let top = 0, bot = 0, mid = w / 2, half = w / 2;
-  if (loop) {
-    const us = loop.map((p) => p[0]), ys = loop.map((p) => p[1]);
+  yield;
+  if (any) {
     top = sy(Math.max(...ys)); bot = sy(Math.min(...ys));
     mid = sx((Math.min(...us) + Math.max(...us)) / 2); half = Math.max(1, (Math.max(...us) - Math.min(...us)) / 2 * MM * s);
   }
@@ -285,7 +348,7 @@ function buildMask(sections, loop, seam) {
 }
 
 export function capMaterial(map, mask, detail) {
-  const m = new THREE.MeshStandardMaterial({ map, roughness: 0.88, metalness: 0, normalMap: detail, normalScale: new THREE.Vector2(0.9, 0.9) });
+  const m = new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, roughness: 0.88, metalness: 0, normalMap: detail, normalScale: new THREE.Vector2(0.9, 0.9) });
   m.userData.uniforms = { uMask: { value: mask }, uLevel: { value: new THREE.Vector3(0, 1, 1) } };   // cavity floor v, cavity top v, fraction still full
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, m.userData.uniforms);
@@ -319,19 +382,24 @@ export function capMaterial(map, mask, detail) {
 // Cuts a cake in two along the vertical plane through its axis that contains `tangent`.
 // `cake.group` must already stand where the halves are wanted; `rootInverse` takes world
 // space into the frame the halves will live in (y up, origin on the cake's axis at its foot).
-// Returns the two half groups with cut faces, plus what the fluid release needs to know.
+// Where everything stands is taken down now; the work itself is a generator, several frames
+// long, that ends with the two half groups and what the fluid release needs to know.
 export function cutCake(cake, rootInverse, tangent, detail) {
-  const n = new THREE.Vector3().crossVectors(UP, tangent).normalize();
+  const at = new Map();
   cake.group.updateMatrixWorld(true);
-  const rel = (o) => new THREE.Matrix4().multiplyMatrices(rootInverse, o.matrixWorld);
-  const shells = [cake.base, cake.lid].filter(Boolean);
-  const sections = shells.map((s) => shellSection(s, rel(s.group)));
+  cake.group.traverse((o) => at.set(o, new THREE.Matrix4().multiplyMatrices(rootInverse, o.matrixWorld)));
+  return cutWork(cake, (o) => at.get(o), tangent, detail);
+}
+function* cutWork(cake, rel, tangent, detail) {
+  const n = new THREE.Vector3().crossVectors(UP, tangent).normalize();
+  const shells = [cake.base, cake.lid].filter((s) => s?.isShell);
+  const sections = shells.map((s) => shellSection(s, rel(s.group), tangent));
   const sources = [];
   for (const s of shells) {
     sources.push({ mesh: s.body, shadow: true }, { mesh: s.top, shadow: false });
     if (s.skirt) sources.push({ mesh: s.skirt, shadow: true });
   }
-  const dollop = cake.base.filling ?? null;
+  const pile = cake.base.filling?.mesh ? cake.base.filling : null;
   const halves = [new THREE.Group(), new THREE.Group()];
   const disposables = [];
   const add = (side, geo, material, shadow) => {
@@ -344,19 +412,23 @@ export function cutCake(cake, rootInverse, tangent, detail) {
     const { geos } = clipMesh(src.mesh, rel(src.mesh), n);
     add(0, geos[0], src.mesh.material, src.shadow); add(1, geos[1], src.mesh.material, src.shadow);
   }
-  let loop = null;
-  if (dollop) {
-    const { geos, segs } = clipMesh(dollop, rel(dollop), n);
-    add(0, geos[0], dollop.material, false); add(1, geos[1], dollop.material, false);
-    loop = outline(segs, tangent);
+  yield;
+  let loops = [];
+  if (pile) {
+    const cut = clipMesh(pile.mesh, rel(pile.mesh), n);
+    add(0, cut.geos[0], pile.mesh.material, true); add(1, cut.geos[1], pile.mesh.material, true);
+    loops = cut.loops.map((l) => l.map((p) => [p[0] * tangent.x + p[2] * tangent.z, p[1]]));
+    // All wound the same way, so overlapping outlines add up instead of cancelling.
+    for (const l of loops) if (l.reduce((a, p, i) => { const q = l[(i + 1) % l.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) < 0) l.reverse();
   }
+  yield;
 
   // The cut face: one drawing of the cross-section, shown on both halves.
   const cv = document.createElement('canvas'); cv.width = TW; cv.height = TH;
   const ctx = cv.getContext('2d');
-  const rnd = mulberry32(Math.round((cake.base.crustMat.userData.uniforms.uSeed.value || 0.37) * 1e6));
+  const rnd = mulberry32(Math.round((shells[0]?.crustMat.userData.uniforms.uSeed.value || 0.37) * 1e6));
   ctx.fillStyle = '#e9cf8f'; ctx.fillRect(0, 0, TW, TH);
-  for (const sec of sections) paintShell(ctx, sec, rnd);
+  for (const sec of sections) { paintShell(ctx, sec, rnd); yield; }
   const gap = cake.gap ?? 0;
   if (sections.length === 2 && gap < 0.0006) {
     // Where the two shells closed on each other: fused in the middle, a visible line toward the rim.
@@ -368,60 +440,49 @@ export function cutCake(cake, rootInverse, tangent, detail) {
       ctx.beginPath(); ctx.moveTo(X(u), Y(y) + (rnd() - 0.5) * 2); ctx.lineTo(X(u + 2 * R / 60), Y(y) + (rnd() - 0.5) * 2); ctx.stroke();
     }
   }
-  const flavor = dollop ? FLAVORS.find((f) => f.id === dollop.userData.flavor) : null;
-  // Filling held the shells apart: between their rims the cut shows it pressed thin, out to the edge.
-  let seam = null;
-  if (sections.length === 2 && gap > 1e-4 && loop) {
-    const r = CAKE_DIM.R - 0.0006, y = sections[0].top;
-    seam = [[-r, y], [r, y], [r, y + gap], [-r, y + gap]];
-    trace(ctx, seam, true);
-    const g = ctx.createLinearGradient(X(-r), 0, X(r), 0), c = dollop.material.color;
-    g.addColorStop(0, css(c.clone().multiplyScalar(0.68))); g.addColorStop(0.25, css(c.clone().multiplyScalar(0.8)));
-    g.addColorStop(0.75, css(c.clone().multiplyScalar(0.8))); g.addColorStop(1, css(c.clone().multiplyScalar(0.68)));
-    ctx.fillStyle = g; ctx.fill();
+  if (loops.length) {
+    const bins = pile.bins(), back = rel(pile.mesh).clone().invert(), p = new THREE.Vector3();
+    yield* paintFilling(ctx, loops, pile.flavors, (u, y, out) => { p.copy(tangent).multiplyScalar(u).setY(y).applyMatrix4(back); bins.marbled(p.x, p.y, p.z, out); }, rnd);
   }
-  if (loop) paintFilling(ctx, loop, dollop.material.color, flavor, rnd);
+  // Everything outside the cake is cut away.
+  ctx.globalCompositeOperation = 'destination-in';
+  ctx.beginPath();
+  for (const l of [...sections.map((sec) => sec.path.map((p) => [p.u, p.y])), ...loops]) {
+    const turn = l.reduce((a, p, i) => { const q = l[(i + 1) % l.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0) < 0 ? [...l].reverse() : l;
+    turn.forEach((p, i) => (i ? ctx.lineTo(X(p[0]), Y(p[1])) : ctx.moveTo(X(p[0]), Y(p[1])))); ctx.closePath();
+  }
+  ctx.fill();
+  yield;
   const map = new THREE.CanvasTexture(cv);
   map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const mask = buildMask(sections, loop, seam);
+  const mask = yield* buildMask(sections, loops);
   const nmap = detail.clone(); nmap.repeat.set(FACE.w / 0.022, FACE.h / 0.022); nmap.needsUpdate = true;
 
-  const polys = sections.map((s) => s.path.map((p) => [p.u, p.y]));
-  if (seam) polys.push(seam);
-  if (loop) polys.push(loop);
-  const caps = [];
-  halves.forEach((half, side) => {
+  // The face is one flat card cut out along the outlines, however tangled they are.
+  const outer = [...sections.map((sec) => sec.path.map((p) => [p.u, p.y])), ...loops].flat(), us = outer.map((p) => p[0]), vs = outer.map((p) => p[1]);
+  const u0 = Math.min(...us) - 5e-4, u1 = Math.max(...us) + 5e-4, y0 = Math.max(0, Math.min(...vs) - 5e-4), y1 = Math.max(...vs) + 5e-4;
+  const caps = halves.map((half, side) => {
     const out = side === 0 ? n.clone().negate() : n.clone();     // outward normal of this half's cut face
-    const P = [], N = [], U = [];
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), e = new THREE.Vector3(), f = new THREE.Vector3();
-    for (const poly of polys) {
-      const contour = poly.map((p) => new THREE.Vector2(p[0], p[1]));
-      for (const tri of THREE.ShapeUtils.triangulateShape(contour, [])) {
-        const at = (i, v) => v.copy(tangent).multiplyScalar(poly[i][0]).addScaledVector(UP, poly[i][1]);
-        at(tri[0], a); at(tri[1], b); at(tri[2], c);
-        const order = e.subVectors(b, a).cross(f.subVectors(c, a)).dot(out) > 0 ? [0, 1, 2] : [0, 2, 1];
-        for (const k of order) {
-          const p = poly[tri[k]];
-          P.push(tangent.x * p[0], p[1], tangent.z * p[0]); N.push(out.x, out.y, out.z);
-          U.push(p[0] / FACE.w + 0.5, p[1] / FACE.h);
-        }
-      }
-    }
+    const P = [], N = [], U = [], corners = [[u0, y0], [u1, y0], [u1, y1], [u0, y1]];
+    for (const [u, y] of corners) { P.push(tangent.x * u, y, tangent.z * u); N.push(out.x, out.y, out.z); U.push(u / FACE.w + 0.5, y / FACE.h); }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+    // Counter-clockwise seen from outside: UP × tangent is this half's normal or its opposite.
+    geo.setIndex(side === 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]);
     const mat = capMaterial(map, mask.tex, nmap);
     const cap = new THREE.Mesh(geo, mat);
     cap.receiveShadow = true; cap.castShadow = true;
-    half.add(cap); caps.push(cap);
+    half.add(cap);
     disposables.push(geo, mat);
+    return cap;
   });
   disposables.push(map, mask.tex, mask.emit, nmap);
 
-  const ys = loop ? loop.map((p) => p[1]) : [0, 0];
+  const ys = loops.length ? loops.flat().map((p) => p[1]) : [0, 0];
   return {
-    halves, caps, normal: n, sections, loop, mask: mask.tex, emit: mask.emit, areas: mask.areas,
+    halves, caps, normal: n, sections, loops, map, mask: mask.tex, emit: mask.emit, areas: mask.areas,
     cavity: { y0: Math.min(...ys), y1: Math.max(...ys) },
     dispose() { for (const d of disposables) d.dispose(); },
   };

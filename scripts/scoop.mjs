@@ -21,7 +21,7 @@ await page.waitForTimeout(2000);
 await page.evaluate(() => {
   const T = window.__dbg.THREE, g = window.__game, S = g.tools.fill;
   const own = new Set(); S.holder.traverse((o) => own.add(o));
-  const moving = new Set(); for (const o of [g.dyn, g.stream, window.__dbg.scene.getObjectByName('cakes')]) o?.traverse((c) => moving.add(c));
+  const moving = new Set(); for (const o of [g.dyn, g.stream, ...g.drops.meshes]) o.traverse((c) => moving.add(c));
   for (const t of Object.values(g.tools)) t.holder.traverse((o) => moving.add(o));
   const soft = new Set(); for (const p of g.pans) { soft.add(p.userData.scoop.fill); if (p.userData.scoop.chunks) soft.add(p.userData.scoop.chunks); }
   // Static triangles near the worktop, bucketed on a 6 cm grid so each ray only meets a few.
@@ -74,7 +74,7 @@ await page.evaluate(() => {
     const hits = [];
     S.holder.traverse((o) => {
       if (!o.isMesh) return;
-      const part = o.material.color.r > o.material.color.b * 1.2 && o.material.metalness < 0.5 ? (o.parent === S.obj.userData.load ? 'heap' : 'handle') : (o.geometry.type === 'LatheGeometry' ? 'bowl' : 'neck');
+      const part = o.parent === g.spoon.group ? 'heap' : o.material.color.r > o.material.color.b * 1.2 && o.material.metalness < 0.5 ? 'handle' : (o.geometry.type === 'LatheGeometry' ? 'bowl' : 'neck');
       for (const [p, q] of edges(o, part === 'bowl' ? 160 : 90)) {
         const d = q.clone().sub(p), len = d.length(); if (len < 1e-6) continue;
         rc.set(p, d.normalize()); rc.far = len; rc.near = 0;
@@ -136,7 +136,7 @@ await run('directions', async () => {
     await page.mouse.move(b.x, b.y, { steps: 14 }); await wait(50);
     console.log(label, JSON.stringify(await pose())); await shot(`dir-${label}`);
     await page.mouse.move(c.x, c.y, { steps: 8 });
-    await G(() => { window.__game.spoon.ml = 0; window.__game._syncSpoon(); });
+    await G(() => { window.__game.spoon.empty(); });
     await page.mouse.up(); await wait(300);
     bad += await clips(label); await leave();
   }
@@ -153,7 +153,7 @@ await run('corners', async () => {
     await page.mouse.down(); await wait(200);
     await page.mouse.move(b.x, b.y, { steps: 8 }); await page.mouse.move(a.x, a.y, { steps: 8 }); await wait(250);
     console.log(label, 'dig', JSON.stringify(await pose())); await shot(`corner-${label}-dig`);
-    await G(() => { window.__game.spoon.ml = 0; window.__game._syncSpoon(); });
+    await G(() => { window.__game.spoon.empty(); });
     await page.mouse.up(); await wait(300);
     bad += await clips(label); await leave();
   }
@@ -192,7 +192,7 @@ await run('grid', async () => {
       await page.mouse.down(); await wait(120);
       await page.mouse.move(b.x, b.y, { steps: 12 }); await wait(120);
       console.log(cam, label, JSON.stringify(await pose())); await shot(`grid-${cam}-${label}`);
-      await G(() => { window.__game.spoon.ml = 0; window.__game._syncSpoon(); });
+      await G(() => { window.__game.spoon.empty(); });
       await page.mouse.up(); await wait(250);
       bad += await clips(`${cam} ${label}`); await leave();
     }
@@ -223,6 +223,35 @@ await run('carry', async () => {
   await shot('carry-dropped');
   console.log('filling in cup', (await G(() => window.__game.snapshot())).holes[5].fillingMl);
   bad += await clips('return to rest');
+});
+
+// How much comes up, what an overloaded spoon does, and whether the pan recovers. Not ray-tested,
+// so it runs at full speed.
+await run('amount', async () => {
+  await G(() => { window.__clipOn = false; window.__clipLog = []; });
+  await page.keyboard.press('Escape'); await wait(1200);
+  const fail = (ok, msg) => { if (!ok) { bad++; console.log('  FAIL', msg); } };
+  const level = (pan) => G((pan) => { const s = window.__game.pans[pan].userData.scoop, p = s.fill.geometry.attributes.position; let low = 0; for (let v = 0; v < p.count; v++) low = Math.max(low, s.level[v] - p.getY(v)); return +(low * 1000).toFixed(1); }, pan);
+  const state = () => G(() => { const s = window.__game.snapshot(); return { ml: s.spoonMl, flavors: s.spoonFlavors, shed: s.shedMl, drops: s.drops }; });
+  await enter(3);
+  let a = await panPt(3, -0.04, 0.01); await page.mouse.move(a.x, a.y, { steps: 6 }); await wait(400); await page.mouse.down(); await wait(120);
+  a = await panPt(3, 0.04, 0.01); await page.mouse.move(a.x, a.y, { steps: 24 }); await wait(200);
+  const one = await state(); console.log('one 8 cm stroke', JSON.stringify(one)); await shot('amount-one-stroke');
+  fail(one.ml > 55, `one stroke fills the bowl (${one.ml} ml)`);
+  for (let k = 0; k < 7; k++) { a = await panPt(3, k % 2 ? 0.045 : -0.045, -0.045 + 0.018 * (k % 6)); await page.mouse.move(a.x, a.y, { steps: 12 }); }
+  const over = await state(); console.log('overloaded', JSON.stringify(over)); await shot('amount-overloaded');
+  fail(over.ml > 130 && over.shed > one.shed, `an overloaded spoon sheds (${over.ml} ml, ${over.shed} ml shed)`);
+  await page.mouse.up(); await wait(2600);
+  const rest = await state(); console.log('after a moment', JSON.stringify(rest));
+  fail(rest.shed > over.shed && rest.ml < over.ml && rest.ml > 100, `it goes on until the bowl can hold the rest (${over.ml} → ${rest.ml} ml)`);
+  const dug = await level(3);
+  await enter(0); a = await panPt(0, -0.03, 0); await page.mouse.move(a.x, a.y, { steps: 5 }); await wait(300); await page.mouse.down(); a = await panPt(0, 0.03, 0); await page.mouse.move(a.x, a.y, { steps: 14 }); await wait(150);
+  const two = await state(); console.log('second flavour on top', JSON.stringify(two)); await shot('amount-two-flavours');
+  fail(two.flavors.peanut > 60 && two.flavors.redbean > 3, 'the next pan adds to what the spoon already carries');
+  await page.mouse.up(); await wait(400); await leave(); await wait(9000);
+  const healed = await level(3); console.log(`pan dug ${dug} mm deep, ${healed} mm left after a rest`);
+  fail(dug > 15 && healed < dug * 0.5, 'a dug pan fills itself up again');
+  await wait(9000); fail((await state()).drops < over.drops + 8, 'what fell on the counter does not pile up for ever'); console.log('drops left', (await state()).drops);
 });
 
 console.log('frames checked', await G(() => window.__frames), '| poses with clipping:', bad);

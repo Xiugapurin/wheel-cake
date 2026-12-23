@@ -31,10 +31,10 @@ The bar at the bottom of the screen lists only the keys that do something right 
 | Pick up a tool | 1 oil brush, 2 batter pot, 3 skewer, or click the tool on the counter |
 | Oil the griddle | Hold the brush and press-drag over the griddle; release to stop |
 | Pour batter | Hold the batter pot and press-drag over the griddle; where and how much is up to you |
-| Scoop filling | Click a filling tub to zoom in, then press-drag to scrape. The spoon digs in along the drag direction; the longer you scrape, the deeper it goes and the more it holds. Release to carry it back to the griddle |
-| Add filling | With a loaded spoon, click a cup that has batter; you can add more to the same cup |
-| Lift a shell / close a cake / move to the tray | Click a cup with the skewer |
-| Cut a cake | With no tool in hand, click a cake on the display tray to move it to the cutting board; press 4 (or click the knife) to pick up the knife, then click the cake |
+| Scoop filling | Click a filling tub to zoom in, then press-drag to scrape. The spoon digs in along the drag direction; the longer you scrape, the deeper it goes and the more comes up. There is no limit, but an overloaded spoon sheds filling over its rim until it can carry the rest. Release to carry it back to the griddle; clicking another tub on the way adds that flavour on top |
+| Add filling | With a loaded spoon, click a cup: on batter, on a baked shell, on filling already there, or straight into an empty cup. Add as many spoonfuls of as many flavours as you like |
+| Lift a shell / close a cake / move to the tray | Click a cup with the skewer. A shell comes out with whatever filling is on it, and filling without a shell comes out on its own; click the display tray to lay it down as it is, or another shell to close the two into a cake |
+| Cut a cake | With no tool in hand, click anything on the display tray (a cake, a single shell, a lump of filling) to move it to the cutting board; press 4 (or click the knife) to pick up the knife, then click the cake |
 | Eat a cake | Z while a cake is on the board |
 | Put a cake back on the tray | Click an uncut cake on the board while not holding the knife |
 | Put down the tool / leave the board | Esc |
@@ -43,7 +43,8 @@ The bar at the bottom of the screen lists only the keys that do something right 
 The batter is a fluid simulated live over the whole griddle. It spreads from the centre of a cup outwards, and if you pour too much it runs over the rim onto the plate and into neighbouring cups; thin batter left on the plate cooks like a crêpe. What you get depends on what you actually did:
 
 - The amount of batter sets the thickness of each shell; batter that overflowed the rim becomes a skirt around the cake
-- The amount of filling sets the gap between the two shells; too much squeezes out of the seam and lifts the lid
+- Filling is made of small portions that pile up, slump and mix, each keeping its flavour. The amount sets the gap between the two shells; too much bulges out of the seam in lobes and tips the lid, and what a cake cannot hold at all slides off onto the plate, where it sizzles, browns and chars until you clear it
+- A cut shows every flavour where it actually ended up
 - The side of the shell touching the brass cup browns over time, from raw to golden, dark brown and finally burnt
 - What flows out when you cut a cake depends on how cooked it is: the rawer it is, the thinner and faster the filling and uncooked batter run down the cut face and spread on the board; a well-baked custard only bulges slowly; an overcooked one has set solid. Red bean and taro are thick to begin with and barely move
 
@@ -54,13 +55,14 @@ Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to
 - `src/main.js`: renderer, lights, post-processing, main loop
 - `src/game.js`: tools, cup state, interaction
 - `src/batter.js`: batter fluid simulation (GPU height field) and its rendering
-- `src/cake.js`: cake shells built from the simulation, baking shader, fillings
+- `src/cake.js`: cake shells built from the simulation, baking shader
+- `src/filling/`: filling. `pile.js` moves and closes heaps, `surface.js` draws the skin round them, `look.js` holds the material and loose pieces, `load.js` is what rides on the spoon, `spills.js` what fell off it
 - `src/cutting.js`: cutting board, knife and the cutting flow
 - `src/cutgeo.js`: splits a cake along the cut plane and draws the cross-section
 - `src/ooze.js`: rheology of fillings and raw batter, viscoplastic film flow on the cut face and board (GPU height field)
 - `src/knife.js`: cutting board and knife models
 - `src/ui.js`: bottom key bar, top badges, confirm dialog
-- `src/spoon.js`: filling spoon pose, scooping and scrape marks
+- `src/spoon.js`: filling spoon pose, scooping, scrape marks and how a dug tub levels out
 - `src/clearance.js`: top-down height map of the stall that keeps the held spoon from passing through anything
 - `src/grill.js`: the griddle (aluminium plate, brass cups, body, flames)
 - `src/tools.js`: oil brush, batter pot, filling spoon, skewer

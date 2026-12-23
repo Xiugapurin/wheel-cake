@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GRILL, FLAVORS } from './config.js';
 import { makeFbm, heightField, heightToNormalTexture, heightToGrayTexture, mulberry32 } from './core/noise.js';
+import { fillingMaterial } from './filling/look.js';
+import { setFillingMaterial } from './filling/pile.js';
 
 const R = GRILL.holeR - 0.0006;      // shell radius (a hair smaller than the mould)
 const H = GRILL.holeDepth + 0.002;   // full shell height; batter domes slightly above the rim
@@ -238,28 +240,11 @@ function shellGeometry() {
   return g;
 }
 
-function dollopGeometry(seed, chunk) {
-  const g = new THREE.SphereGeometry(1, 40, 24);
-  const f = makeFbm(seed, 3, 3, 0.5);
-  const pos = g.attributes.position, v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i);
-    const u = Math.atan2(v.z, v.x) / (Math.PI * 2) + 0.5, w = v.y * 0.5 + 0.5;
-    const n = f(u, w) - 0.5;
-    const s = 1 + n * (0.18 + 0.3 * chunk);
-    // Flatten the underside so it sits in the batter.
-    const y = v.y < 0 ? v.y * 0.35 : v.y;
-    pos.setXYZ(i, v.x * s, y * s, v.z * s);
-  }
-  g.computeVertexNormals();
-  return g;
-}
-
 export function initCakeAssets() {
   if (shared) return shared;
   const tex = buildTextures();
-  const fillMats = {}, dollops = {};
-  FLAVORS.forEach((f, i) => {
+  const fillMats = {};
+  FLAVORS.forEach((f) => {
     const nm = f.bump === 'chunky' ? tex.chunkyNormal : f.bump === 'fine' ? tex.fineNormal : null;
     fillMats[f.id] = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(f.color), roughness: f.rough, metalness: 0,
@@ -268,33 +253,17 @@ export function initCakeAssets() {
       clearcoat: f.bump === 'smooth' ? 0.5 : 0.15, clearcoatRoughness: 0.3,
     });
     if (nm) { fillMats[f.id].normalMap = nm.clone(); fillMats[f.id].normalMap.repeat.set(2, 2); fillMats[f.id].normalMap.needsUpdate = true; }
-    dollops[f.id] = dollopGeometry(100 + i * 7, f.chunk);
   });
+  setFillingMaterial(fillingMaterial(tex));
   shared = {
     tex, R, H,
     shellGeo: shellGeometry(),
-    fillMats, dollops,
+    fillMats,
   };
   return shared;
 }
 
 let seedCounter = 1;
-const DOLLOP_UNIT = new THREE.Vector3(0.0235, 0.0125, 0.0235);
-export const DOLLOP_ML = 29;      // volume of a dollop at unit scale
-
-// Size of a free-standing dollop holding `ml` of filling.
-export function dollopScale(ml, out = new THREE.Vector3()) {
-  return out.copy(DOLLOP_UNIT).multiplyScalar(Math.cbrt(Math.max(ml, 0.5) / DOLLOP_ML));
-}
-export function makeDollop(flavorId, ml) {
-  const A = initCakeAssets();
-  const m = new THREE.Mesh(A.dollops[flavorId], A.fillMats[flavorId]);
-  m.castShadow = m.receiveShadow = true;
-  m.rotation.y = Math.random() * Math.PI * 2;
-  m.userData.ml = ml; m.userData.flavor = flavorId;
-  dollopScale(ml, m.scale);
-  return m;
-}
 
 function ringIndexAtRim(sample) { return Math.round(sample.rings * (R / sample.reach)); }
 
@@ -331,7 +300,7 @@ function topFromSample(sample, level) {
 function skirtFromSample(sample) {
   const { sectors, rings, rows, reach } = sample, rim = ringIndexAtRim(sample);
   const pos = [], uv = [], brown = [], idx = [], MIN = 0.00028;
-  let area = 0;
+  let area = 0, far = 0;
   for (let r = rim; r <= rings; r++) for (let s = 0; s < sectors; s++) {
     const a = (s / sectors) * Math.PI * 2, rr = Math.max(R - 0.0012, (r / rings) * reach), h = rows[r][s].h;
     pos.push(Math.cos(a) * rr, GRILL.holeDepth + Math.max(h, 0) * 0.9, Math.sin(a) * rr);
@@ -341,7 +310,7 @@ function skirtFromSample(sample) {
   const v = (r, s) => (r - rim) * sectors + (s % sectors);
   const wet = (r, s) => rows[r][s % sectors].h > MIN;
   for (let r = rim; r < rings; r++) for (let s = 0; s < sectors; s++) {
-    if (wet(r, s) && wet(r, s + 1) && wet(r + 1, s)) { idx.push(v(r, s), v(r, s + 1), v(r + 1, s)); area++; }
+    if (wet(r, s) && wet(r, s + 1) && wet(r + 1, s)) { idx.push(v(r, s), v(r, s + 1), v(r + 1, s)); area++; far = Math.max(far, r + 1); }
     if (wet(r, s + 1) && wet(r + 1, s + 1) && wet(r + 1, s)) { idx.push(v(r, s + 1), v(r + 1, s + 1), v(r + 1, s)); area++; }
   }
   if (area < 6) return null;
@@ -350,6 +319,7 @@ function skirtFromSample(sample) {
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute('aBrown', new THREE.Float32BufferAttribute(brown, 1));
   g.setIndex(idx); g.computeVertexNormals();
+  g.userData.reach = (far / rings) * reach;
   g.userData.coverage = area / ((rings - rim) * sectors * 2);
   return g;
 }
@@ -362,7 +332,7 @@ export class Shell {
     this.group = new THREE.Group();
     const level = floorLevel(sample);
     this.fill = THREE.MathUtils.clamp(level / H, 0.08, 1);
-    this.flavor = null; this.filling = null; this.lid = null; this.gap = 0;
+    this.filling = null; this.lid = null; this.gap = 0;
     const seed = (seedCounter++ * 0.6180339) % 1;
     this.crustMat = crustMaterial(A.tex); this.crustMat.side = THREE.DoubleSide;
     this.batterMat = batterMaterial(A.tex);
@@ -375,6 +345,7 @@ export class Shell {
     const sg = skirtFromSample(sample);
     this.skirt = sg ? new THREE.Mesh(sg, this.crustMat) : null;
     this.skirtCoverage = sg ? sg.userData.coverage : 0;
+    this.skirtReach = sg ? sg.userData.reach : 0;
     if (this.skirt) this.group.add(this.skirt);
     this.group.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     this.setDone(done);
@@ -385,23 +356,28 @@ export class Shell {
     this.batterMat.userData.uniforms.uDone.value = d;
   }
   get height() { return H * this.fill; }
-  setFilling(mesh) {
-    this.filling = mesh; this.flavor = mesh.userData.flavor;
-    this.group.add(mesh);
-    mesh.position.set(0, this.height - 0.002, 0);
+  get isShell() { return true; }
+  setFilling(pile) {
+    this.filling = pile;
+    this.group.add(pile.group);
+    pile.group.position.set(0, this.height - 0.002, 0); pile.group.rotation.set(0, 0, 0);
   }
-  dispose() { this.crustMat.dispose(); this.batterMat.dispose(); this.top.geometry.dispose(); this.skirt?.geometry.dispose(); }
+  dispose() { this.crustMat.dispose(); this.batterMat.dispose(); this.top.geometry.dispose(); this.skirt?.geometry.dispose(); this.filling?.dispose(); }
 }
 
-// How a given volume of filling ends up between two shells: `gap` is how far it holds
-// them apart, `a`/`c` the radius and half-thickness of the squashed mass.
-export function squash(ml) {
-  const v = ml * 1e-6;
-  // The two shells cup most of the filling between them; only what does not fit
-  // pushes them apart, and only then does any show at the seam.
-  const full = (3 * v) / (4 * Math.PI * R * R);          // half-thickness if spread to the wall
-  const gap = Math.max(0, 2 * full - 0.009);
-  return { gap, a: R * (0.86 + Math.min(0.2, gap * 14)), c: gap / 2 + 0.0045 };
+// Filling lifted out of a cup with no batter under or over it: a cake without shells.
+export class Bare {
+  constructor(pile, done) {
+    this.group = new THREE.Group();
+    this.fill = 0; this.lid = null; this.gap = 0; this.skirt = null; this.skirtCoverage = 0;
+    this.done = done; this.filling = null;
+    this.setFilling(pile);
+  }
+  get isShell() { return false; }
+  get height() { return 0; }
+  setDone(d) { this.done = d; }
+  setFilling(pile) { this.filling = pile; this.group.add(pile.group); pile.group.position.set(0, 0, 0); pile.group.rotation.set(0, 0, 0); }
+  dispose() { this.filling?.dispose(); }
 }
 
 export const CAKE_DIM = { R, H };

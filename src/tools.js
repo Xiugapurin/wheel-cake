@@ -54,12 +54,12 @@ function buildPick(M) {
 
 // Geometry the game needs to keep the spoon out of other things. Lengths in metres, in the
 // spoon's own frame: bowl rim centred on the origin in the XZ plane, shank rising toward +X.
-export const SPOON = { a: 0.021, b: 0.0164, depth: 0.005, shankAt: 0.018, shankAngle: 0.36, neckLen: 0.088, handleFrom: 0.082, handleLen: 0.094, handleR: 0.0075 };
+export const SPOON = { a: 0.031, b: 0.0255, depth: 0.0125, shankAt: 0.0285, shankAngle: 0.36, neckLen: 0.088, handleFrom: 0.082, handleLen: 0.094, handleR: 0.0075 };
 
 function buildSpoon(M) {
   const S = SPOON;
   const g = new THREE.Group();
-  // Shallow stainless paddle; the dollop rides in it at the origin.
+  // Deep stainless serving bowl; the filling rides in it.
   const bowlPts = [];
   for (let i = 0; i <= 10; i++) { const t = i / 10; bowlPts.push([S.a * Math.sin(t * Math.PI / 2), S.depth * (1 - Math.cos(t * Math.PI / 2))]); }
   const bowl = new THREE.Mesh(lathe(bowlPts, 32), M.chrome.clone());
@@ -191,7 +191,7 @@ export function buildTools(M, scene) {
     rot: new THREE.Euler(0, -0.9, 0),
   }, { hover: 0.085, carryRot: new THREE.Euler(0, -0.45, 0) });
   // The spoon lies across a pan: bowl on the divider between the two columns, handle on the far rim.
-  mk('fill', buildSpoon(M), { pos: new THREE.Vector3(R.spoon[0], R.spoon[1] + 0.0039, R.spoon[2]), rot: new THREE.Euler(0, 0.2, -0.33, 'YZX') }, { hover: 0.05 });
+  mk('fill', buildSpoon(M), { pos: new THREE.Vector3(R.spoon[0], R.spoon[1] + 0.0112, R.spoon[2]), rot: new THREE.Euler(0, 0.2, -0.33, 'YZX') }, { hover: 0.05 });
   mk('pick', buildPick(M), { pos: new THREE.Vector3(R.pick[0] - 0.05, R.pick[1] + 0.012, R.pick[2]), rot: new THREE.Euler(0, 0.35, 0.69) }, { hover: 0.012, carryRot: new THREE.Euler(0, -0.55, 0) });
 
   // Small stainless dish the pick rests on.

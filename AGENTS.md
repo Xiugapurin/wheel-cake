@@ -24,9 +24,9 @@ All scripts drive the game through real mouse and keyboard input and write scree
 | Script | What it checks | Run |
 |---|---|---|
 | `scripts/ui.mjs` | view keys, hover cursor on every clickable kind, the bottom prompt bar in every state, the scoop badge | `node scripts/ui.mjs` |
-| `scripts/play.mjs` | three complete bakes (normal, thin, overfilled) end to end | `node scripts/play.mjs` |
-| `scripts/cut.mjs` | cutting cakes on the board; ooze follows doneness (raw > done > over-done) | `node scripts/cut.mjs` (`ONLY=raw,done` to pick cases, `BAKE=1` adds a normally baked cake) |
-| `scripts/scoop.mjs` | spoon strokes, tub corners and camera angles, ray-tested against the scene for interpenetration | `node scripts/scoop.mjs` |
+| `scripts/play.mjs` | complete bakes end to end (one stroke of filling, a dab, stuffed with four flavours), two filled shells joined, and an open shell, a bare shell and filling alone taken to the plate, the board and the knife | `node scripts/play.mjs` |
+| `scripts/cut.mjs` | cutting cakes on the board; ooze follows doneness (raw > done > over-done); every other kind of piece through plate, board and knife | `node scripts/cut.mjs` (`ONLY=raw,done` to pick cases, `ONLY=pieces` for the kinds of piece, `BAKE=1` adds a normally baked cake) |
+| `scripts/scoop.mjs` | spoon strokes, tub corners and camera angles, ray-tested against the scene for interpenetration; how much a stroke brings up, shedding, and tubs recovering | `node scripts/scoop.mjs` (`ONLY=amount` skips the slow ray tests) |
 | `scripts/pour.mjs` | batter spread, overfill, pouring between cups (screenshots only) | `node scripts/pour.mjs` |
 | `scripts/cam.mjs` | arrow keys sweep the camera top-down ↔ side (screenshots only) | `node scripts/cam.mjs` |
 | `scripts/shot.mjs` | one PNG per camera view `az,elDeg,dist` | `node scripts/shot.mjs shots/x 0,40,0.6` |
@@ -42,7 +42,7 @@ Headless Chrome paces `requestAnimationFrame` irregularly and stalls after a fra
 
 - `window.__ready` — true once textures are loaded and shaders compiled.
 - `window.__game` — the `Game` instance (`tool`, cup state, `spoon`, …).
-- `window.__dbg` — `scene`, `camera`, `rig`, `renderer`, `composer`, `stall`, `grill`, `batter`, `cutting`, `fps`, `idle`, `THREE`, and `spawnCake(opts)` to place a finished cake without baking it.
+- `window.__dbg` — `scene`, `camera`, `rig`, `renderer`, `composer`, `stall`, `grill`, `batter`, `cutting`, `fps`, `idle`, `THREE`, and `spawnCake(opts)` to place a finished cake, or any part of one, without baking it (options in `src/cutting.js`).
 
 URL parameters:
 
@@ -58,6 +58,7 @@ URL parameters:
 
 ## Conventions
 
+- Work longer than a few milliseconds (filling skins, cut faces) is a generator queued through `src/core/jobs.js`, so it is spread over frames; do the same with anything new of that size.
 - Everything visible is procedural geometry. Textures, HDRIs and sounds must be CC0 (or self-made); add each new file with its source URL, author and licence to `public/assets/ASSETS.md`. After adding or removing textures run `npm run manifest` to regenerate `src/assets-manifest.json`.
 - Comments explain only a non-obvious *why* (a hidden constraint, an invariant, a counter-intuitive choice). No comments that restate the code, narrate history ("used to", "changed to") or cite who asked for something.
 - In-game text is Traditional Chinese (Taiwan). The cake is 紅豆餅 everywhere in the game.

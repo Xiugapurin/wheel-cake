@@ -13,7 +13,8 @@ import { LAYOUT } from './layout.js';
 
 const G = 9.81;
 const BD = LAYOUT.board;
-export const FACE = { w: 0.096, h: 0.064, nx: 192, ny: 128 };
+// Room for the most overfull cake the game can make, at half a millimetre per cell.
+export const FACE = { w: 0.128, h: 0.104, nx: 256, ny: 208 };
 export const BOARD_SIM = { nx: Math.round(BD.w * 1000), ny: Math.round(BD.d * 1000) };
 const FACE_DX = FACE.w / FACE.nx, BOARD_DX = BD.w / BOARD_SIM.nx;
 const BAND = 0.002;                 // strip of board in front of a face that receives what runs off it
@@ -46,6 +47,12 @@ export function fillingRheology(flavor, done) {
   const f = FILLING[flavor] ?? FILLING.custard;
   const dry = 6 * Math.pow(Math.max(0, done - 1.1), 1.5);
   return { mu: f.mu * Math.exp(3.2 * (done - 1) + dry), tau: f.tau * Math.exp(4.6 * (done - 1) + dry), rho: f.rho };
+}
+// A mix flows like its parts by volume: stiffness averages on a log scale, density directly.
+export function mixRheology(flavors, done) {
+  let mu = 0, tau = 0, rho = 0, sum = 0;
+  for (const [id, ml] of Object.entries(flavors)) { const f = fillingRheology(id, done); mu += Math.log(f.mu) * ml; tau += Math.log(f.tau) * ml; rho += f.rho * ml; sum += ml; }
+  return sum > 0 ? { mu: Math.exp(mu / sum), tau: Math.exp(tau / sum), rho: rho / sum } : fillingRheology('custard', done);
 }
 // Batter that has not set yet thickens as its starch begins to gelatinise.
 export function batterRheology(done) {

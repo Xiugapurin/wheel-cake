@@ -1,5 +1,7 @@
 // Cuts cakes open on the board through real mouse/keyboard input and checks that what runs
-// out follows doneness: raw > properly done > over-done. Saves a frame sequence per cake.
+// out follows doneness: raw > properly done > over-done. Then takes every other kind of piece
+// (stuffed, mixed, open, bare shell, filling alone, empty) through the board: click, send back,
+// cut, eat. Saves a frame sequence per cake.
 // Usage: URL=http://127.0.0.1:5183/?shot=1 node scripts/cut.mjs [outPrefix]   (ONLY=raw,done,... to pick cases; BAKE=1 adds a cake baked through normal play)
 import { chromium } from 'playwright';
 
@@ -159,6 +161,52 @@ if (process.env.BAKE) {
   await page.waitForTimeout(1200);
   results.baked = await cut('baked', (await snap()).tray - 1);
   console.log(`  baked cake: ${JSON.stringify(results.baked.cake)}`);
+}
+// Every kind of piece the plate can hold, taken through the board by clicking.
+const PIECES = {
+  mixed: { o: { fill: { redbean: 60, custard: 50, taro: 40 } }, shells: 2 },
+  stuffed: { o: { fill: { chocolate: 100, peanut: 100, custard: 100 } }, shells: 2 },
+  empty: { o: { fillingMl: 0 }, shells: 2 },
+  open: { o: { kind: 'open', fill: { redbean: 60, custard: 60 } }, shells: 1 },
+  raw_open: { o: { kind: 'open', done: 0.3, fill: { custard: 90 } }, shells: 1 },
+  heap: { o: { kind: 'open', fill: { radish: 160, taro: 160 } }, shells: 1 },
+  shell: { o: { kind: 'shell' }, shells: 1 },
+  raw_shell: { o: { kind: 'shell', done: 0.3 }, shells: 1 },
+  filling: { o: { kind: 'filling', fill: { peanut: 50, chocolate: 40 } }, shells: 0 },
+};
+const finite = (v) => (typeof v === 'number' ? Number.isFinite(v) : v && typeof v === 'object' ? Object.values(v).every(finite) : true);
+for (const [label, { o, shells }] of Object.entries(PIECES)) {
+  if (!want(label) && !want('pieces')) continue;
+  const i = await spawn(o), before = (await snap()).tray, piece = (await snap()).trayCakes[i], ml = Object.values(o.fill ?? {}).reduce((a, b) => a + b, 0);
+  const onPlate = (i) => page.evaluate((i) => { const c = window.__game.tray[i]; return window.__game.worldScreen(c.x, c.y + c.h * 0.5, c.z); }, i);
+  const p = await onPlate(i); await page.mouse.move(p.x, p.y, { steps: 8 }); await page.waitForTimeout(250);
+  check(await cursor() === 'grab', `${label}: grab hand on the plate`);
+  await click(p); await waitFor((s) => s.cutting.stage === 'whole', `${label} on the board`); await page.waitForTimeout(1300);
+  // Back to the plate by clicking it, and over again.
+  await click(await page.evaluate(() => window.__game.cutting.cakeScreen()));
+  await waitFor((s) => s.cutting.stage === 'empty' && s.tray === before, `${label} sent back`); await page.waitForTimeout(900);
+  await page.keyboard.press('Escape'); await page.waitForTimeout(1100);
+  await click(await onPlate(before - 1)); await waitFor((s) => s.cutting.stage === 'whole', `${label} on the board again`); await page.waitForTimeout(1300);
+  await close(`piece-${label}-whole`);
+  await page.keyboard.press('4'); await waitFor((s) => s.cutting.knife === 'held', `${label}: knife in hand`);
+  const c = await page.evaluate(() => window.__game.cutting.cakeScreen()); await page.mouse.move(c.x, c.y, { steps: 10 }); await page.waitForTimeout(600);
+  const knife = await page.evaluate(() => { const k = window.__game.cutting; return { blade: k.holder.position.y - k.center.y, h: k.item.cake.h }; });
+  check(knife.blade > knife.h + 0.01, `${label}: the knife waits above the piece (${(knife.blade * 1000).toFixed(0)} over ${(knife.h * 1000).toFixed(0)} mm)`);
+  await page.mouse.down(); await page.mouse.up();
+  await waitFor((s) => s.cutting.stage === 'cut', `${label} cut`);
+  await page.mouse.move(c.x + 330, c.y - 60, { steps: 8 });
+  await waitFor((s) => (s.cutting.flow?.sinceOpen ?? 0) >= 2, `${label} +2s`, 40000);
+  const s = (await cutting()), f = await page.evaluate(() => { const c = window.__game.cutting.item.cut; return { outlines: c.loops.length, solid: c.halves.every((h) => h.children.length > 1), extent: c.loops.flat().reduce((a, p) => Math.max(a, Math.abs(p[0]) / 0.064, p[1] / 0.104), 0) }; });
+  await close(`piece-${label}-cut`);
+  console.log(`  ${label}: h ${s.cake.h} mm r ${piece.r} mm, ${s.cake.fillingMl} ml ${JSON.stringify(s.cake.flavors)}, released ${s.flow.releasedMl} ml, outlines ${f.outlines}`);
+  check(s.cake.shells === shells && Math.abs(s.cake.fillingMl - ml) < Math.max(3, ml * 0.1), `${label}: ${s.cake.shells} shells and ${s.cake.fillingMl} ml on the board`);
+  check(finite(s), `${label}: every number is finite (${JSON.stringify(s)})`);
+  check((ml > 0) === (f.outlines > 0) && f.solid, `${label}: the cut shows the filling (${JSON.stringify(f)})`);
+  check(f.extent < 1, `${label}: the cut face has room for the whole piece (${f.extent.toFixed(2)})`);
+  await page.keyboard.press('z'); await waitFor((s) => s.cutting.stage === 'empty', `${label} eaten`);
+  for (let k = 0; k < 3 && (await cutting()).viewing; k++) { await page.keyboard.press('Escape'); await page.waitForTimeout(600); }
+  await page.waitForTimeout(900);
+  check((await snap()).tray === before - 1, `${label}: gone from the plate`);
 }
 if (want('z')) {
   // Z eats whatever is on the board.
