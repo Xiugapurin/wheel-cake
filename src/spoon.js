@@ -62,7 +62,12 @@ export function healPan(s, dt, digging = false) {
   if (!s.dug) return;
   let caved = false;
   for (let k = 0, n = Math.max(1, Math.round(dt * 90)); k < n; k++) caved = slump(s, STEEP[s.flavor] ?? 1.5) || caved;
-  if (digging) { if (caved) { s.fill.geometry.attributes.position.needsUpdate = true; s.fill.geometry.computeVertexNormals(); if (s.chunks) settlePieces(s); } return; }
+  if (digging) {
+    if (caved || s.cut) { s.fill.geometry.attributes.position.needsUpdate = true; s.fill.geometry.computeVertexNormals(); }
+    if (caved && s.chunks) settlePieces(s);
+    s.cut = false;
+    return;
+  }
   const pos = s.fill.geometry.attributes.position, step = HEAL * dt;
   let left = 0;
   for (let v = 0; v < pos.count; v++) {
@@ -373,8 +378,7 @@ export class SpoonRig {
       }
     }
     this.carved = { x: cx, y: cy, z: cz };
-    pos.needsUpdate = true; s.dug = true;
-    s.fill.geometry.computeVertexNormals();
+    s.dug = s.cut = true;             // the pan redoes its normals once it has caved in, see healPan
   }
 
   // Loose pieces lying where the bowl passes go with the spoon.

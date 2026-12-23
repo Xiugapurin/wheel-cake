@@ -152,14 +152,14 @@ export class Pile {
     this.wake();
   }
   // Moves portions in from another frame, thrown so that as a whole they come down on the
-  // middle in `aim` seconds (0: just dropped where they are).
-  receive(parts, from, aim = 0) {
+  // middle in `aim` seconds (0: just dropped where they are), already falling at `fall` m/s.
+  receive(parts, from, aim = 0, fall = 0) {
     this.group.updateWorldMatrix(true, false);
     const m = new THREE.Matrix4().copy(this.group.matrixWorld).invert().multiply(from), v = new THREE.Vector3();
     for (const p of parts) {
       v.set(p.x, p.y, p.z).applyMatrix4(m);
       Object.assign(p, { x: v.x, y: v.y, z: v.z, touched: false, loose: false, gliding: null, slid: 0 });
-      p.vx = p.vy = p.vz = 0;
+      p.vx = p.vz = 0; p.vy = -fall;
     }
     if (aim) {
       let x = 0, z = 0, ml = 0;
@@ -313,11 +313,13 @@ export class Pile {
   // takes, and with several on the move at once the later ones wait their turn.
   sketch() {
     if (!this.parts.length) { this.asleep = true; return this._show(null); }
-    // Filling that has just been dropped is drawn on every frame: the fall is over in a moment.
+    // Filling that has just been dropped is drawn on every frame, a big heap more roughly: the
+    // fall is over in a moment.
+    const rough = this.falling.length ? clamp(Math.cbrt(this.ml / 130), 1, 1.35) : 1;
     if (this.falling.length) this.falling = this.falling.filter((p) => !p.touched && this.parts.includes(p));
     else if (this.mesh && (this.wait-- > 0 || (spent > 0 && spent + this.cost > 9))) return;
     const t = performance.now();
-    this._show(runThrough(extractSurface(this.parts, this._options(skinCell(this.ml) * 1.55, 'live'))));
+    this._show(runThrough(extractSurface(this.parts, this._options(skinCell(this.ml) * 1.55 * rough, 'live'))));
     this.cost = performance.now() - t; this.wait = Math.min(3, Math.floor(this.cost / 4.5)); spent += this.cost;
     skinStats.live = Math.max(skinStats.live, this.cost);
   }

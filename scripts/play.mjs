@@ -53,7 +53,7 @@ const calm = (t, label) => {
   check(t.frames > 5, `${label}: enough frames (${t.frames})`);
   check(t.up < 0.25, `${label}: nothing flies up (${t.up} m/s)`);
   check(t.side < 0.6, `${label}: nothing is flung aside (${t.side} m/s)`);
-  if (t.n) check(t.high < 2 && t.flung < 0.6, `${label}: it drops from where the spoon held it (${t.high} mm above, ${t.flung} m/s on top of falling as it leaves)`);
+  if (t.n) check(t.high < 2 && t.flung < 0.6, `${label}: it drops from where the spoon held it (${t.high} mm above, ${t.flung} m/s sideways or up as it leaves)`);
 };
 // Turns the spoon over a cup and checks that what was on it is what arrived there.
 const deposit = async (i, label) => {
@@ -175,7 +175,9 @@ await part('cakes', async () => {
   await page.waitForTimeout(1800);
   await shot('three-cakes');
   const tp = await page.evaluate(() => { const c = window.__game.tray[2]; const q = c.group.position; return window.__game.worldScreen(q.x, q.y + 0.03, q.z); });
-  await page.mouse.move(tp.x, tp.y, { steps: 6 }); await page.waitForTimeout(150); await page.mouse.down(); await page.waitForTimeout(80);
+  await page.mouse.move(tp.x, tp.y, { steps: 6 }); await page.waitForTimeout(150); await page.mouse.down();
+  // The cursor follows with the next frame that is drawn, however long that takes.
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const pressed = await cursor();
   await page.mouse.up(); await page.waitForTimeout(800);
   console.log('cursor while pressing the cake:', pressed);

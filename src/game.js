@@ -235,18 +235,19 @@ export class Game {
   }
   // Turns the spoon over a cup: on a shell, on wet batter, on what is already there, or straight
   // onto the brass.
-  // The spoon goes over the cup on its own, clear of the heap in it, turns over, lets go of what
-  // is on it and only then leaves; the hand is free at once.
+  // The spoon goes over the cup on its own, high enough for its heap to hang clear of the one in
+  // there, turns over, lets go and only then leaves; the hand is free at once.
   _deposit(hole) {
     if (!this._takes(hole) || this.tipping) return;
-    this.tipping = { hole, over: false, empty: false };
+    this.tipping = { hole, up: Math.min(0.045, this.spoon.top), over: false };
     this.selectTool(null);
   }
   _takes(hole) { return this.spoon.ml >= 1 && !hole.busy && !hole.shell?.lid; }
-  _pourSpoon(hole) {
-    const parts = this.spoon.take(), from = this.tools.fill.obj.userData.load, pile = this._pileOf(hole);
-    from.updateWorldMatrix(true, false);
-    pile.receive(parts, from.matrixWorld, 0.1);
+  _pourSpoon(hole, fall) {
+    const g = this.spoon.group, pile = this._pileOf(hole);
+    g.updateWorldMatrix(true, false);
+    const at = g.matrixWorld.clone(), parts = this.spoon.take();
+    pile.receive(parts, at, 0.1, fall);
     pile.falling = parts; pile.plop = parts;
   }
   // The filling lying in a cup, started if there is none yet.
@@ -425,7 +426,7 @@ export class Game {
   // What the pick would do on this hole right now; drives both the click and the prompt.
   _pickIntent(hole) {
     const st = this.batter.stats[hole.i], s = hole.shell;
-    if (hole.busy || (this.tipping?.hole === hole && !this.tipping.empty)) return { kind: 'none' };
+    if (hole.busy || this.tipping?.hole === hole) return { kind: 'none' };
     if (this.held) {
       if (s?.lid) return { kind: 'none', why: '這顆已經蓋好了' };
       const full = s?.isShell || st.fill >= 0.2;
@@ -737,24 +738,25 @@ export class Game {
   }
 
   _poseSpoon(dt) {
-    if (this.tipping && !this.tipping.empty && !this._takes(this.tipping.hole)) { this.tipping = null; this._emptySpoon(); }
+    if (this.tipping && !this._takes(this.tipping.hole)) { this.tipping = null; this._emptySpoon(); }
     const sp = this.spoon, tip = this.tipping, held = this.tool === 'fill' || !!tip, scoop = !tip && held && this.mode === 'scoop';
     const carry = this.cursor.clone(); carry.y = this.plateY + this.tools.fill.hover;
     // Over a heap or a cake the spoon rides higher, and on its way back to the rest it does not
     // come down until it is past them.
     const standing = this._standing(), over = (p, gap) => standing.reduce((y, c) => (Math.hypot(c.x - p.x, c.z - p.z) < c.r + CAKE_R ? Math.max(y, c.top + gap) : y), 0);
     if (tip) { carry.x = tip.hole.pos.x; carry.z = tip.hole.pos.z; }
-    carry.y = Math.max(carry.y, over(carry, 0.03));
+    carry.y = Math.max(carry.y, over(carry, 0.03)) + (tip?.up ?? 0);
     this.fed = this.spoonRig.update(dt, {
       mode: !held ? 'rest' : scoop ? 'scoop' : 'carry',
       pan: scoop ? this.pans[this.pan] : null, aim: scoop ? this.scoopPt : null,
-      scraping: scoop && this.scraping, lifting: this.leave > 0, load: sp, carry, roll: tip?.over ? 1.7 : 0, over: held ? 0 : over(this.tools.fill.holder.position, 0.03),
+      scraping: scoop && this.scraping, lifting: this.leave > 0, load: sp, carry, roll: tip?.over ? 2.8 : 0, over: held ? 0 : over(this.tools.fill.holder.position, 0.03),
     });
     if (!tip) return;
     const at = this.tools.fill.holder.position;
     tip.over ||= Math.hypot(at.x - carry.x, at.z - carry.z) < 0.006 && at.y > carry.y - 0.006;
-    if (!tip.empty && this.spoonRig.roll > 0.75) { this._pourSpoon(tip.hole); tip.empty = true; }
-    if (this.spoonRig.roll > 1.35) this.tipping = null;
+    // Not before nothing but air is under the filling: the bowl's lip would go through it.
+    const fall = this.spoonRig.roll > 2.2 ? sp.letGo(dt) : 0;
+    if (fall) { this._pourSpoon(tip.hole, fall); this.tipping = null; }
   }
 
   _continuous(dt) {

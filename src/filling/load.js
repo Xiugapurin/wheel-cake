@@ -9,17 +9,19 @@ const S = SPOON, PACK = 0.8, PIECE = 2.6;       // ml in a full-grown portion
 export const CARRY = 130;                       // ml the bowl holds without shedding
 const BOWL = 2 / 3 * Math.PI * S.a * S.b * S.depth * 1e6;
 const OVER = 1.24;                              // how far past the rim a heap may lean
+const CLEAR = 0.028;                            // how far filling drops before it is out of the bowl and off the neck (m)
 const STEP = 0.008;                             // seconds a pile is eased along at a time
 const SINK = 0.3, SPREAD = 0.45, RISE = 0.1;    // fastest it settles, spreads and swells by itself (m/s)
 const YIELD = 0.00012;                          // a paste pushed less than this in one step stays put (m)
 export const RING = 12;                         // directions in which the tub's surface is looked up round the bowl
 const SLUMP = FLAVORS.map((f) => BODY[f.id].slump);
 
-// What rides on the filling spoon. Each bit the bowl digs up
-// starts where it lay in the tub, stays there while the bowl slides in beneath it, and is then
-// pushed back by what follows. Nothing here has momentum; portions are eased from one resting
-// place to the next, so none can be thrown. The spoon can always take more; past CARRY it sheds
-// portions over the rim, faster the more overloaded it is.
+const near = [];
+// What rides on the filling spoon. Each bit the bowl digs up starts where it lay in the tub, stays
+// there while the bowl slides in beneath it, and is then pushed back by what follows. Nothing here
+// has momentum; portions are eased from one resting place to the next, so none can be thrown. The
+// spoon can always take more; past CARRY it sheds portions over the rim, faster the more
+// overloaded it is.
 export class SpoonLoad extends Pile {
   constructor(parent) {
     super();
@@ -28,6 +30,7 @@ export class SpoonLoad extends Pile {
     this.walls = [];                            // planes { n, d } in spoon space it must stay in front of
     this.around = null;                         // height of the tub's surface round the bowl, spoon space, RING values
     this.shedding = 0;
+    this.drop = null;                           // while it is falling out: its speed and how far it has come
     this.onDrop = null;                         // called with a portion that has gone over the rim
     this.shape = this._capacity();
   }
@@ -45,6 +48,25 @@ export class SpoonLoad extends Pile {
     p.x += (x - p.x) * w; p.y += (y - p.y) * w; p.z += (z - p.z) * w;
     p.v += ml; p.r = radius(p.v);
   }
+  // Crumbs the stroke has left behind join what lies next to them; a long one would leave hundreds.
+  _gather() {
+    const growing = new Set(this.growing.values());
+    for (let i = this.parts.length - 1; i >= 0; i--) {
+      const p = this.parts[i];
+      if (p.v > 0.5 * PIECE || p.loose || growing.has(p)) continue;
+      let to = null, near = 0.012;
+      for (const q of this.parts) {
+        if (q === p || q.f !== p.f || q.loose || q.v > 1.3 * PIECE) continue;
+        const d = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
+        if (d < near) { near = d; to = q; }
+      }
+      if (!to) continue;
+      const w = p.v / (p.v + to.v);
+      to.x += (p.x - to.x) * w; to.y += (p.y - to.y) * w; to.z += (p.z - to.z) * w;
+      to.v += p.v; to.r = radius(to.v); to.full = Math.max(to.full, to.v);
+      this.parts.splice(i, 1);
+    }
+  }
   // Fills the spoon without a tub, as it would be once all had settled.
   stock(flavor, ml) {
     const f = FLAVOR_INDEX[flavor];
@@ -55,7 +77,16 @@ export class SpoonLoad extends Pile {
   }
   // Hands everything over; the spoon is empty afterwards.
   take() { const parts = this.parts; this.parts = []; this.empty(); return parts; }
-  empty() { this.parts = []; this.growing.clear(); this.cancel(); this.asleep = true; this.shape = this._capacity(); this._show(null); }
+  empty() { this.parts = []; this.drop = null; this.group.position.set(0, 0, 0); this.growing.clear(); this.cancel(); this.asleep = true; this.shape = this._capacity(); this._show(null); }
+
+  // With the spoon turned over, lets the filling drop out as one lump, in the shape the bowl has
+  // given it. Returns its speed once it is clear of the metal, before that 0.
+  letGo(dt) {
+    const d = this.drop ??= { v: 0, down: 0, dir: new THREE.Vector3(), q: new THREE.Quaternion() };
+    d.v += 9.81 * dt; d.down += d.v * dt;
+    this.group.position.copy(d.dir.set(0, -1, 0).applyQuaternion(this.group.parent.getWorldQuaternion(d.q).invert())).multiplyScalar(d.down);
+    return d.down > CLEAR ? d.v : 0;
+  }
 
   // ---------- shape ----------
   // What a given amount stands like on the bowl: up to level `L` it lies in the hollow, above
@@ -116,18 +147,24 @@ export class SpoonLoad extends Pile {
       p.x = p.ox; p.y = p.oy - (p.loose ? 0 : SINK * 0.5 * h); p.z = p.oz;
       if (p.loose) this._glideOff(p, h);
     }
+    // Only what is within reach of each other can come to press on each other in one step.
+    let pairs = 0;
+    for (let i = 0; i < n; i++) {
+      const a = parts[i];
+      if (a.loose) continue;
+      for (let j = i + 1; j < n; j++) {
+        const b = parts[j], m = (a.r + b.r) * PACK * 1.25, dx = a.x - b.x;
+        if (dx > m || dx < -m || b.loose) continue;
+        const dz = a.z - b.z, dy = a.y - b.y;
+        if (dx * dx + dy * dy + dz * dz < m * m) { near[pairs++] = a; near[pairs++] = b; }
+      }
+    }
     for (let it = 0; it < 3; it++) {
-      for (let i = 0; i < n; i++) {
-        const a = parts[i];
-        if (a.loose) continue;
-        for (let j = i + 1; j < n; j++) {
-          const b = parts[j], m = (a.r + b.r) * PACK, dx = a.x - b.x;
-          if (dx > m || dx < -m || b.loose) continue;
-          const dz = a.z - b.z, dy = a.y - b.y, d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 >= m * m) continue;
-          const d = Math.sqrt(d2) || 1e-6, c = (m - d) * 0.3 / d;
-          a.x += dx * c; a.y += dy * c; a.z += dz * c; b.x -= dx * c; b.y -= dy * c; b.z -= dz * c;
-        }
+      for (let k = 0; k < pairs; k += 2) {
+        const a = near[k], b = near[k + 1], m = (a.r + b.r) * PACK, dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 >= m * m) continue;
+        const d = Math.sqrt(d2) || 1e-6, c = (m - d) * 0.3 / d;
+        a.x += dx * c; a.y += dy * c; a.z += dz * c; b.x -= dx * c; b.y -= dy * c; b.z -= dz * c;
       }
       for (const p of parts) this._keep(p);
     }
@@ -171,20 +208,20 @@ export class SpoonLoad extends Pile {
 
   // `fed`: the rig has already eased it along with the bowl this frame.
   update(dt, fed = false) {
-    if (!this.parts.length) return;
+    if (!this.parts.length || this.drop) return;
     const over = this.ml - CARRY;
     if (over > 0) {
       this.wake();
       this.shedding += (6 + 0.9 * over) * dt;
-      while (this.shedding > PIECE) {
-        this.shedding -= PIECE;
+      while (this.shedding > 0) {
         // Whatever sits farthest out goes first.
         let best = null, far = -Infinity;
         for (const p of this.parts) if (!p.loose) { const d = Math.hypot(p.x / S.a, p.z / S.b) + Math.random() * 0.2; if (d > far) { far = d; best = p; } }
-        if (best) { best.loose = true; best.slid = 0.03; }
+        if (!best) break;
+        this.shedding -= best.v; best.loose = true; best.slid = 0.03;
       }
     } else this.shedding = 0;
-    if (fed) this.wake();
+    if (fed) { this._gather(); this.wake(); }
     if (this.asleep) return;
     let most = 0;
     if (!fed) for (let left = dt; left > 1e-4; left -= STEP) most = Math.max(most, this.ease(Math.min(STEP, left)));

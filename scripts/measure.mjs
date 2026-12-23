@@ -93,11 +93,11 @@ export const installEnter = (page, S) => page.evaluate((S) => {
         const over = (load.top - Math.max(holds * 1.2 + 0.007, tub + 0.007)) * 1000;
         if (parts.length && load.mesh && over > w.over) { w.over = over; }
         if (load.mesh && load.top * 1000 > w.top) { w.top = load.top * 1000; w.topMl = ml; }
-        let air = 0, came = 0;
+        // What was gained: portions may join each other, and shed ones leave over the rim.
+        let air = 0, came = ml; for (const [p, was] of last) came -= parts.includes(p) || !was.loose ? was.v : 0;
         for (const p of parts) {
           at.set(p.x, p.y, p.z).applyQuaternion(h.quaternion).add(c);
           const was = last.get(p), px = at.x - o.x, pz = at.z - o.z;
-          came += p.v - (was?.v ?? 0);
           if (!was) {
             if (!first) {
               // It may have ridden along with the bowl for the rest of the frame it came in on.
@@ -111,7 +111,7 @@ export const installEnter = (page, S) => page.evaluate((S) => {
             // One that is still gathering filling shifts as it gathers; that is not climbing.
             if (!p.loose && was.v > 0.7 * p.v && up > w.up) w.up = up;
           }
-          last.set(p, { y: at.y, ly: p.y, v: p.v });
+          last.set(p, { y: at.y, ly: p.y, v: p.v, loose: p.loose });
           if (p.loose) continue;
           const e = Math.hypot(p.x / S.a, p.z / S.b), metal = e < 1 ? -S.depth * Math.sqrt(1 - e * e) : 0;
           const held = p.y - p.r * 1.3 <= metal || at.y - p.r * 1.3 <= o.y + near(s, after, px, pz, p.r + 0.003) || parts.some((q) => q !== p && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < (q.r + p.r) * 1.05);
@@ -131,13 +131,13 @@ export const installEnter = (page, S) => page.evaluate((S) => {
 
 // Follows every portion of filling, wherever it is, from start() to stop(), and keeps the worst of
 //   up, side, down   how fast one moved from one frame to the next, off the spoon (m/s)
-//   flung            how fast one left the spoon on top of falling (m/s)
+//   flung            how fast one went sideways or up in the frame it left the spoon (m/s)
 //   high             how far any of the filling rose above where it was let go (mm)
 export const installTrack = (page) => page.evaluate(() => {
   const g = window.__game, T = window.__dbg.THREE;
   const places = () => {
-    const out = new Map(), v = new T.Vector3(), put = (parts, group, where) => { group.updateWorldMatrix(true, false); for (const p of parts) { v.set(p.x, p.y, p.z).applyMatrix4(group.matrixWorld); out.set(p, { x: v.x, y: v.y, z: v.z, where, own: [p.x, p.y, p.z] }); } };
-    put(g.spoon.parts, g.tools.fill.obj.userData.load, 'spoon');
+    const out = new Map(), v = new T.Vector3(), put = (parts, group, where) => { group.updateWorldMatrix(true, false); for (const p of parts) { v.set(p.x, p.y, p.z).applyMatrix4(group.matrixWorld); out.set(p, { x: v.x, y: v.y, z: v.z, where }); } };
+    put(g.spoon.parts, g.spoon.group, 'spoon');
     for (const h of g.holes) { for (const q of [h.filling, h.shell?.filling]) if (q) put(q.parts, q.group, 'cup'); if (h.spill) put(h.spill.parts, h.spill.group, 'spill'); }
     const f = g.held?.shell.filling; if (f) put(f.parts, f.group, 'held');
     for (const d of g.drops.items) out.set(d.p, { x: d.pos.x, y: d.pos.y, z: d.pos.z, where: 'drop' });
@@ -145,7 +145,7 @@ export const installTrack = (page) => page.evaluate(() => {
   };
   window.__track = {
     start() {
-      const w = this.worst = { frames: 0, up: 0, side: 0, down: 0, flung: 0, high: -Infinity, n: 0 }, update = g.update.bind(g), gone = new Map(), held = new T.Vector3(), load = g.tools.fill.obj.userData.load;
+      const w = this.worst = { frames: 0, up: 0, side: 0, down: 0, flung: 0, high: -Infinity, n: 0 }, update = g.update.bind(g), gone = new Map();
       let was = places();
       g.update = (dt) => {
         update(dt);
@@ -153,9 +153,8 @@ export const installTrack = (page) => page.evaluate(() => {
         if (dt > 0) for (const [p, a] of now) {
           const b = was.get(p);
           if (!b || a.where === 'spoon' || a.where === 'held') continue;
-          // The spoon itself may have moved in the frame it let go.
-          if (b.where === 'spoon') { load.updateWorldMatrix(true, false); held.fromArray(b.own).applyMatrix4(load.matrixWorld); if (a.where === 'cup') w.flung = Math.max(w.flung, held.distanceTo(a) / dt - 0.7 * 9.81 * dt); gone.set(p, held.y); w.n++; continue; }
           const dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z, side = Math.hypot(dx, dz);
+          if (b.where === 'spoon') { if (a.where === 'cup') w.flung = Math.max(w.flung, Math.hypot(side, Math.max(0, dy)) / dt); gone.set(p, b.y); w.n++; continue; }
           w.up = Math.max(w.up, dy / dt); w.down = Math.max(w.down, -dy / dt); w.side = Math.max(w.side, side / dt);
           if (gone.has(p)) w.high = Math.max(w.high, (a.y - gone.get(p)) * 1000);
         }
