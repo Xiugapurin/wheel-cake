@@ -1,12 +1,13 @@
 // Cuts cakes open on the board through real mouse/keyboard input and checks that what runs
-// Cuts cakes open on the board through real mouse/keyboard input and checks that what runs
 // out follows doneness (raw > properly done > over-done), that the knife then goes back to its
 // rest clear of the halves, and that the sound matches the crust. Then takes every other kind of
 // piece (stuffed, mixed, open, bare shell, filling alone, empty) through the board: click, send
-// back, cut, eat. Saves a frame sequence per cake.
+// back, cut, eat. `fit` measures filling against crust and surface over a sweep of shells and
+// amounts. Saves a frame sequence per cake.
 // Usage: URL=http://127.0.0.1:5183/?shot=1 node scripts/cut.mjs [outPrefix]   (ONLY=raw,done,... to pick cases; BAKE=1 adds a cake baked through normal play)
 import { chromium } from 'playwright';
 import { cutTexture } from '../src/texture.js';
+import { installMeasure } from './measure.mjs';
 
 const prefix = process.argv[2] ?? 'shots/cut/cut';
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
@@ -18,6 +19,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
 await page.goto(url);
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
+await installMeasure(page);
 await page.waitForTimeout(2500);
 
 const snap = () => page.evaluate(() => window.__game.snapshot());
@@ -261,6 +263,39 @@ for (const [label, { o, shells }] of Object.entries(PIECES)) {
   await page.waitForTimeout(900);
   check((await snap()).tray === before - 1, `${label}: gone from the plate`);
 }
+if (want('fit')) {
+  // Any shells with any filling: none of it in front of a crust, none below what the piece stands on.
+  console.log('filling against crusts and plate');
+  const rows = await page.evaluate(() => {
+    const g = window.__game, rows = [], FL = ['custard', 'redbean', 'taro', 'chocolate'];
+    let k = 0;
+    for (const kind of ['whole', 'open']) for (const fill of [0.18, 0.3, 0.4, 0.5, 0.65, 0.9]) for (const ml of [15, 40, 90, 180, 300]) {
+      window.__dbg.spawnCake({ kind, flavor: FL[k++ % 4], baseFill: fill, lidFill: fill, fillingMl: ml });
+      // Taken straight off again: only its shape matters here.
+      const c = g.tray.pop(); c.moving = false; g.tweens.list.pop();
+      c.group.position.set(0, 3, 0); c.group.quaternion.identity();
+      rows.push({ kind, fill, ml, r: c.r * 1000, h: c.h * 1000, ...window.__measure.fit(c) });
+      c.group.removeFromParent(); c.base.dispose(); c.lid?.dispose();
+    }
+    return rows;
+  });
+  for (const kind of ['whole', 'open']) for (const fill of [...new Set(rows.map((r) => r.fill))]) {
+    const of = rows.filter((r) => r.kind === kind && r.fill === fill);
+    console.log(`  ${kind.padEnd(5)} shells ${fill}: through lid ${of.map((r) => (r.throughLid * 100).toFixed(0)).join('/')}%  through base ${of.map((r) => (r.throughBase * 100).toFixed(0)).join('/')}%  lowest ${of.map((r) => r.low.toFixed(1)).join('/')} mm   (${of.map((r) => r.ml).join('/')} ml)`);
+  }
+  for (const r of rows) {
+    check(r.throughLid === 0 && r.throughBase === 0, `${r.kind}, shells ${r.fill}, ${r.ml} ml: filling stays behind the crusts (${r.throughLid} / ${r.throughBase})`);
+    check(r.low > -0.2, `${r.kind}, shells ${r.fill}, ${r.ml} ml: nothing below the plate (${r.low} mm)`);
+  }
+  // On top of another cake it stands on that cake, not in it.
+  await page.evaluate(() => { for (let k = 0; k < 30; k++) window.__dbg.spawnCake({ fillingMl: 20 }); for (const o of [{ fillingMl: 280, baseFill: 0.4, lidFill: 0.4 }, { fillingMl: 180, flavor: 'chocolate', baseFill: 0.4, lidFill: 0.4 }, { kind: 'open', fillingMl: 200, baseFill: 0.4 }]) window.__dbg.spawnCake(o); });
+  await page.waitForTimeout(1500);
+  const stacked = await page.evaluate(() => { const t = window.__game.tray; return t.slice(-3).map((c) => ({ up: +((c.y - 0.845) * 1000).toFixed(1), at: [c.x, c.y, c.z], ...window.__measure.fit(c, c.y) })); });
+  console.log(`  stacked ${stacked.map((c) => c.up).join('/')} mm up: lowest filling ${stacked.map((c) => c.low).join('/')} mm above the cake below`);
+  check(stacked.every((c) => c.up > 20) && stacked.every((c) => c.low > -0.2), `filling of a stacked cake stays above the one below (${JSON.stringify(stacked)})`);
+  await page.evaluate(([x, y, z]) => window.__dbg.rig.focus(new window.__dbg.THREE.Vector3(x, y, z), 0.34, 8, 0), stacked[0].at); await page.waitForTimeout(1500); await shot('fit-stacked');
+  await page.evaluate(() => { window.__dbg.rig.unfocus(); window.__game.clearTray(); }); await page.waitForTimeout(1500);
+}
 if (want('sound')) {
   // One quick cut per crust class, with the filling running from none to heaped.
   console.log('cut sounds');
@@ -306,6 +341,23 @@ if (want('z')) {
   await waitFor((s) => s.cutting.stage === 'empty', 'board eaten');
   await page.waitForTimeout(1000);
   check((await snap()).tray === before, 'an eaten cake does not come back to the plate');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+  // The next cake, clicked while a runny one is still being eaten, comes to a clean board.
+  for (const o of [{ done: 0.3, flavor: 'custard', fillingMl: 60 }, { done: 1, fillingMl: 20 }]) await spawn(o);
+  const first = (await snap()).tray - 2, onPlate = (i) => page.evaluate((i) => { const c = window.__game.tray[i]; return window.__game.worldScreen(c.x, c.y + c.h * 0.5, c.z); }, i);
+  await click(await onPlate(first)); await waitFor((s) => s.cutting.stage === 'whole', 'runny cake on the board'); await page.waitForTimeout(1300);
+  await page.keyboard.press('4'); await page.waitForTimeout(300);
+  const c = await page.evaluate(() => window.__game.cutting.cakeScreen()); await page.mouse.move(c.x, c.y, { steps: 8 }); await page.waitForTimeout(400); await page.mouse.down(); await page.mouse.up();
+  await waitFor((s) => s.cutting.stage === 'cut' && s.cutting.flow.sinceOpen >= 2.5 && s.cutting.flow.boardMl > 1, 'a puddle on the board');
+  // Turned toward the display plate, so the other cake can be clicked from here.
+  await page.evaluate(() => { const r = window.__dbg.rig; r.goal = { az: 0.2, el: 0.7, dist: 0.8 }; }); await page.waitForTimeout(1500);
+  const next = await onPlate((await snap()).tray - 1); await page.mouse.move(next.x, next.y, { steps: 6 }); await page.waitForTimeout(250);
+  await page.keyboard.press('z'); await page.waitForTimeout(80); await page.mouse.down(); await page.mouse.up();
+  await waitFor((s) => s.cutting.stage === 'whole', 'the next cake on the board'); await page.waitForTimeout(600);
+  const left = await page.evaluate(() => { const o = window.__game.cutting.ooze; return { shown: o.boardMesh.visible, ml: +(o.board.stats.volume * 1e6).toFixed(1) }; });
+  console.log(`  next cake while eating a runny one: ${left.shown ? `${left.ml} ml of the old one still on the board` : 'clean board'}`);
+  check(!left.shown, `the old puddle is gone when the next cake arrives (${JSON.stringify(left)})`);
+  await shot('next-cake-on-a-clean-board');
   await page.keyboard.press('Escape'); await page.waitForTimeout(600);
 }
 console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].join('\n') : 'console errors: 0');

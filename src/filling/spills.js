@@ -97,6 +97,7 @@ export class PlateSpill extends Pile {
     return true;
   };
   _mould = (v) => { v.y = Math.max(v.y, 0.0001); };
+  _buried = (x, y) => y < 0.001;
 
   update(dt) {
     if (!this.parts.length) return;

@@ -86,13 +86,13 @@ function piecesOf(p, spec) {
 
 let builds = 0;
 
-// Generator: yields between slices of work and returns { geometry, top, reach, skin } where
-// `skin` is how many indices belong to the skin itself (the loose pieces come after it).
+// Generator: yields between slices of work and returns { geometry, owner, top, reach } where
+// `owner` names the portion each vertex belongs to.
 //   cell    grid spacing (m)          q       height / width of a portion's bump
 //   floor   nothing below this height counts as visible volume
 //   mould   (v: {x, y, z}) => void, pushes a point out of the surroundings
-//   buried  (x, y, z) => true where loose pieces would never be seen
-export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould = null, buried = null, lane = 'fine', pieces = true }) {
+//   buried  (x, y, z, size) => true where a loose piece would not be seen or would stick through something
+export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould = null, buried = null, lane = 'fine' }) {
   const S = lanes[lane], rx = Math.cbrt(1 / q);     // keeps a flattened portion's volume
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, ml = 0;
   for (const p of parts) {
@@ -208,7 +208,7 @@ export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould =
   };
   const placed = [];
   let pv = 0, pi = 0;
-  if (pieces) for (let n = 0; n < parts.length; n++) {
+  for (let n = 0; n < parts.length; n++) {
     const p = parts[n], mesh = pieceMesh(p.f);
     if (!mesh) continue;
     for (const c of piecesOf(p, mesh.spec)) {
@@ -218,7 +218,7 @@ export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould =
       for (let s1 = 0.5; s1 < 1.75; s1 += 0.15) { const g = at(p.x + ax * s1, p.y + ay * s1, p.z + az * s1); if (g <= iso) { s = s0 + (s1 - s0) * (f - iso) / (f - g); break; } s0 = s1; f = g; }
       if (!s) continue;
       const x = p.x + ax * s, y = p.y + ay * s, z = p.z + az * s;
-      if (y < floor + 0.001 || buried?.(x, y, z)) continue;
+      if (buried?.(x, y, z, Math.max(...mesh.spec.size) * c.k)) continue;
       const e = cell, gx = at(x - e, y, z) - at(x + e, y, z), gy = at(x, y - e, z) - at(x, y + e, z), gz = at(x, y, z - e) - at(x, y, z + e), l = Math.hypot(gx, gy, gz) || 1;
       placed.push({ mesh, c, n, x, y, z, nx: gx / l, ny: gy / l, nz: gz / l });
       pv += mesh.pos.length / 3; pi += mesh.idx.length;
@@ -268,7 +268,7 @@ export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould =
   // Counts up across rebuilds: the renderer tells a changed shadow caster by this number.
   g.attributes.position.version = ++builds;
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, (top + low) / 2, 0), Math.hypot(Math.sqrt(reach), (top - low) / 2) + 1e-4);
-  return { geometry: g, owner, skin: ni, top, low, reach: Math.sqrt(reach) };
+  return { geometry: g, owner, top, reach: Math.sqrt(reach) };
 }
 
 function normals(P, N, I, nv, ni) {

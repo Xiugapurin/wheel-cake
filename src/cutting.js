@@ -5,7 +5,7 @@ import { buildBoard, buildKnife, KNIFE } from './knife.js';
 import { Ooze, Reservoir, mixRheology, batterRheology, FACE } from './ooze.js';
 import { cutCake, capMaterial } from './cutgeo.js';
 import { Shell, Bare, initCakeAssets, CAKE_DIM } from './cake.js';
-import { Pile, blend, closedShape, getFillingMaterial, splitPortions } from './filling/pile.js';
+import { Pile, blend, getFillingMaterial, splitPortions } from './filling/pile.js';
 import { FLAVOR_INDEX } from './filling/look.js';
 import { enqueue, finishJob } from './core/jobs.js';
 import { texSet } from './core/materials.js';
@@ -173,6 +173,8 @@ export class CuttingStation {
     const at = g.tray.indexOf(cake);
     if (at >= 0) g.tray.splice(at, 1);
     g._settleTray();
+    // What ran out of the last cake goes with it, even if that one is still being eaten.
+    this.ooze.clear();
     cake.moving = true;
     const it = this.item = { cake, stage: 'flying', cut: null, info: this._describe(cake) };
     const grp = cake.group, p0 = grp.position.clone(), p1 = this.center.clone();
@@ -346,7 +348,7 @@ export class CuttingStation {
   _release(it) {
     const { cake, cut, info } = it;
     const pile = cake.base.filling, gap = cake.gap ?? 0;
-    const a = cake.lid ? closedShape(info.fillingMl).reach : pile?.reach || CAKE_DIM.R;
+    const a = (cake.lid ? pile?.closed?.reach : pile?.reach) || CAKE_DIM.R;
     // A big heap mostly holds itself up; only so much of it is free to run.
     const free = Math.min(info.fillingMl, FREE_ML) + Math.max(0, info.fillingMl - FREE_ML) * 0.25;
     const push = cake.lid ? CRUMB_DENSITY * 9.81 * cake.lid.height * (gap > 0 ? 1 : 0.3) : 0;
@@ -420,8 +422,8 @@ export class CuttingStation {
   // Keyboard actions for the prompt bar.
   prompts() {
     const P = [];
-    if (!this.viewing) return P;
-    if (this.knifeState !== 'rest') P.push({ keys: ['Esc'], text: '放下刀子' });
+    if (!this.viewing || this.knifeState === 'busy') return P;
+    if (this.knifeState === 'held') P.push({ keys: ['Esc'], text: '放下刀子' });
     else P.push({ keys: ['Esc'], text: '返回' }, { keys: ['4'], text: '刀子' });
     if (this.item && !this.busy) P.push({ keys: ['Z'], text: '吃掉' });
     return P;
@@ -492,11 +494,10 @@ export function spawnCake(game, o = {}) {
   }
   if (kind === 'whole') {
     const lid = new Shell(flatSample(lidFill, lidDone), lidDone);
-    const { gap } = full ? pile.beginPress() : { gap: 0 };
+    const { gap, lean, turn, dx, dz } = full ? pile.beginPress(pile.top, base.height, lid.height) : { gap: 0, lean: 0, turn: 0, dx: 0, dz: 0 };
     if (full) pile.press(1);
-    const lean = Math.min(0.15, Math.max(0, gap - 0.006) * 4.5) * 0.8, at = Math.random() * 6.28;
-    lid.group.quaternion.setFromAxisAngle(new THREE.Vector3(Math.cos(at), 0, Math.sin(at)), lean).multiply(new THREE.Quaternion().setFromAxisAngle(XAXIS, Math.PI));
-    lid.group.position.set(Math.sin(at) * lean * 0.02, base.height + gap + lid.height, -Math.cos(at) * lean * 0.02);
+    lid.group.quaternion.setFromAxisAngle(new THREE.Vector3(Math.cos(turn), 0, Math.sin(turn)), lean).multiply(new THREE.Quaternion().setFromAxisAngle(XAXIS, Math.PI));
+    lid.group.position.set(dx, base.height + gap + lid.height, dz);
     base.group.add(lid.group);
     base.lid = lid; base.gap = gap; base.lean = lean;
   }

@@ -126,6 +126,96 @@ for (const o of [{ kind: 'whole', fillingMl: 40 }, { kind: 'whole', fillingMl: 0
   const c = await G((i) => { const c = window.__game.tray[i]; return [c.x, c.y + c.h * 0.5, c.z]; }, i);
   await expectCursor(`${o.kind} with ${o.fillingMl ?? 0} ml on the plate`, await at(...c), 'grab');
 }
+await G(() => window.__game.clearTray()); await page.waitForTimeout(900);
+
+// ---- what a click on a crowded plate takes ----
+// Heaps in front of low pieces: the piece drawn under the pointer is the one that is taken.
+await G(() => { for (const [kind, flavor, fillingMl] of [['open', 'custard', 320], ['whole', 'redbean', 60], ['shell'], ['whole', 'custard', 180], ['shell'], ['filling', 'taro', 60], ['open', 'peanut', 320], ['whole', 'custard', 60], ['open', 'radish', 250], ['shell'], ['whole', 'taro', 40], ['filling', 'redbean', 30], ['open', 'chocolate', 300], ['shell'], ['whole', 'redbean', 60]]) window.__dbg.spawnCake({ kind, flavor, fillingMl }); });
+await page.waitForFunction(() => window.__game.tray.length === 15 && window.__game.tray.every((c) => !c.moving)); await page.keyboard.press('r'); await page.waitForTimeout(1500);
+const crowd = await G(() => {
+  const g = window.__game, T = window.__dbg.THREE, W = innerWidth, H = innerHeight, at = g.tray.map((c) => g.worldScreen(c.x, c.y, c.z)), per = g.tray.map(() => ({ seen: 0, wrong: 0 })), spots = [];
+  const owner = (o) => { while (o && !o.userData.trayItem) o = o.parent; return g.tray.indexOf(o?.userData.trayItem); };
+  let near = 0;
+  for (let x = Math.min(...at.map((p) => p.x)) - 40; x < Math.max(...at.map((p) => p.x)) + 40; x += 5) for (let y = Math.min(...at.map((p) => p.y)) - 70; y < Math.max(...at.map((p) => p.y)) + 30; y += 5) {
+    g.ray.setFromCamera(new T.Vector2(x / W * 2 - 1, 1 - y / H * 2), g.camera);
+    const hits = g.ray.intersectObjects(g.tray.map((c) => c.group), true), pick = g.tray.indexOf(g._pickCake());
+    if (!hits.length) { if (pick >= 0) near++; continue; }
+    const i = owner(hits[0].object); per[i].seen++;
+    if (pick !== i) per[i].wrong++;
+    // Where the round outline of a heap nearer the camera covers this piece without hiding it.
+    const c = g.tray[i], front = g.tray.some((f) => { if (f === c || f.h < c.h + 0.015) return false; const o = g.ray.ray.origin, d = g.ray.ray.direction; for (let y0 = f.y; y0 < f.y + f.h; y0 += 0.004) { const t = (y0 - o.y) / d.y; if (t < hits[0].distance && Math.hypot(o.x + d.x * t - f.x, o.z + d.z * t - f.z) < f.r) return true; } return false; });
+    if (front) spots.push({ x, y, i });
+  }
+  return { per, near, spots };
+});
+const wrong = crowd.per.map((p) => p.wrong / Math.max(1, p.seen));
+console.log(`crowded plate: share of each piece's visible area that takes another one: ${wrong.map((w) => (w * 100).toFixed(0)).join(' ')} %; ${crowd.near} near misses still take something`);
+ok(wrong.every((w) => w === 0), `the piece drawn under the pointer is taken (${wrong.map((w) => w.toFixed(2))})`);
+ok(crowd.near > 0, 'a near miss beside a piece still counts');
+ok(crowd.spots.length > 3, 'the plate is crowded enough to tell');
+{
+  const spot = crowd.spots[crowd.spots.length >> 1];
+  await expectCursor('a low piece behind a heap', spot, 'grab');
+  await G((i) => { window.__wanted = window.__game.tray[i]; }, spot.i);
+  await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); await page.waitForTimeout(1400);
+  ok(await G(() => window.__game.cutting.item?.cake === window.__wanted), 'clicking a low piece behind a heap brings that piece to the board');
+  await page.screenshot({ path: `${prefix}-picked-behind-a-heap.png` });
+}
+
+// ---- prompts while the knife cuts ----
+{
+  await page.keyboard.press('4'); await page.waitForTimeout(500);
+  await record('knife in hand');
+  const c = await G(() => window.__game.cutting.cakeScreen()); await page.mouse.move(c.x, c.y, { steps: 8 }); await page.waitForTimeout(500);
+  await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); await page.waitForTimeout(500);
+  ok(await G(() => window.__game.cutting.knifeState === 'busy'), 'the knife is cutting');
+  await record('while cutting'); ok(!/Esc/.test((await bar()).text), 'no Esc prompt while Esc does nothing');
+  await page.keyboard.press('1'); await page.waitForTimeout(250);
+  ok(await G(() => window.__game.cutting.knifeState === 'busy' && window.__game.tool === 'oil'), 'a tool picked up during the cut');
+  await record('while cutting, brush picked up'); ok(!/Esc/.test((await bar()).text), 'no Esc prompt while cutting with a tool in hand');
+  await page.waitForFunction(() => window.__game.cutting.knifeState === 'rest'); await page.waitForTimeout(400);
+  await record('after the cut, brush in hand'); ok((await bar()).text.match(/Esc/g)?.length === 1, 'one Esc prompt once it works again');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300); ok(await G(() => window.__game.tool === null), 'and Esc puts the brush down');
+}
+await G(() => { window.__game.cutting.clear(); window.__game.clearTray(); }); await page.waitForTimeout(1200);
+
+// ---- filling that falls on finished cakes ----
+{
+  await G(() => { for (let k = 0; k < 8; k++) window.__dbg.spawnCake({ flavor: 'custard', fillingMl: 60 }); }); await page.waitForTimeout(1300);
+  await click(await G(() => { const c = window.__game.tray[7]; return window.__game.worldScreen(c.x, c.y + c.h * 0.5, c.z); })); await page.waitForTimeout(900); await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
+  // Far more on the spoon than it can hold, held right over a cake.
+  const pour = async (p) => { await page.mouse.move(p.x, p.y, { steps: 6 }); await G(() => { const g = window.__game; if (g.tool !== 'fill') g.selectTool('fill'); for (let k = 0; k < 30; k++) g.spoon.scoop('chocolate', 13, { x: 0, z: 0 }); }); await page.waitForTimeout(2600); };
+  const resting = () => G(() => {
+    const g = window.__game, T = window.__dbg.THREE, rc = new T.Raycaster(), all = [...g.tray, g.cutting.item?.cake].filter(Boolean), landed = g.drops.items.filter((d) => d.down >= 0);
+    // Inside a piece: something of it is above the blob's own top.
+    const inside = landed.filter((d) => all.some((c) => { rc.set(new T.Vector3(d.pos.x, 1.3, d.pos.z), new T.Vector3(0, -1, 0)); const h = rc.intersectObject(c.group, true)[0]; return h && h.point.y > d.y + d.p.r; }));
+    return { landed: landed.length, inside: inside.length };
+  });
+  await pour(await G(() => { const c = window.__game.tray[1]; return window.__game.worldScreen(c.x, c.y + c.h, c.z); })); const plate = await resting();
+  await page.screenshot({ path: `${prefix}-shed-on-the-plate.png` });
+  await pour(await G(() => window.__game.cutting.cakeScreen())); const board = await resting();
+  console.log(`shed over the display plate: ${plate.landed} blobs at rest, ${plate.inside} inside a cake; then over the board: ${board.landed} at rest, ${board.inside} inside`);
+  ok(plate.landed > 5 && board.landed > plate.landed, 'blobs come to rest beside the cakes');
+  ok(plate.inside === 0 && board.inside === 0, 'no blob ends up inside a cake');
+  await page.screenshot({ path: `${prefix}-shed-on-the-board.png` });
+  await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+  await G(() => { window.__game.cutting.clear(); window.__game.clearTray(); }); await page.waitForTimeout(1200);
+}
+
+// ---- clearing the grill ----
+{
+  await page.keyboard.press('r'); await page.keyboard.press('x'); await page.waitForTimeout(1000);
+  await record('clean grill'); ok(!/清理鐵板/.test((await bar()).text), 'no X prompt over a clean grill');
+  await click(await at(pan1[0], pan1[1] - 0.02, pan1[2])); await page.waitForTimeout(900);
+  let q = await at(pan1[0] - 0.03, pan1[1] - 0.02, pan1[2]); await page.mouse.move(q.x, q.y, { steps: 5 }); await page.mouse.down();
+  q = await at(pan1[0] + 0.03, pan1[1] - 0.02, pan1[2]); await page.mouse.move(q.x, q.y, { steps: 14 }); await page.mouse.up(); await page.waitForTimeout(1800);
+  q = await G(() => window.__game.holeScreen(5)); await click(q); await page.waitForTimeout(900);
+  await record('filling loose in a cup'); ok(/清理鐵板/.test((await bar()).text), 'X is offered while filling lies loose in a cup');
+  await G(() => window.__dbg.spawnCake({ fillingMl: 30 })); await page.waitForTimeout(1000);
+  ok(/\[C\].*\[X\]/.test((await bar()).text), 'after the C prompt');
+  await page.keyboard.press('x'); await page.waitForTimeout(500);
+  ok(await G(() => window.__game.holes.every((h) => !h.filling && !h.spill)) && !/清理鐵板/.test((await bar()).text), 'X clears it and the prompt goes');
+}
 for (const [k, v] of Object.entries(states)) console.log(`prompt(${k}): ${v}`);
 
 console.log(`${checks} checks passed`);

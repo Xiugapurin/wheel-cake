@@ -127,21 +127,27 @@ export class Game {
     if (ph) { let o = ph.object; while (o && o.userData.pan === undefined) o = o.parent; out.pan = o ? o.userData.pan : -1; }
     return out;
   }
-  // The finished cake under the pointer. Each is tested as an upright cylinder round all of it,
-  // so a heap of loose filling is as easy to hit as a crust.
+  // The finished cake under the pointer: the first one actually drawn there. Only where there is
+  // none does a near miss count, taking each as an upright cylinder round all of it.
   _pickCake() {
-    let best = null, near = Infinity;
-    const o = this.ray.ray.origin, d = this.ray.ray.direction;
+    const o = this.ray.ray.origin, d = this.ray.ray.direction, near = [];
     for (const c of this.tray) {
       if (c.moving) continue;
-      const foot = c.group.position, r = c.r, y0 = c.y, y1 = c.y + c.h;
+      const foot = c.group.position, r = c.r + 0.001, y0 = c.y, y1 = c.y + c.h + 0.001;
       let t0 = (y0 - o.y) / d.y, t1 = (y1 - o.y) / d.y;
       if (t0 > t1) [t0, t1] = [t1, t0];
       const x = o.x - foot.x, z = o.z - foot.z, a = d.x * d.x + d.z * d.z, b = x * d.x + z * d.z, q = b * b - a * (x * x + z * z - r * r);
       if (a > 1e-9) { if (q < 0) continue; const s = Math.sqrt(q); t0 = Math.max(t0, (-b - s) / a); t1 = Math.min(t1, (-b + s) / a); } else if (x * x + z * z > r * r) continue;
-      if (t0 <= t1 && t1 > 0 && t0 < near) { near = t0; best = c; }
+      if (t0 <= t1 && t1 > 0) near.push([t0, c]);
     }
-    return best;
+    near.sort((a, b) => a[0] - b[0]);
+    let best = null, far = Infinity;
+    for (const [t, c] of near) {
+      if (t > far) break;
+      const hit = this.ray.intersectObject(c.group, true)[0];
+      if (hit && hit.distance < far) { far = hit.distance; best = c; }
+    }
+    return best ?? near[0]?.[1] ?? null;
   }
   _down(e) {
     this.sound.start();
@@ -258,7 +264,7 @@ export class Game {
   // Tells a cup's filling what it is resting on right now.
   _ground(hole, dt = 0) {
     const s = hole.shell, pile = s ? s.filling : hole.filling;
-    if (!pile || pile.closed) return;
+    if (!pile || pile.closed || hole.busy) return;
     const st = this.batter.stats[hole.i], g = pile.group;
     if (!s) {
       // Riding on the batter as its level changes, or lying in the empty cup.
@@ -266,6 +272,7 @@ export class Game {
       g.position.y += (y - was) * (dt ? Math.min(1, dt * 8) : 1);
       const bare = st.fill <= 0.04;
       if (bare !== pile.bare) { pile.bare = bare; pile.wake(); }
+      pile.sole = hole.pos.y - g.position.y;
     } else pile.bare = !s.isShell;
     const plate = this.plateY - g.position.y - (s ? s.group.position.y : 0);
     if (pile.plate === null || Math.abs(plate - pile.plate) > 0.0004) { pile.plate = plate; pile._shed(); if (!pile.asleep) pile.wake(); }
@@ -288,8 +295,38 @@ export class Game {
     Object.assign(p, { loose: false, touched: false, gliding: null, slid: 0, vx: 0, vy: 0, vz: 0 });
     this.drops.add(p, pos, vel, (d) => this._land(d));
   }
+  // Everything finished that a falling blob can hit, as { x, z, y (foot), r, cake }; looked up once a frame.
+  _targets() {
+    const out = this.tray.filter((c) => !c.moving).map((c) => ({ x: c.x, z: c.z, y: c.y, r: c.r, cake: c })), it = this.cutting.item, b = this.cutting.center;
+    if (it && it.stage !== 'flying') out.push({ x: b.x, z: b.z, y: b.y, r: it.cake.r + (it.cut ? 0.012 : 0), cake: it.cake });
+    for (const h of this.holes) if (h.shell?.lid) { const c = this._asCake(h.shell); out.push({ x: h.pos.x, z: h.pos.z, y: h.pos.y, r: c.r, cake: c }); }
+    return out;
+  }
+  // Height of a finished piece at distance `rho` from its middle, near enough to roll off.
+  _outline({ base, lid, gap, h }, r, rho) {
+    if (rho >= r) return 0;
+    if (lid) return rho < CAKE_R ? h : base.height + gap * 0.7;
+    return base.filling ? base.height + (h - base.height) * Math.pow(1 - Math.pow(rho / r, 2.2), 0.45) : h;
+  }
+  // Rolls a blob that has come down on finished cakes off to their sides. True while it is on one.
+  _rollOff(d) {
+    const { p, pos, vel } = d;
+    let x = 0, z = 0, on = -1;
+    for (const c of this._around ??= this._targets()) {
+      const dx = pos.x - c.x, dz = pos.z - c.z, rho = Math.hypot(dx, dz), r = c.r + p.r * 0.8, top = c.y + this._outline(c.cake, r, rho) + p.r * 0.45;
+      if (rho >= r || pos.y > top) continue;
+      const a = rho > 0.002 ? Math.atan2(dz, dx) : d.yaw;
+      x += Math.cos(a); z += Math.sin(a); on = Math.max(on, top);
+    }
+    if (on < 0) return false;
+    const l = Math.hypot(x, z) || 1, v = Math.min(0.4, Math.hypot(vel.x, vel.z) + 0.03);
+    vel.set(x / l * v, 0, z / l * v); pos.y = on;
+    return true;
+  }
   // Where a falling blob comes down; whatever can take it in does (see Drops.add).
-  _land({ p, pos, vel }) {
+  _land(d) {
+    const { p, pos, vel } = d;
+    if (this._rollOff(d)) return (d.rolled = (d.rolled ?? 0) + 1) > 300 ? pos.y : -1;
     for (const root of this.pans) {
       const s = root.userData.scoop, o = root.position, x = pos.x - o.x, z = pos.z - o.z;
       if (Math.abs(x) > LAYOUT.pans.w / 2 || Math.abs(z) > LAYOUT.pans.d / 2) continue;
@@ -306,16 +343,9 @@ export class Game {
     }
     const lx = pos.x - this.gc.x, lz = pos.z - this.gc.z;
     if (Math.abs(lx) < GRILL.plateW / 2 && Math.abs(lz) < GRILL.plateD / 2) {
-      let hole = null, d = Infinity;
-      for (const h of this.holes) { const k = Math.hypot(pos.x - h.pos.x, pos.z - h.pos.z); if (k < d) { d = k; hole = h; } }
-      const open = d < CAKE_R * 0.92 && !hole.busy && !hole.shell?.lid, pile = open ? hole.shell?.filling ?? hole.filling : null;
-      const s = hole.shell, wide = Math.max(CAKE_R, s?.filling?.reach ?? 0) + p.r * 0.5;
-      if (s?.lid && d < wide && pos.y - p.r < hole.pos.y + s.height + s.gap + s.lid.height) {
-        // Rolls off a closed cake instead of going through it.
-        const k = 1 / (d || 1);
-        vel.set((pos.x - hole.pos.x) * k * 0.3 || 0.3, Math.max(vel.y, -0.12), (pos.z - hole.pos.z) * k * 0.3);
-        if (pos.y - p.r > this.plateY) return -1;
-      }
+      let hole = null, far = Infinity;
+      for (const h of this.holes) { const k = Math.hypot(pos.x - h.pos.x, pos.z - h.pos.z); if (k < far) { far = k; hole = h; } }
+      const open = far < CAKE_R * 0.92 && !hole.busy && !hole.shell?.lid, pile = open ? hole.shell?.filling ?? hole.filling : null;
       if (pos.y - p.r > this.plateY + (pile ? pile.top : 0)) return -1;
       if (open) {
         const at = this._pileOf(hole);
@@ -348,6 +378,7 @@ export class Game {
   }
   _updateFilling(dt) {
     newFrame();
+    this._around = null;
     this.spoon.update(dt);
     const e = this.spoon.extent();
     this.spoonRig.setHeap(e.x, e.z);
@@ -434,6 +465,7 @@ export class Game {
   _settle(shell, hole) {
     hole.busy = true;
     const g = shell.group, p0 = g.position.clone(), q0 = g.quaternion.clone(), q1 = new THREE.Quaternion(), p1 = hole.pos.clone();
+    if (shell.isShell && hole.filling) return this._slideUnder(shell, hole);
     // Loose filling comes to rest on whatever is in the cup already.
     if (!shell.isShell && (hole.shell || hole.filling)) p1.y += (hole.shell?.height ?? 0) + ((hole.shell ? hole.shell.filling : hole.filling)?.top ?? 0);
     this.tweens.add(0.3, (k) => {
@@ -451,15 +483,32 @@ export class Game {
     else {
       const under = hole.filling;
       hole.filling = null; hole.shell = shell;
-      if (under) this._pour(under, this._pileOf(hole), shell.height);
+      if (under) shell.setFilling(under);
     }
     if (!shell.isShell) shell.group.removeFromParent();
     this._ground(hole);
   }
+  // Puts a shell into a cup that has filling lying loose in it: the shell steps aside, the filling
+  // is lifted clear of it, the shell goes in beneath and the two come down together.
+  _slideUnder(shell, hole) {
+    const g = shell.group, pile = hole.filling, h = pile.group, p0 = g.position.clone(), q0 = g.quaternion.clone(), q1 = new THREE.Quaternion(), y0 = h.position.y;
+    const ramp = THREE.MathUtils.smootherstep, on = shell.height - 0.002, y1 = Math.max(p0.y, hole.pos.y + pile.top + 0.003), clear = y1 + shell.height + 0.008;
+    // Aside to where the least is standing in the way.
+    const far = CAKE_DIM.R + Math.max(CAKE_R, pile.reach) + 0.004, others = this._standing().filter((c) => Math.hypot(c.x - hole.pos.x, c.z - hole.pos.z) > 0.01);
+    const tall = ([x, z]) => others.reduce((m, c) => (Math.hypot(hole.pos.x + x * far - c.x, hole.pos.z + z * far - c.z) < c.r + CAKE_DIM.R ? Math.max(m, c.top) : m), 0);
+    const [sx, sz] = [[0, 1], [1, 0], [-1, 0], [0, -1]].reduce((a, b) => (tall(b) < tall(a) ? b : a));
+    pile.liftOff();
+    this.tweens.add(1, (k) => {
+      const out = ramp(k, 0, 0.3) - ramp(k, 0.46, 0.76), into = ramp(k, 0, 0.3), fall = ramp(k, 0.72, 1);
+      g.position.set(THREE.MathUtils.lerp(p0.x, hole.pos.x, into) + sx * far * out, THREE.MathUtils.lerp(THREE.MathUtils.lerp(p0.y, y1, into), hole.pos.y, fall), THREE.MathUtils.lerp(p0.z, hole.pos.z, into) + sz * far * out);
+      g.quaternion.slerpQuaternions(q0, q1, into);
+      h.position.y = THREE.MathUtils.lerp(THREE.MathUtils.lerp(y0, clear, ramp(k, 0.16, 0.5)), hole.pos.y + on, fall);
+    }, () => { hole.busy = false; this._seat(shell, hole); this.sound.thud(); }, (k) => k);
+  }
   // Tips everything in one heap onto another.
-  _pour(from, onto, raise = 0) {
+  _pour(from, onto) {
     from.group.updateWorldMatrix(true, false);
-    onto.receive(from.parts, from.group.matrixWorld.clone().premultiply(new THREE.Matrix4().makeTranslation(0, raise, 0)));
+    onto.receive(from.parts, from.group.matrixWorld);
     from.dispose();
   }
 
@@ -489,21 +538,18 @@ export class Game {
         const more = lid.filling; lid.filling = null;
         this._pour(more, base.filling);
       }
-      const pile = base.filling;
-      const { gap, spilled } = pile ? pile.beginPress() : { gap: 0, spilled: [] };
-      // An overfull cake never closes square.
-      const lean = Math.min(0.15, Math.max(0, gap - 0.006) * 4.5) * (0.6 + 0.4 * Math.random()), at = Math.random() * Math.PI * 2;
-      const q1 = g.quaternion.clone(), tip = new THREE.Quaternion(), about = new THREE.Vector3(Math.cos(at), 0, Math.sin(at));
-      const slide = lean * 0.02, y0 = g.position.y;
-      this.tweens.add(pile ? 0.28 + Math.min(0.4, Math.max(0, heap() - gap) * 9) : 0.05, (k) => {
-        const up = pile ? pile.press(k) : 0;
-        g.position.set(hole.pos.x + Math.sin(at) * slide * k, Math.min(y0, hole.pos.y + base.height + up + lid.height), hole.pos.z - Math.cos(at) * slide * k);
+      const pile = base.filling, y0 = g.position.y, from = y0 - hole.pos.y - base.height - lid.height;
+      const { gap, lean, turn, dx, dz, spilled } = pile ? pile.beginPress(from, base.height, lid.height) : { gap: 0, lean: 0, turn: 0, dx: 0, dz: 0, spilled: [] };
+      const q1 = g.quaternion.clone(), tip = new THREE.Quaternion(), about = new THREE.Vector3(Math.cos(turn), 0, Math.sin(turn));
+      this.tweens.add(pile ? 0.3 + Math.min(0.5, Math.max(0, from - gap) * 9) : 0.12, (k) => {
+        const up = pile ? pile.press(k) : THREE.MathUtils.lerp(from, 0, k);
+        g.position.set(hole.pos.x + dx * k, hole.pos.y + base.height + up + lid.height, hole.pos.z + dz * k);
         g.quaternion.copy(tip.setFromAxisAngle(about, lean * k)).multiply(q1);
       }, () => {
         base.group.attach(g);
         base.lid = lid; base.gap = gap; base.lean = lean;
         hole.busy = false;
-      }, easeOut);
+      }, easeInOut);
       this.sound.thud();
       if (gap > 0.004) this.sound.plop();
       for (const p of spilled) this._slideOff(p, pile);
@@ -778,6 +824,8 @@ export class Game {
     if (this.held) {
       const g = this.held.shell.group, tip = this.tools.pick.holder.position;
       target.set(tip.x, this.plateY - GRILL.holeDepth + this.held.lift * (GRILL.holeDepth + 0.022), tip.z);
+      // Carried over whatever is heaped up under it.
+      for (const c of this._standing()) if (Math.hypot(c.x - tip.x, c.z - tip.z) < 0.6 * (c.r + CAKE_R)) target.y = Math.max(target.y, c.top + 0.004);
       g.position.lerp(target, s);
       q.setFromEuler(new THREE.Euler(0.22 * this.held.lift, 0, 0.12 * this.held.lift)); g.quaternion.slerp(q, s);
     }
@@ -814,12 +862,14 @@ export class Game {
   _prompts() {
     const P = this.cutting.prompts(), scoop = this.mode === 'scoop';
     const carrying = this.tool === 'fill' && this.spoon.ml > 1;
-    if (this.tool === 'fill') P.push({ keys: ['Esc'], text: carrying ? '倒掉' : '放下' });
-    else if (this.tool) P.push({ keys: ['Esc'], text: this.held ? '放回' : '放下' });
+    // While the knife is cutting, Esc waits.
+    if (this.cutting.knifeState !== 'busy' && this.tool === 'fill') P.push({ keys: ['Esc'], text: carrying ? '倒掉' : '放下' });
+    else if (this.cutting.knifeState !== 'busy' && this.tool) P.push({ keys: ['Esc'], text: this.held ? '放回' : '放下' });
     if (this.tool && !scoop && !carrying) P.push({ keys: ['1', '2', '3'], text: '換工具' });
     if (this._freeView()) {
       P.push({ keys: ['1'], text: '油刷' }, { keys: ['2'], text: '麵糊' }, { keys: ['3'], text: '鐵籤' });
       if (this.tray.length) P.push({ keys: ['C'], text: '回收紅豆餅' });
+      if (this.holes.some((h) => h.spill?.parts.length || (h.filling?.bare && h.filling.parts.length))) P.push({ keys: ['X'], text: '清理鐵板' });
     }
     P.push({ gap: true }, { keys: ['W', 'A', 'S', 'D'], text: '視角' });
     const g = this.rig.goal, h = this.rig.restPose;

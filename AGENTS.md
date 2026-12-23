@@ -24,8 +24,8 @@ All scripts drive the game through real mouse and keyboard input and write scree
 | Script | What it checks | Run |
 |---|---|---|
 | `scripts/ui.mjs` | view keys, hover cursor on every clickable kind, the bottom prompt bar in every state, the scoop badge | `node scripts/ui.mjs` |
-| `scripts/play.mjs` | complete bakes end to end (one stroke of filling, a dab, stuffed with four flavours), two filled shells joined, and an open shell, a bare shell and filling alone taken to the plate, the board and the knife | `node scripts/play.mjs` |
-| `scripts/aim.mjs` | the pot's aiming cross: pointer, cross, stream and landed batter agree within 2 mm from several views and in a drag | `node scripts/aim.mjs` |
+| `scripts/play.mjs` | bakes end to end, in parts that each start from a fresh page: `cakes` (one stroke of filling, a dab, stuffed with four flavours), `pieces` (an open shell, a bare shell, filling alone and two filled shells joined, to the plate, the board and the knife), `thin` (shells of a few millimetres under far too much filling), `joins` (a filled lid coming down, a shell put under loose filling) | `node scripts/play.mjs` (`ONLY=thin,joins` to pick parts, which can run side by side) |
+| `scripts/aim.mjs` | the pot's aiming cross: pointer, cross, stream and landed batter agree within 2 mm from several views and in a drag | `node scripts/aim.mjs` (`ONLY=spots,heaps`; parts: spots, drag, ride, heaps, pot) |
 | `scripts/cut.mjs` | cutting cakes on the board; ooze follows doneness (raw > done > over-done); the knife returns clear of the halves; the cut sound matches the crust; every other kind of piece through plate, board and knife | `node scripts/cut.mjs` (`ONLY=raw,done,sound` to pick cases, `ONLY=pieces` for the kinds of piece, `BAKE=1` adds a normally baked cake) |
 | `scripts/scoop.mjs` | spoon strokes, tub corners and camera angles, ray-tested against the scene for interpenetration; how much a stroke brings up, shedding, and tubs recovering | `node scripts/scoop.mjs` (`ONLY=amount` skips the slow ray tests) |
 | `scripts/pour.mjs` | batter spread, overfill, pouring between cups (screenshots only) | `node scripts/pour.mjs` |
