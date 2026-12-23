@@ -71,7 +71,7 @@ export const installEnter = (page, S) => page.evaluate((S) => {
       if (!keep) g.spoon.empty();
     },
     start() {
-      const w = this.worst = { frames: 0, over: -Infinity, top: 0, topMl: 0, up: 0, air: 0, born: -Infinity, extra: 0, lead: 0, bornMl: 0 };
+      const w = this.worst = { frames: 0, over: -Infinity, top: 0, topMl: 0, up: 0, air: 0, born: -Infinity, extra: 0, lead: 0, bornMl: 0, into: 0 };
       const update = g.update.bind(g), last = new Map(), v = new T.Vector3(), at = new T.Vector3();
       let t0 = g.time, c0 = null, first = true;
       const go = { x: 0, z: 0 };
@@ -93,6 +93,10 @@ export const installEnter = (page, S) => page.evaluate((S) => {
         const over = (load.top - Math.max(holds * 1.2 + 0.007, tub + 0.007)) * 1000;
         if (parts.length && load.mesh && over > w.over) { w.over = over; }
         if (load.mesh && load.top * 1000 > w.top) { w.top = load.top * 1000; w.topMl = ml; }
+        if (load.mesh && load.walls.length) {
+          const a = load.mesh.geometry.attributes.position.array;
+          for (const { n, d } of load.walls) for (let k = 0; k < a.length; k += 3) w.into = Math.max(w.into, (d - a[k] * n.x - a[k + 1] * n.y - a[k + 2] * n.z) * 1000);
+        }
         // What was gained: portions may join each other, and shed ones leave over the rim.
         let air = 0, came = ml; for (const [p, was] of last) came -= parts.includes(p) || !was.loose ? was.v : 0;
         for (const p of parts) {
@@ -125,7 +129,7 @@ export const installEnter = (page, S) => page.evaluate((S) => {
       };
       this.off = () => { delete g.update; };
     },
-    stop() { this.off(); const w = this.worst, r = (x) => +x.toFixed(2); return { frames: w.frames, over: r(w.over), top: r(w.top), topMl: r(w.topMl), up: r(w.up), air: w.air, born: r(w.born), extra: r(w.extra), lead: r(w.bornMl ? w.lead / w.bornMl : 0), ml: r(g.spoon.ml) }; },
+    stop() { this.off(); const w = this.worst, r = (x) => +x.toFixed(2); return { frames: w.frames, over: r(w.over), top: r(w.top), topMl: r(w.topMl), up: r(w.up), air: w.air, born: r(w.born), extra: r(w.extra), into: r(w.into), lead: r(w.bornMl ? w.lead / w.bornMl : 0), ml: r(g.spoon.ml) }; },
   };
 }, S);
 

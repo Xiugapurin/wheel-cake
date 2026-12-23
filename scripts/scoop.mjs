@@ -239,30 +239,33 @@ await run('enter', async () => {
   await G(() => { window.__clipOn = false; window.__clipLog = []; });
   await installEnter(page, SPOON);
   const FL = ['redbean', 'custard', 'taro', 'peanut', 'radish', 'chocolate'];
-  const go = async (pan, pts, steps, pause = 0) => { for (const [x, z] of pts) { const p = await panPt(pan, x, z); await page.mouse.move(p.x, p.y, { steps }); if (pause) await page.waitForTimeout(pause); } };
+  // Waits for frames that were really drawn: how many fit into a given time varies a lot.
+  const drawn = (n) => G((n) => new Promise((done) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : done()); f(); }), n);
+  const go = async (pan, pts, steps, frames = 0) => { for (const [x, z] of pts) { const p = await panPt(pan, x, z); await page.mouse.move(p.x, p.y, { steps }); if (frames) await drawn(frames); } };
   const L = 0.036, circle = Array.from({ length: 14 }, (_, k) => [0.014 * Math.cos(k * 0.9), 0.014 * Math.sin(k * 0.9)]);
   const STROKES = {
     sideways: [[-L, 0], [[L, 0]], 26], forward: [[0, L], [[0, -L]], 26], backward: [[0, -L], [[0, L]], 26],
     reversal: [[-L, -0.01], [[L, -0.01], [-L, 0.01], [L, 0.01]], 14], circles: [[0.014, 0], circle, 3], dab: [[0, 0], [[0.008, 0]], 4],
-    press: [[0, 0], [], 1, 700], fast: [[-L, 0.01], [[L, -0.01]], 3], 'very fast': [[-L, 0.01], [[L, -0.01], [-L, 0.02], [L, 0]], 1, 30],
+    press: [[0, 0], [], 1, 12], fast: [[-L, 0.01], [[L, -0.01]], 3], 'very fast': [[-L, 0.01], [[L, -0.01], [-L, 0.02], [L, 0]], 1, 1],
     wall: [[-0.05, 0.055], [[0.05, 0.055]], 26], corner: [[0.02, -0.03], [[0.06, -0.066], [0.045, -0.066], [0.06, -0.05]], 14],
+    'round the walls': [[-0.03, 0.025], [[0.08, -0.09], [0.08, 0.09], [-0.08, 0.09], [-0.08, -0.09], [0.08, -0.09]], 14],
   };
   // Which strokes each flavour gets; between them every flavour is dragged slowly at least once.
-  const PLAN = [['redbean', 'sideways', 'reversal'], ['custard', 'sideways', 'circles', 'press', 'very fast'], ['taro', 'sideways', 'corner'], ['peanut', 'sideways', 'dab', 'wall'], ['radish', 'sideways', 'forward', 'fast'], ['chocolate', 'sideways', 'backward']];
+  const PLAN = [['redbean', 'sideways', 'reversal'], ['custard', 'sideways', 'circles', 'press', 'very fast'], ['taro', 'sideways', 'corner', 'round the walls'], ['peanut', 'sideways', 'dab', 'wall'], ['radish', 'sideways', 'forward', 'fast'], ['chocolate', 'sideways', 'backward']];
   const judge = (what, r) => {
-    console.log(`  ${what.padEnd(26)} ${String(r.frames).padStart(3)} frames  ${String(r.ml).padStart(6)} ml  peak ${r.top} mm at ${r.topMl} ml, ${r.over} over  up ${r.up} m/s  in the air ${r.air}  born ${r.born} mm above the tub  unaccounted ${r.extra} ml  lead ${r.lead}`);
-    const bad1 = [[r.frames > 5, 'enough frames'], [r.over <= 0, `the pile stands no higher than ${r.topMl} ml can (${r.over} mm over)`], [r.up < 0.25, `nothing climbs by itself (${r.up} m/s)`], [r.air === 0, `nothing hangs in the air (${r.air})`], [r.born < 2, `filling starts inside the tub (${r.born} mm above it)`], [r.extra < 0.5, `it comes out of the tub (${r.extra} ml more than was dug)`]];
+    console.log(`  ${what.padEnd(26)} ${String(r.frames).padStart(3)} frames  ${String(r.ml).padStart(6)} ml  peak ${r.top} mm at ${r.topMl} ml, ${r.over} over  up ${r.up} m/s  in the air ${r.air}  born ${r.born} mm above the tub  unaccounted ${r.extra} ml  into the walls ${r.into} mm  lead ${r.lead}`);
+    const bad1 = [[r.frames > 5, 'enough frames'], [r.over <= 0, `the pile stands no higher than ${r.topMl} ml can (${r.over} mm over)`], [r.up < 0.25, `nothing climbs by itself (${r.up} m/s)`], [r.air === 0, `nothing hangs in the air (${r.air})`], [r.born < 2, `filling starts inside the tub (${r.born} mm above it)`], [r.extra < 0.5, `it comes out of the tub (${r.extra} ml more than was dug)`], [r.into < 0.05, `it stays inside the tub's walls (${r.into} mm into them)`]];
     for (const [ok, msg] of bad1) if (!ok) { bad++; console.log(`    FAIL ${what}: ${msg}`); }
   };
   const stroke = async (pan, name, keep = false) => {
-    const [from, to, steps, pause] = STROKES[name];
+    const [from, to, steps, frames] = STROKES[name];
     await G(([pan, keep]) => window.__enter.fresh(pan, keep), [pan, keep]);
     await go(pan, [from], 5); await page.waitForTimeout(350);
     await G(() => window.__enter.start());
     await page.mouse.down(); await page.waitForTimeout(120);
-    if (to.length) await go(pan, to, steps, pause); else await page.waitForTimeout(pause);
-    await page.waitForTimeout(120);
-    await page.mouse.up(); await page.waitForTimeout(180);
+    if (to.length) await go(pan, to, steps, frames); else await drawn(frames);
+    await page.waitForTimeout(120); await drawn(3);
+    await page.mouse.up(); await page.waitForTimeout(180); await drawn(3);
     const r = await G(() => window.__enter.stop());
     // Straight back down, so the view stays in the tub for the next one.
     await G(() => { window.__game.leave = 0; });

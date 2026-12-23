@@ -206,7 +206,7 @@ export class SpoonLoad extends Pile {
       if (gap < 0) { v.x -= n.x * gap; v.y -= n.y * gap; v.z -= n.z * gap; }
     }
   };
-  _options(cell, lane) { return { ...super._options(cell, lane), floor: -S.depth, base: null }; }
+  _options(cell, lane) { return { ...super._options(cell, lane), floor: -S.depth, base: null, walls: this.walls }; }
   // Loose pieces stay out of the last few millimetres before a wall.
   _buried = (x, y, z) => y < 0.001 - S.depth || this.walls.some(({ n, d }) => x * n.x + y * n.y + z * n.z - d < 0.0055);
 
