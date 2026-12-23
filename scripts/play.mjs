@@ -6,7 +6,7 @@
 //   thin     shells of a few millimetres, closed on filling and heaped far over their edge
 //   joins    how a filled lid comes down, and a shell put down on loose filling
 import { chromium } from 'playwright';
-import { installMeasure, worstJump } from './measure.mjs';
+import { installMeasure, installTrack, worstJump } from './measure.mjs';
 
 const prefix = process.argv[2] ?? 'shots/play';
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
@@ -47,10 +47,19 @@ const scoop = async (pan, strokes, reach = 120) => {
 const far = async () => { await view(-0.1, 52, 1.28); await page.evaluate(() => { window.__dbg.rig.panGoal.set(-0.25, 0, 0.05); }); await page.waitForTimeout(1500); };
 const near = async () => { await view(0, 52, 0.85); await page.evaluate(() => { window.__dbg.rig.panGoal.set(0, 0, 0); }); await page.waitForTimeout(1500); };
 const settled = (i) => waitFor((s) => s.holes[i].settled, `filling ${i} at rest`, 20000);
+// Filling may fall and be pushed aside, but nothing throws it: `t` is what the tracker saw.
+const calm = (t, label) => {
+  console.log(`    ${label}, on every frame: at most ${t.up} m/s up, ${t.side} sideways, ${t.down} down${t.n ? `; ${t.high} mm above where it was let go` : ''}`);
+  check(t.frames > 5, `${label}: enough frames (${t.frames})`);
+  check(t.up < 0.25, `${label}: nothing flies up (${t.up} m/s)`);
+  check(t.side < 0.6, `${label}: nothing is flung aside (${t.side} m/s)`);
+  if (t.n) check(t.high < 2 && t.flung < 0.6, `${label}: it drops from where the spoon held it (${t.high} mm above, ${t.flung} m/s on top of falling as it leaves)`);
+};
 // Turns the spoon over a cup and checks that what was on it is what arrived there.
 const deposit = async (i, label) => {
   const h = await hole(i); await page.mouse.move(h.x, h.y, { steps: 6 }); await page.waitForTimeout(150);
-  const a = await snap(); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(700); await settled(i);
+  const a = await snap(); await page.evaluate(() => window.__track.start()); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(700); await settled(i);
+  calm(await page.evaluate(() => window.__track.stop()), label);
   const b = await snap(), got = b.holes[i].fillingMl - a.holes[i].fillingMl, all = (s) => s.spoonMl + s.dropsMl + s.goneMl + s.holes.reduce((m, h) => m + h.fillingMl + h.spillMl, 0), lost = all(a) - all(b);
   console.log(`  ${label}: spoon ${a.spoonMl} ml ${JSON.stringify(a.spoonFlavors)} → cup ${b.holes[i].fillingMl} ml ${JSON.stringify(b.holes[i].flavors)}, heap ${b.holes[i].heapMm} mm, beside it ${(a.spoonMl - got).toFixed(1)} ml`);
   // A cake carries about 330 ml; what goes on top of that slides off again.
@@ -70,7 +79,7 @@ const part = async (name, fn) => {
   console.log('==', name); where = name; n = 0;
   await page.goto(url);
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
-  await installMeasure(page);
+  await installMeasure(page); await installTrack(page);
   await view(0, 52, 0.85);
   await page.waitForTimeout(2500);
   await fn();
@@ -123,7 +132,12 @@ await part('cakes', async () => {
   await page.keyboard.press('3');
   await page.mouse.move((await hole(8)).x, (await hole(8)).y, { steps: 5 }); await page.waitForTimeout(300);
   console.log('prompt(pick over lid):', await prompt());
-  for (let k = 0; k < 3; k++) { await click(await hole(B[k])); if (k === 0) await shot('lifted'); await click(await hole(A[k])); }
+  for (let k = 0; k < 3; k++) {
+    await click(await hole(B[k])); if (k === 0) await shot('lifted');
+    await page.evaluate(() => window.__track.start()); await click(await hole(A[k]));
+    await waitFor((s) => s.holes[A[k]].lid && !s.holes[A[k]].busy, 'lid down');
+    calm(await page.evaluate(() => window.__track.stop()), ['closing one stroke of filling', 'closing a dab', 'closing a full cake'][k]);
+  }
   await waitFor((s) => A.every((i) => s.holes[i].lid && !s.holes[i].busy), 'cakes closed');
   await page.waitForTimeout(600);
   await shot('closed');

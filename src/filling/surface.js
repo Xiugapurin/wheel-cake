@@ -73,14 +73,19 @@ export class Bins {
   }
 }
 
-// Fixed directions in which a portion carries its loose pieces.
+// Loose pieces of a portion, each in a fixed direction from its middle. A portion that is still
+// growing gets them one after the other, and each grows in turn: `grown` is how far it has.
 function piecesOf(p, spec) {
-  if (p.pieces) return p.pieces;
-  const rnd = mulberry32(p.seed * 7919 + 13), want = spec.perPortion * Math.cbrt(p.v / 2.5) ** 2, n = Math.floor(want + rnd());
-  p.pieces = Array.from({ length: n }, () => {
-    const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, s = Math.sqrt(1 - u * u);
-    return { x: s * Math.cos(a), y: u, z: s * Math.sin(a), yaw: rnd() * Math.PI * 2, lean: (rnd() - 0.5) * 0.9, tip: (rnd() - 0.5) * 0.9, k: 1 + (rnd() - 0.5) * spec.vary, lum: 0.72 + rnd() * 0.62 };
-  });
+  const full = p.full ?? p.v;
+  if (!p.pieces) {
+    const rnd = mulberry32(p.seed * 7919 + 13), n = Math.floor(spec.perPortion * Math.cbrt(full / 2.5) ** 2 + rnd());
+    p.pieces = Array.from({ length: n }, () => {
+      const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, s = Math.sqrt(1 - u * u);
+      return { x: s * Math.cos(a), y: u, z: s * Math.sin(a), yaw: rnd() * Math.PI * 2, lean: (rnd() - 0.5) * 0.9, tip: (rnd() - 0.5) * 0.9, k: 1 + (rnd() - 0.5) * spec.vary, lum: 0.72 + rnd() * 0.62, grown: 1 };
+    });
+  }
+  const reached = p.v / full * (p.pieces.length + 1);
+  p.pieces.forEach((c, i) => { c.grown = Math.min(1, Math.max(0, reached - i)); });
   return p.pieces;
 }
 
@@ -212,6 +217,7 @@ export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould =
     const p = parts[n], mesh = pieceMesh(p.f);
     if (!mesh) continue;
     for (const c of piecesOf(p, mesh.spec)) {
+      if (c.grown < 0.3) continue;
       const ax = c.x * p.r * rx, ay = c.y * p.r * rx * q, az = c.z * p.r * rx;
       let s0 = 0.35, f = at(p.x + ax * s0, p.y + ay * s0, p.z + az * s0), s = 0;
       if (f <= iso) continue;
@@ -242,7 +248,7 @@ export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould =
     // A frame standing on the skin, turned and tipped a little so no two lie alike.
     up.set(ux, uy, uz); T.set(Math.cos(c.yaw), 0.3, Math.sin(c.yaw)); B.crossVectors(T, up).normalize(); T.crossVectors(up, B);
     U.copy(up).addScaledVector(T, c.lean).addScaledVector(B, c.tip).normalize(); B.crossVectors(T, U).normalize(); T.crossVectors(U, B);
-    const [sx, sy, sz] = mesh.spec.size, a = sx * c.k, b2 = sy * c.k, d = sz * c.k, lift = b2 * (1 - 2 * Math.min(0.9, mesh.spec.sink + 0.28 + 0.2 * (c.k - 1))), f = parts[n].f, vn = mesh.pos.length / 3;
+    const [sx, sy, sz] = mesh.spec.size, k = c.k * c.grown, a = sx * k, b2 = sy * k, d = sz * k, lift = b2 * (1 - 2 * Math.min(0.9, mesh.spec.sink + 0.28 + 0.2 * (c.k - 1))), f = parts[n].f, vn = mesh.pos.length / 3;
     for (let v = 0; v < vn; v++) {
       const px = mesh.pos[v * 3] * a, py = mesh.pos[v * 3 + 1] * b2 + lift, pz = mesh.pos[v * 3 + 2] * d, o = v0 + v;
       let qx = mesh.nor[v * 3] / a, qy = mesh.nor[v * 3 + 1] / b2, qz = mesh.nor[v * 3 + 2] / d; const l = 1 / Math.hypot(qx, qy, qz); qx *= l; qy *= l; qz *= l;

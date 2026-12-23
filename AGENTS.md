@@ -27,7 +27,7 @@ All scripts drive the game through real mouse and keyboard input and write scree
 | `scripts/play.mjs` | bakes end to end, in parts that each start from a fresh page: `cakes` (one stroke of filling, a dab, stuffed with four flavours), `pieces` (an open shell, a bare shell, filling alone and two filled shells joined, to the plate, the board and the knife), `thin` (shells of a few millimetres under far too much filling), `joins` (a filled lid coming down, a shell put under loose filling) | `node scripts/play.mjs` (`ONLY=thin,joins` to pick parts, which can run side by side) |
 | `scripts/aim.mjs` | the pot's aiming cross: pointer, cross, stream and landed batter agree within 2 mm from several views and in a drag | `node scripts/aim.mjs` (`ONLY=spots,heaps`; parts: spots, drag, ride, heaps, pot) |
 | `scripts/cut.mjs` | cutting cakes on the board; ooze follows doneness (raw > done > over-done); the knife returns clear of the halves; the cut sound matches the crust; every other kind of piece through plate, board and knife | `node scripts/cut.mjs` (`ONLY=raw,done,over,sound` to pick cases, `ONLY=pieces` for the kinds of piece, `ONLY=fit` for filling against crust and plate over a sweep of shells and amounts, `BAKE=1` adds a normally baked cake) |
-| `scripts/scoop.mjs` | spoon strokes, tub corners and camera angles, ray-tested against the scene for interpenetration; how much a stroke brings up, shedding, and tubs recovering | `node scripts/scoop.mjs` (`ONLY=amount` skips the slow ray tests) |
+| `scripts/scoop.mjs` | spoon strokes, tub corners and camera angles, ray-tested against the scene for interpenetration; how much a stroke brings up, shedding, and tubs recovering; `enter` follows on every frame how filling gets onto the spoon: from inside the tub, over the leading edge, never through the air or upward by itself, no higher than its volume can stand | `node scripts/scoop.mjs` (`ONLY=amount` or `ONLY=enter` skips the slow ray tests; `FLAVORS=custard,taro` narrows `enter`) |
 | `scripts/pour.mjs` | batter spread, overfill, pouring between cups (screenshots only) | `node scripts/pour.mjs` |
 | `scripts/cam.mjs` | arrow keys sweep the camera top-down ↔ side (screenshots only) | `node scripts/cam.mjs` |
 | `scripts/shot.mjs` | one PNG per camera view `az,elDeg,dist` | `node scripts/shot.mjs shots/x 0,40,0.6` |
@@ -35,7 +35,7 @@ All scripts drive the game through real mouse and keyboard input and write scree
 | `scripts/fps.mjs` | uncapped frame rate per URL query | `node scripts/fps.mjs "ratio=1.5" "ratio=2"` |
 | `scripts/record.mjs` | ~70 s gameplay video | `node scripts/record.mjs shots/video/gameplay.mp4` |
 
-`scripts/measure.mjs` holds the geometry and smoothness measurements that `play.mjs` and `cut.mjs` share.
+`scripts/measure.mjs` holds the geometry and smoothness measurements that `play.mjs`, `cut.mjs` and `scoop.mjs` share. `play.mjs` uses it to follow every portion of filling, frame by frame, whenever the spoon is emptied or a lid comes down.
 
 Baseline for most gameplay changes: `ui.mjs`, `play.mjs` and `cut.mjs` pass with no console errors. Add `aim.mjs` when touching the pot, the batter or the grill, and `scoop.mjs` when touching the spoon, `clearance.js` or anything on the counter.
 

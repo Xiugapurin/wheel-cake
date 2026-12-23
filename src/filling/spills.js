@@ -50,6 +50,7 @@ export class Drops {
         continue;
       }
       moving = true;
+      d.was = d.pos.y;
       d.vel.y -= 9.81 * dt; d.pos.addScaledVector(d.vel, dt);
       const y = d.land(d);
       if (y === null || d.pos.y < 0.02) { if (y !== null) this.gone += d.p.v; this.items.splice(i, 1); continue; }
@@ -81,8 +82,10 @@ export class PlateSpill extends Pile {
     scene.add(this.group);
     this.keepOut = CAKE_R;           // the cup's cake and heap reach this far out
     this.bounds = { x0: -GRILL.plateW, x1: GRILL.plateW, z0: -GRILL.plateD, z1: GRILL.plateD };
-    this.tick = 0; this.cups = [];
+    this.tick = 0; this.cups = []; this.hot = 0;
   }
+  // How much there is to sizzle; nothing, once all of it has rolled away.
+  get heat() { return this.parts.length ? this.hot : 0; }
   _shed() {
     // Only so much fits round a cup; the oldest has long burnt away under the rest.
     while (this.parts.length > 110) this.parts.shift();
@@ -103,7 +106,7 @@ export class PlateSpill extends Pile {
     if (!this.parts.length) return;
     let hot = 0;
     for (const p of this.parts) { hot += Math.max(0, 1 - p.char); p.char = Math.min(1, p.char + dt / BURN); }
-    this.heat = hot;
+    this.hot = hot;
     if (!this.asleep) {
       const q = this.q;
       for (const p of this.parts) { p.y /= q; p.vy /= q; }

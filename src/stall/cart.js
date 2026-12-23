@@ -435,7 +435,10 @@ export function buildCart(ctx) {
     root.add(fill);
     const chunks = fillChunks(f, surf, hx, hz, A.fillMats[f.id]);
     if (chunks) root.add(chunks);
-    if (chunks) chunks.userData.rest = chunks.instanceMatrix.array.slice();
+    if (chunks) {
+      const rest = chunks.userData.rest = chunks.instanceMatrix.array.slice();
+      chunks.userData.base = Float32Array.from({ length: chunks.count }, (_, k) => surf.height(rest[k * 16 + 12], rest[k * 16 + 14]));
+    }
     const level = Float32Array.from({ length: surf.geo.attributes.position.count }, (_, v) => surf.geo.attributes.position.getY(v));
     root.userData.scoop = { fill, chunks, hx, hz, nx: 60, nz: 66, level, dug: false, flavor: f.id };
 

@@ -18,7 +18,7 @@ export const CLOSED_MAX = 300;       // ml that stays between two shells
 
 const SLUMP = FLAVORS.map((f) => BODY[f.id].slump);
 let seeds = 1;
-const radius = (ml) => Math.cbrt(ml * 3 / (4 * Math.PI)) / 100;
+export const radius = (ml) => Math.cbrt(ml * 3 / (4 * Math.PI)) / 100;
 
 export function makePart(f, v, x = 0, y = 0, z = 0) {
   return { f, v, r: radius(v), seed: seeds++, char: 0, x, y, z, ox: x, oy: y, oz: z, vx: 0, vy: 0, vz: 0, touched: false, loose: false, high: false, hang: null, gliding: null, slid: 0, pieces: null };
@@ -32,6 +32,7 @@ export function splitPortions(f, ml) {
 
 // ---------- motion ----------
 const pairs = [];
+const EASE = 0.35;                   // fastest a portion is pushed out of another (m/s)
 // Advances portions by dt under gravity `g` (a vector). `collide(p)` keeps one out of its
 // surroundings and returns true on contact. Returns the fastest speed left (m/s).
 export function relax(parts, dt, g, collide) {
@@ -45,6 +46,7 @@ export function relax(parts, dt, g, collide) {
   for (let s = 0; s < SUB; s++) {
     for (const p of parts) {
       p.vx += g.x * h; p.vy += g.y * h; p.vz += g.z * h;
+      p.ux = p.vx; p.uy = p.vy; p.uz = p.vz;
       p.ox = p.x; p.oy = p.y; p.oz = p.z;
       p.x += p.vx * h; p.y += p.vy * h; p.z += p.vz * h;
       p.hit = false;
@@ -58,7 +60,7 @@ export function relax(parts, dt, g, collide) {
         a.x += ux * c; a.y += uy * c; a.z += uz * c; b.x -= ux * c; b.y -= uy * c; b.z -= uz * c;
         if (gap <= 0) continue;
         a.hit = b.hit = true;
-        if (a.touched !== b.touched && !slip) a.touched = b.touched = true;
+        if (a.touched !== b.touched) a.touched = b.touched = true;
         if (slip) continue;
         // A paste does not shear until pushed hard: undo most of the sliding between two that touch.
         let tx = (a.x - a.ox) - (b.x - b.ox), ty = (a.y - a.oy) - (b.y - b.oy), tz = (a.z - a.oz) - (b.z - b.oz);
@@ -70,8 +72,13 @@ export function relax(parts, dt, g, collide) {
     }
     fast = 0;
     for (const p of parts) {
+      // Portions that start out overlapping are eased apart, not thrown: being pushed out of
+      // another one moves a portion a little way but never adds to the speed it had.
+      const side = Math.max(Math.hypot(p.ux, p.uz), EASE) * h, dx = p.x - p.ox, dz = p.z - p.oz, l = Math.hypot(dx, dz);
+      if (l > side) { p.x = p.ox + dx * side / l; p.z = p.oz + dz * side / l; }
+      p.y = clamp(p.y, p.oy + (Math.min(p.uy, 0) - EASE * 0.4) * h, p.oy + Math.max(p.uy, EASE * 0.4) * h);
       const damp = (p.hit ? (p.loose ? 0.97 : 0.84) : 0.999) / h;
-      p.vx = (p.x - p.ox) * damp; p.vy = (p.y - p.oy) * damp; p.vz = (p.z - p.oz) * damp;
+      p.vx = (p.x - p.ox) * damp; p.vy = clamp((p.y - p.oy) * damp, Math.min(0, p.uy), Math.max(0, p.uy)); p.vz = (p.z - p.oz) * damp;
       const v = Math.hypot(p.vx, p.vy, p.vz);
       if (v > 2.5) { const k = 2.5 / v; p.vx *= k; p.vy *= k; p.vz *= k; }
       if (v > fast) fast = v;
@@ -122,6 +129,8 @@ export class Pile {
     this.parts = []; this.q = 1;
     this.mesh = null; this.owner = null; this.top = 0; this.reach = 0;
     this.asleep = true; this.still = 0; this.closed = null; this.job = null;
+    this.falling = [];               // portions just dropped that have not come down yet
+    this.plop = null;                // portions just dropped, until the first of them is heard landing
     this.cost = 0; this.wait = 0;    // of the last coarse skin (ms), and frames until the next
     this.seed = Math.random() * 6.28;
     this.plate = null;               // height of the grill plate in this frame, or null once lifted off
@@ -183,16 +192,18 @@ export class Pile {
     for (const [, p] of pool) { if (extra <= 0) break; p.loose = true; extra -= p.v; }
   }
 
-  // Portions the heap has shed slip down its flank and out over the plate, gathering speed.
+  // Portions the heap has shed, once they have come down on it, slip down its flank and out over
+  // the plate, gathering speed.
   _glide(dt) {
     const s = this.shape;
     for (const p of this.parts) {
-      if (!p.loose) { p.gliding = null; continue; }
+      if (!p.loose || !p.touched) { p.gliding = null; continue; }
       const g = p.gliding ??= { x: p.x, y: p.y, z: p.z }, rho = Math.hypot(g.x, g.z), a = rho > 0.002 ? Math.atan2(g.z, g.x) : p.seed;
       p.slid = Math.min(0.3, p.slid + 0.45 * dt);
       const far = rho + p.slid * dt, t = Math.min(1, far / s.R), foot = far > CAKE_R ? this.plate ?? -0.03 : s.deep;
       g.x = Math.cos(a) * far; g.z = Math.sin(a) * far;
-      g.y += (Math.max(foot + p.r * PACK, s.deep + s.H * Math.pow(1 - Math.pow(t, 2.4), 0.45)) - g.y) * Math.min(1, dt * 12);
+      const y = Math.max(foot + p.r * PACK, s.deep + s.H * Math.pow(1 - Math.pow(t, 2.4), 0.45));
+      g.y += clamp((y - g.y) * Math.min(1, dt * 12), -0.7 * dt, EASE * 0.4 * dt);
     }
   }
 
@@ -302,7 +313,9 @@ export class Pile {
   // takes, and with several on the move at once the later ones wait their turn.
   sketch() {
     if (!this.parts.length) { this.asleep = true; return this._show(null); }
-    if (this.mesh && (this.wait-- > 0 || (spent > 0 && spent + this.cost > 9))) return;
+    // Filling that has just been dropped is drawn on every frame: the fall is over in a moment.
+    if (this.falling.length) this.falling = this.falling.filter((p) => !p.touched && this.parts.includes(p));
+    else if (this.mesh && (this.wait-- > 0 || (spent > 0 && spent + this.cost > 9))) return;
     const t = performance.now();
     this._show(runThrough(extractSurface(this.parts, this._options(skinCell(this.ml) * 1.55, 'live'))));
     this.cost = performance.now() - t; this.wait = Math.min(3, Math.floor(this.cost / 4.5)); spent += this.cost;
@@ -350,16 +363,17 @@ export class Pile {
   // Works out where every portion ends up when a lid presses the heap flat. Order is kept:
   // what was left stays left, what was on top stays on top. `from` is how high the lid's inner
   // face is above the base's now, `baseH` and `lidH` the thickness of the two shells. Returns
-  // { gap, lean, turn, dx, dz, spilled }: how far apart the shells end up, how far the lid tips
-  // and about which way, how far it slips aside, and the portions there is no room for.
+  // { gap, lean, turn, dx, dz }: how far apart the shells end up, how far the lid tips and about
+  // which way, and how far it slips aside. Portions there is no room for are squeezed out over
+  // the side one after another as the lid comes down.
   beginPress(from, baseH, lidH) {
     this.wake();
-    const spilled = [];
+    const surplus = [];
     let extra = this.ml - CLOSED_MAX;
     if (extra > 0) {
       const pool = [...this.parts].sort((a, b) => Math.hypot(b.x, b.z) - Math.hypot(a.x, a.z));
-      for (const p of pool) { if (extra <= 0) break; spilled.push(p); extra -= p.v; }
-      this.parts = this.parts.filter((p) => !spilled.includes(p));
+      for (const p of pool) { if (extra <= 0) break; surplus.push(p); extra -= p.v; }
+      this.parts = this.parts.filter((p) => !surplus.includes(p));
     }
     const sinkB = Math.min(SINK, baseH * SKIN), sinkL = Math.min(SINK, lidH * SKIN);
     const ml = this.ml, s = closedShape(ml, sinkB + sinkL), N = this.parts.length;
@@ -400,15 +414,24 @@ export class Pile {
       t.y = this.closed.mid + y + this._dip(t.x, t.z) * (y / s.thick + 0.5) - Math.max(0, sag);
       if (over > 0) t.y = Math.max(t.y, this.sole + p.r * rx * q * 0.95);
     });
-    return { gap: s.gap, lean, turn, dx, dz, spilled };
+    this.closed.out = surplus.map((p, i) => {
+      const rho = Math.hypot(p.x, p.z), a = Math.atan2(p.z, p.x), far = Math.max(rho, s.reach + p.r * 0.5) + 0.005;
+      return { p, at: 0.12 + 0.8 * i / surplus.length, from: { x: p.x, y: p.y, z: p.z }, to: { x: Math.cos(a) * far, y: Math.max(this.sole, this.plate ?? this.sole) + p.r * PACK, z: Math.sin(a) * far } };
+    });
+    this.parts.push(...surplus);
+    return { gap: s.gap, lean, turn, dx, dz };
   }
   // Moves the press on to k (0 … 1) and returns how high the lid's inner face now is above the base's (m).
   press(k) {
     const c = this.closed;
     c.k = k; c.up = lerp(c.from0, c.gap, k);
-    this.parts.forEach((p, i) => {
-      const a = c.from[i], b = c.to[i];
-      p.x = lerp(a.x, b.x, k); p.y = lerp(a.y, b.y, k); p.z = lerp(a.z, b.z, k);
+    const move = (p, a, b, t) => { p.x = lerp(a.x, b.x, t); p.y = lerp(a.y, b.y, t); p.z = lerp(a.z, b.z, t); };
+    c.to.forEach((b, i) => move(this.parts[i], c.from[i], b, k));
+    c.out = c.out.filter((o) => {
+      move(o.p, o.from, o.to, Math.min(1, k / o.at));
+      if (k < o.at) return true;
+      this.parts.splice(this.parts.indexOf(o.p), 1); this.onSlide?.(o.p, this);
+      return false;
     });
     this.q = lerp(c.q0, c.q1, k);
     if (k >= 1) { this.asleep = true; this.awakeFor = 0; this.refine(); }

@@ -184,7 +184,7 @@ await G(() => { window.__game.cutting.clear(); window.__game.clearTray(); }); aw
   await G(() => { for (let k = 0; k < 8; k++) window.__dbg.spawnCake({ flavor: 'custard', fillingMl: 60 }); }); await page.waitForTimeout(1300);
   await click(await G(() => { const c = window.__game.tray[7]; return window.__game.worldScreen(c.x, c.y + c.h * 0.5, c.z); })); await page.waitForTimeout(900); await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
   // Far more on the spoon than it can hold, held right over a cake.
-  const pour = async (p) => { await page.mouse.move(p.x, p.y, { steps: 6 }); await G(() => { const g = window.__game; if (g.tool !== 'fill') g.selectTool('fill'); for (let k = 0; k < 30; k++) g.spoon.scoop('chocolate', 13, { x: 0, z: 0 }); }); await page.waitForTimeout(2600); };
+  const pour = async (p) => { await page.mouse.move(p.x, p.y, { steps: 6 }); await G(() => { const g = window.__game; if (g.tool !== 'fill') g.selectTool('fill'); g.spoon.stock('chocolate', 390); }); await page.waitForTimeout(2600); };
   const resting = () => G(() => {
     const g = window.__game, T = window.__dbg.THREE, rc = new T.Raycaster(), all = [...g.tray, g.cutting.item?.cake].filter(Boolean), landed = g.drops.items.filter((d) => d.down >= 0);
     // Inside a piece: something of it is above the blob's own top.

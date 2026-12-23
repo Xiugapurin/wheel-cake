@@ -4,7 +4,7 @@ import { LAYOUT } from './layout.js';
 import { Shell, Bare, initCakeAssets, CAKE_DIM } from './cake.js';
 import { easeInOut, easeOut } from './fx.js';
 import { Prompts, Badge, Confirm } from './ui.js';
-import { SpoonRig, healPan, dropInto } from './spoon.js';
+import { SpoonRig, healPan, dropInto, surfaceY } from './spoon.js';
 import { Pile, CAKE_R, newFrame } from './filling/pile.js';
 import { SpoonLoad } from './filling/load.js';
 import { Drops, PlateSpill } from './filling/spills.js';
@@ -43,7 +43,7 @@ export class Game {
     this.ndc = new THREE.Vector2(0, 0);
     this.cursor = new THREE.Vector3(gc.x, gc.y, gc.z);
     this.plane = new THREE.Plane(UP, -gc.y);
-    this.scoopPt = new THREE.Vector3(); this.leave = 0; this.dig = null;
+    this.scoopPt = new THREE.Vector3(); this.leave = 0;
     this.drops = new Drops(scene);
     this.spoon = new SpoonLoad(this.tools.fill.obj.userData.load);
     this.spoon.onDrop = (p) => this._shedFromSpoon(p);
@@ -101,8 +101,9 @@ export class Game {
   selectTool(id) {
     if (id) this.cutting.leave();
     if (this.held && id !== 'pick') this._putBack();
-    if (this.tool === 'fill' && id !== 'fill') this._emptySpoon();
-    if (id === 'fill' && this.tool !== 'fill') this.spoonRig.pickUp();
+    if (this.tool === 'fill' && id !== 'fill' && !this.tipping) this._emptySpoon();
+    // Wanted back while it is still being emptied, it finishes that first.
+    if (id === 'fill' && this.tool !== 'fill' && !this.tipping) this.spoonRig.pickUp();
     this.tool = id;
     this.acting = false;
     if (id) this.sound.clink();
@@ -218,9 +219,7 @@ export class Game {
 
   // ---------- filling: scoop ----------
   _enterScoop(i) {
-    const flavor = FLAVORS[i].id;
     if (this.tool !== 'fill') this.selectTool('fill');
-    this.dig = flavor;
     this.mode = 'scoop'; this.pan = i; this.scraping = false; this.leave = 0;
     const c = this.pans[i].getWorldPosition(new THREE.Vector3());
     this.rig.focus(new THREE.Vector3(c.x, c.y - 0.02, c.z), 0.4, 60);
@@ -236,14 +235,19 @@ export class Game {
   }
   // Turns the spoon over a cup: on a shell, on wet batter, on what is already there, or straight
   // onto the brass.
+  // The spoon goes over the cup on its own, clear of the heap in it, turns over, lets go of what
+  // is on it and only then leaves; the hand is free at once.
   _deposit(hole) {
-    const sp = this.spoon;
-    if (sp.ml < 1 || hole.busy || hole.shell?.lid) return;
-    const from = this.tools.fill.obj.userData.load, pile = this._pileOf(hole);
-    from.updateWorldMatrix(true, false);
-    pile.receive(sp.take(), from.matrixWorld, 0.1);
-    pile.landing = true;
+    if (!this._takes(hole) || this.tipping) return;
+    this.tipping = { hole, over: false, empty: false };
     this.selectTool(null);
+  }
+  _takes(hole) { return this.spoon.ml >= 1 && !hole.busy && !hole.shell?.lid; }
+  _pourSpoon(hole) {
+    const parts = this.spoon.take(), from = this.tools.fill.obj.userData.load, pile = this._pileOf(hole);
+    from.updateWorldMatrix(true, false);
+    pile.receive(parts, from.matrixWorld, 0.1);
+    pile.falling = parts; pile.plop = parts;
   }
   // The filling lying in a cup, started if there is none yet.
   _pileOf(hole) {
@@ -316,6 +320,12 @@ export class Game {
       const dx = pos.x - c.x, dz = pos.z - c.z, rho = Math.hypot(dx, dz), r = c.r + p.r * 0.8, top = c.y + this._outline(c.cake, r, rho) + p.r * 0.45;
       if (rho >= r || pos.y > top) continue;
       const a = rho > 0.002 ? Math.atan2(dz, dx) : d.yaw;
+      // It did not come from above: it is beside the piece, and keeps falling there.
+      if (d.was < top - p.r * 0.3) {
+        const out = Math.min(r - rho, 0.004);
+        pos.x += Math.cos(a) * out; pos.z += Math.sin(a) * out;
+        continue;
+      }
       x += Math.cos(a); z += Math.sin(a); on = Math.max(on, top);
     }
     if (on < 0) return false;
@@ -336,7 +346,7 @@ export class Game {
         if (pos.y < rim) { pos.y = rim; vel.set(-x * k, 0, -z * k); }
         return -1;
       }
-      if (pos.y > o.y - 0.03) return -1;
+      if (pos.y + p.r * 0.6 > o.y + surfaceY(s, x, z)) return -1;
       // A stray flavour just sinks in; a pan stays what its label says.
       dropInto(s, x, z, root.userData.pan === p.f ? p.v : p.v * 0.3);
       return null;
@@ -346,10 +356,13 @@ export class Game {
       let hole = null, far = Infinity;
       for (const h of this.holes) { const k = Math.hypot(pos.x - h.pos.x, pos.z - h.pos.z); if (k < far) { far = k; hole = h; } }
       const open = far < CAKE_R * 0.92 && !hole.busy && !hole.shell?.lid, pile = open ? hole.shell?.filling ?? hole.filling : null;
-      if (pos.y - p.r > this.plateY + (pile ? pile.top : 0)) return -1;
+      // A pile's top counts from what it lies on, down in the cup.
+      const foot = pile ? pile.group.position.y + (hole.shell?.group.position.y ?? 0) : 0;
+      if (pos.y - p.r > Math.max(this.plateY, pile ? foot + pile.top : 0)) return -1;
       if (open) {
         const at = this._pileOf(hole);
         at.receive([Object.assign(p, { x: pos.x, y: pos.y, z: pos.z })], new THREE.Matrix4());
+        p.vx = vel.x; p.vy = vel.y; p.vz = vel.z;
         return null;
       }
       hole.spill ??= this._newSpill(hole);
@@ -379,7 +392,7 @@ export class Game {
   _updateFilling(dt) {
     newFrame();
     this._around = null;
-    this.spoon.update(dt);
+    this.spoon.update(dt, this.fed); this.fed = false;
     const e = this.spoon.extent();
     this.spoonRig.setHeap(e.x, e.z);
     for (const h of this.holes) {
@@ -387,7 +400,7 @@ export class Game {
       const pile = h.shell ? h.shell.filling : h.filling;
       if (pile) {
         pile.update(dt);
-        if (pile.landing && pile.parts.some((p) => p.touched)) { pile.landing = false; this.sound.plop(); }
+        if (pile.plop?.some((p) => p.touched)) { pile.plop = null; this.sound.plop(); }
         // Everything in it has rolled out again.
         if (!pile.parts.length && !h.busy) { pile.dispose(); if (h.shell) h.shell.filling = null; else h.filling = null; }
       }
@@ -397,10 +410,13 @@ export class Game {
     for (const c of this.tray) this._tend(c, dt);
     if (this.cutting.item && !this.cutting.item.cut) this._tend(this.cutting.item.cake, dt);
     this.drops.update(dt);
+    // The tub being dug caves in as it is dug; the others close up a few times a second.
+    const digging = this.scraping ? this.pan : -1;
+    if (digging >= 0) healPan(this.pans[digging].userData.scoop, dt, true);
     this.healIn = (this.healIn ?? 0) - dt;
     if (this.healIn <= 0) {
       this.healIn = 0.1;
-      this.pans.forEach((root, i) => healPan(root.userData.scoop, 0.1, this.scraping && this.pan === i));
+      this.pans.forEach((root, i) => { if (i !== digging) healPan(root.userData.scoop, 0.1); });
     }
     runJobs(4);
   }
@@ -409,7 +425,7 @@ export class Game {
   // What the pick would do on this hole right now; drives both the click and the prompt.
   _pickIntent(hole) {
     const st = this.batter.stats[hole.i], s = hole.shell;
-    if (hole.busy) return { kind: 'none' };
+    if (hole.busy || (this.tipping?.hole === hole && !this.tipping.empty)) return { kind: 'none' };
     if (this.held) {
       if (s?.lid) return { kind: 'none', why: '這顆已經蓋好了' };
       const full = s?.isShell || st.fill >= 0.2;
@@ -539,7 +555,7 @@ export class Game {
         this._pour(more, base.filling);
       }
       const pile = base.filling, y0 = g.position.y, from = y0 - hole.pos.y - base.height - lid.height;
-      const { gap, lean, turn, dx, dz, spilled } = pile ? pile.beginPress(from, base.height, lid.height) : { gap: 0, lean: 0, turn: 0, dx: 0, dz: 0, spilled: [] };
+      const { gap, lean, turn, dx, dz } = pile ? pile.beginPress(from, base.height, lid.height) : { gap: 0, lean: 0, turn: 0, dx: 0, dz: 0 };
       const q1 = g.quaternion.clone(), tip = new THREE.Quaternion(), about = new THREE.Vector3(Math.cos(turn), 0, Math.sin(turn));
       this.tweens.add(pile ? 0.3 + Math.min(0.5, Math.max(0, from - gap) * 9) : 0.12, (k) => {
         const up = pile ? pile.press(k) : THREE.MathUtils.lerp(from, 0, k);
@@ -552,7 +568,6 @@ export class Game {
       }, easeInOut);
       this.sound.thud();
       if (gap > 0.004) this.sound.plop();
-      for (const p of spilled) this._slideOff(p, pile);
       for (let n = 0; n < 5; n++) this.steam.emit(hole.pos.x, hole.pos.y + 0.03, hole.pos.z, 1.3);
     }, easeInOut);
   }
@@ -722,21 +737,24 @@ export class Game {
   }
 
   _poseSpoon(dt) {
-    const sp = this.spoon, held = this.tool === 'fill', scoop = held && this.mode === 'scoop';
+    if (this.tipping && !this.tipping.empty && !this._takes(this.tipping.hole)) { this.tipping = null; this._emptySpoon(); }
+    const sp = this.spoon, tip = this.tipping, held = this.tool === 'fill' || !!tip, scoop = !tip && held && this.mode === 'scoop';
     const carry = this.cursor.clone(); carry.y = this.plateY + this.tools.fill.hover;
     // Over a heap or a cake the spoon rides higher, and on its way back to the rest it does not
     // come down until it is past them.
     const standing = this._standing(), over = (p, gap) => standing.reduce((y, c) => (Math.hypot(c.x - p.x, c.z - p.z) < c.r + CAKE_R ? Math.max(y, c.top + gap) : y), 0);
+    if (tip) { carry.x = tip.hole.pos.x; carry.z = tip.hole.pos.z; }
     carry.y = Math.max(carry.y, over(carry, 0.03));
-    const got = this.spoonRig.update(dt, {
+    this.fed = this.spoonRig.update(dt, {
       mode: !held ? 'rest' : scoop ? 'scoop' : 'carry',
       pan: scoop ? this.pans[this.pan] : null, aim: scoop ? this.scoopPt : null,
-      scraping: scoop && this.scraping, lifting: this.leave > 0, load: sp, carry, over: held ? 0 : over(this.tools.fill.holder.position, 0.03),
+      scraping: scoop && this.scraping, lifting: this.leave > 0, load: sp, carry, roll: tip?.over ? 1.7 : 0, over: held ? 0 : over(this.tools.fill.holder.position, 0.03),
     });
-    if (got > 0) {
-      const m = this.spoonRig.m, c = Math.cos(this.spoonRig.yaw), s = Math.sin(this.spoonRig.yaw);
-      sp.scoop(this.dig, got, { x: m.x * c - m.y * s, z: m.x * s + m.y * c });
-    }
+    if (!tip) return;
+    const at = this.tools.fill.holder.position;
+    tip.over ||= Math.hypot(at.x - carry.x, at.z - carry.z) < 0.006 && at.y > carry.y - 0.006;
+    if (!tip.empty && this.spoonRig.roll > 0.75) { this._pourSpoon(tip.hole); tip.empty = true; }
+    if (this.spoonRig.roll > 1.35) this.tipping = null;
   }
 
   _continuous(dt) {

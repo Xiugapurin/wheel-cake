@@ -1,6 +1,6 @@
 // Geometry checks shared by the scripts: does filling stay inside the crusts and above whatever
-// a piece stands on, and does what moves move smoothly. Everything is measured on the meshes
-// that are drawn, in millimetres.
+// a piece stands on, does what moves move smoothly, and does filling that comes onto the spoon
+// or into a cup behave like something with weight. Millimetres, millilitres, metres per second.
 export const installMeasure = (page) => page.evaluate(() => {
   const g = window.__game, T = window.__dbg.THREE, rc = new T.Raycaster(), v = new T.Vector3(), down = new T.Vector3(0, -1, 0), up = new T.Vector3(0, 1, 0), at = new T.Vector3();
   const r = (x, n = 1) => +x.toFixed(n);
@@ -45,3 +45,124 @@ export function worstJump(log, k = 1) {
   speed.forEach((s, i) => { const near = Math.max(speed[i - 1]?.v ?? 0, speed[i + 1]?.v ?? 0, 150), ratio = s.v / near; if (Math.abs(s.mm) > 1 && ratio > worst.ratio) worst = { mm: +s.mm.toFixed(1), ratio: +ratio.toFixed(1) }; });
   return worst;
 }
+
+// Watches the spoon's load on every frame from start() to stop() and keeps the worst of each:
+//   over    how far the pile stands above what its volume, or the tub beside it, can hold up (mm)
+//   up      fastest a portion climbed both against the spoon and against the tub (m/s)
+//   air     portions touching neither pile, bowl nor tub, on the worst frame
+//   born    how far above the tub's surface a new portion's middle was on its first frame (mm)
+//   extra   filling that came onto the spoon without leaving the tub in the same frame (ml)
+//   lead    where new filling came in along the stroke, by volume: 1 at the leading rim, -1 at the trailing one
+export const installEnter = (page, S) => page.evaluate((S) => {
+  const g = window.__game, T = window.__dbg.THREE, bowl = 2 / 3 * Math.PI * S.a * S.b * S.depth * 1e6;
+  const surf = (s, Y, x, z) => {
+    const fx = Math.min(s.nx - 1e-4, Math.max(0, (x / s.hx * 0.5 + 0.5) * s.nx)), fz = Math.min(s.nz - 1e-4, Math.max(0, (z / s.hz * 0.5 + 0.5) * s.nz)), i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, w = s.nx + 1;
+    return (Y[j * w + i] * (1 - u) + Y[j * w + i + 1] * u) * (1 - v) + (Y[(j + 1) * w + i] * (1 - u) + Y[(j + 1) * w + i + 1] * u) * v;
+  };
+  // Highest the surface is within `r` of a point.
+  const near = (s, Y, x, z, r) => { let m = surf(s, Y, x, z); for (let k = 0; k < 8; k++) m = Math.max(m, surf(s, Y, x + r * Math.cos(k * Math.PI / 4), z + r * Math.sin(k * Math.PI / 4))); return m; };
+  const heights = (s) => { const a = s.fill.geometry.attributes.position.array, Y = new Float32Array(a.length / 3); for (let k = 0; k < Y.length; k++) Y[k] = a[k * 3 + 1]; return Y; };
+  window.__enter = {
+    // A full, level tub and an empty spoon.
+    fresh(pan, keep = false) {
+      const s = g.pans[pan].userData.scoop, p = s.fill.geometry.attributes.position;
+      for (let v = 0; v < p.count; v++) p.setY(v, s.level[v]);
+      p.needsUpdate = true; if (s.chunks) { s.chunks.instanceMatrix.array.set(s.chunks.userData.rest); s.chunks.instanceMatrix.needsUpdate = true; }
+      if (!keep) g.spoon.empty();
+    },
+    start() {
+      const w = this.worst = { frames: 0, over: -Infinity, top: 0, topMl: 0, up: 0, air: 0, born: -Infinity, extra: 0, lead: 0, bornMl: 0 };
+      const update = g.update.bind(g), last = new Map(), v = new T.Vector3(), at = new T.Vector3();
+      let t0 = g.time, c0 = null, first = true;
+      const go = { x: 0, z: 0 };
+      g.update = (dt) => {
+        const s = g.pan >= 0 ? g.pans[g.pan].userData.scoop : null, before = s ? heights(s) : null;
+        update(dt);
+        const h = g.tools.fill.holder, time = g.time - t0, load = g.spoon, parts = load.parts; t0 = g.time;
+        if (!s || g.pan < 0 || time <= 0) { last.clear(); return; }
+        const o = g.pans[g.pan].getWorldPosition(new T.Vector3()), after = heights(s), cell = (2 * s.hx / s.nx) * (2 * s.hz / s.nz) * 1e6;
+        const c = h.position, X = new T.Vector3(1, 0, 0).applyQuaternion(h.quaternion), N = new T.Vector3(0, 1, 0).applyQuaternion(h.quaternion), Z = new T.Vector3(0, 0, 1).applyQuaternion(h.quaternion);
+        let went = 0;
+        if (c0) { const dx = c.x - c0.x, dz = c.z - c0.z, l = went = Math.hypot(dx, dz); if (l > 3e-4) { go.x = dx / l; go.z = dz / l; } }
+        c0 = c.clone();
+        const ml = parts.reduce((a, p) => a + p.v, 0);
+        // The tub's surface beside the bowl, in the spoon's own frame.
+        let tub = -Infinity;
+        for (let k = 0; k < 12; k++) { const a = k / 6 * Math.PI, u = 1.35 * S.a * Math.cos(a), w2 = 1.35 * S.b * Math.sin(a); const px = c.x - o.x + X.x * u + Z.x * w2, pz = c.z - o.z + X.z * u + Z.z * w2; tub = Math.max(tub, (surf(s, before, px, pz) + o.y - (c.y + X.y * u + Z.y * w2)) / N.y); }
+        const holds = 1.5 * Math.max(0, ml - bowl) * 1e-6 / (Math.PI * S.a * S.b * 1.44);
+        const over = (load.top - Math.max(holds * 1.2 + 0.007, tub + 0.007)) * 1000;
+        if (parts.length && load.mesh && over > w.over) { w.over = over; }
+        if (load.mesh && load.top * 1000 > w.top) { w.top = load.top * 1000; w.topMl = ml; }
+        let air = 0, came = 0;
+        for (const p of parts) {
+          at.set(p.x, p.y, p.z).applyQuaternion(h.quaternion).add(c);
+          const was = last.get(p), px = at.x - o.x, pz = at.z - o.z;
+          came += p.v - (was?.v ?? 0);
+          if (!was) {
+            if (!first) {
+              // It may have ridden along with the bowl for the rest of the frame it came in on.
+              const above = (at.y - o.y - Math.max(near(s, before, px, pz, 0.006 + went), near(s, after, px, pz, 0.006))) * 1000;
+              w.born = Math.max(w.born, above);
+              const u = (at.x - c.x) * go.x + (at.z - c.z) * go.z, e = Math.hypot(S.a * (X.x * go.x + X.z * go.z), S.b * (Z.x * go.x + Z.z * go.z)) || S.a;
+              w.lead += u / e * p.v; w.bornMl += p.v;
+            }
+          } else {
+            const up = Math.min((at.y - was.y) / time, (p.y - was.ly) / time);
+            // One that is still gathering filling shifts as it gathers; that is not climbing.
+            if (!p.loose && was.v > 0.7 * p.v && up > w.up) w.up = up;
+          }
+          last.set(p, { y: at.y, ly: p.y, v: p.v });
+          if (p.loose) continue;
+          const e = Math.hypot(p.x / S.a, p.z / S.b), metal = e < 1 ? -S.depth * Math.sqrt(1 - e * e) : 0;
+          const held = p.y - p.r * 1.3 <= metal || at.y - p.r * 1.3 <= o.y + near(s, after, px, pz, p.r + 0.003) || parts.some((q) => q !== p && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < (q.r + p.r) * 1.05);
+          if (!held) air++;
+        }
+        for (const p of last.keys()) if (!parts.includes(p)) last.delete(p);
+        w.air = Math.max(w.air, air);
+        let lost = 0; for (let k = 0; k < before.length; k++) lost += Math.max(0, before[k] - after[k]);
+        if (!first && came > 0) w.extra = Math.max(w.extra, came - lost * cell);
+        first = false; w.frames++;
+      };
+      this.off = () => { delete g.update; };
+    },
+    stop() { this.off(); const w = this.worst, r = (x) => +x.toFixed(2); return { frames: w.frames, over: r(w.over), top: r(w.top), topMl: r(w.topMl), up: r(w.up), air: w.air, born: r(w.born), extra: r(w.extra), lead: r(w.bornMl ? w.lead / w.bornMl : 0), ml: r(g.spoon.ml) }; },
+  };
+}, S);
+
+// Follows every portion of filling, wherever it is, from start() to stop(), and keeps the worst of
+//   up, side, down   how fast one moved from one frame to the next, off the spoon (m/s)
+//   flung            how fast one left the spoon on top of falling (m/s)
+//   high             how far any of the filling rose above where it was let go (mm)
+export const installTrack = (page) => page.evaluate(() => {
+  const g = window.__game, T = window.__dbg.THREE;
+  const places = () => {
+    const out = new Map(), v = new T.Vector3(), put = (parts, group, where) => { group.updateWorldMatrix(true, false); for (const p of parts) { v.set(p.x, p.y, p.z).applyMatrix4(group.matrixWorld); out.set(p, { x: v.x, y: v.y, z: v.z, where, own: [p.x, p.y, p.z] }); } };
+    put(g.spoon.parts, g.tools.fill.obj.userData.load, 'spoon');
+    for (const h of g.holes) { for (const q of [h.filling, h.shell?.filling]) if (q) put(q.parts, q.group, 'cup'); if (h.spill) put(h.spill.parts, h.spill.group, 'spill'); }
+    const f = g.held?.shell.filling; if (f) put(f.parts, f.group, 'held');
+    for (const d of g.drops.items) out.set(d.p, { x: d.pos.x, y: d.pos.y, z: d.pos.z, where: 'drop' });
+    return out;
+  };
+  window.__track = {
+    start() {
+      const w = this.worst = { frames: 0, up: 0, side: 0, down: 0, flung: 0, high: -Infinity, n: 0 }, update = g.update.bind(g), gone = new Map(), held = new T.Vector3(), load = g.tools.fill.obj.userData.load;
+      let was = places();
+      g.update = (dt) => {
+        update(dt);
+        const now = places();
+        if (dt > 0) for (const [p, a] of now) {
+          const b = was.get(p);
+          if (!b || a.where === 'spoon' || a.where === 'held') continue;
+          // The spoon itself may have moved in the frame it let go.
+          if (b.where === 'spoon') { load.updateWorldMatrix(true, false); held.fromArray(b.own).applyMatrix4(load.matrixWorld); if (a.where === 'cup') w.flung = Math.max(w.flung, held.distanceTo(a) / dt - 0.7 * 9.81 * dt); gone.set(p, held.y); w.n++; continue; }
+          const dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z, side = Math.hypot(dx, dz);
+          w.up = Math.max(w.up, dy / dt); w.down = Math.max(w.down, -dy / dt); w.side = Math.max(w.side, side / dt);
+          if (gone.has(p)) w.high = Math.max(w.high, (a.y - gone.get(p)) * 1000);
+        }
+        was = now; w.frames++;
+      };
+      this.off = () => { delete g.update; };
+    },
+    stop() { this.off(); const o = {}; for (const [k, x] of Object.entries(this.worst)) o[k] = +x.toFixed(2); return o; },
+  };
+});
