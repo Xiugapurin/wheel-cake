@@ -6,6 +6,7 @@ import { Ooze, Reservoir, fillingRheology, batterRheology, FACE, FOOT_R } from '
 import { cutCake, capMaterial } from './cutgeo.js';
 import { Shell, makeDollop, squash, initCakeAssets, CAKE_DIM } from './cake.js';
 import { texSet } from './core/materials.js';
+import { cutTexture } from './texture.js';
 import { easeInOut, easeOut, easeOutBack } from './fx.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -56,6 +57,7 @@ export class CuttingStation {
     this.knifeState = 'rest';         // 'rest' | 'held' | 'busy'
     this.heading = 0;
     this.target = new THREE.Vector3().copy(this.center);
+    this.landing = false;             // on its way back to the rest
     this.cuts = 0; this.steamFor = 0; this.splashed = false;
     this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._v = new THREE.Vector3();
     this._plane = new THREE.Plane(UP, 0);
@@ -117,14 +119,11 @@ export class CuttingStation {
   _pickUp() {
     const g = this.game;
     if (g.tool) g.selectTool(null);
-    this.knifeState = 'held';
+    this.knifeState = 'held'; this.landing = false;
     g.sound.clink();
     this._enterView();
   }
-  _putDown() {
-    this.knifeState = 'rest';
-    this.game.sound.clink();
-  }
+  _putDown() { this.knifeState = 'rest'; this.landing = true; }
   _pose(pos, heading, roll = 0) {
     this.holder.position.copy(pos);
     this.holder.quaternion.setFromAxisAngle(UP, heading - Math.PI / 2).multiply(this._q.setFromAxisAngle(XAXIS, roll));
@@ -132,8 +131,14 @@ export class CuttingStation {
   _poseKnife(dt) {
     const h = this.holder;
     if (this.knifeState === 'rest') {
-      const s = 1 - Math.exp(-dt * 8);
-      h.position.lerp(this.rest.pos, s); h.quaternion.slerp(this.rest.quat, s);
+      const s = 1 - Math.exp(-dt * 9), p = h.position, r = this.rest.pos, away = Math.hypot(p.x - r.x, p.z - r.z) > 0.004;
+      // Up over whatever stands on the board, across, and only then down beside it.
+      const y = away ? this.center.y + (this.item?.cake.h ?? 0) + 0.02 : r.y;
+      const free = away ? THREE.MathUtils.clamp((p.y - y) / 0.01 + 1, 0, 1) : 1;
+      p.y += (y - p.y) * s;
+      p.x += (r.x - p.x) * s * free; p.z += (r.z - p.z) * s * free;
+      h.quaternion.slerp(this.rest.quat, s * free);
+      if (this.landing && !away && p.y - r.y < 0.002) { this.landing = false; this.game.sound.clink(); }
       return;
     }
     if (this.knifeState !== 'held') return;
@@ -237,6 +242,7 @@ export class CuttingStation {
     const from = this.holder.position.clone(), q0 = this.holder.quaternion.clone();
     const at = (y, slide, roll = 0) => this._pose(this._v.copy(c).addScaledVector(t, slide).setY(c.y + y), a, roll);
     const grp = cake.group, q1 = new THREE.Quaternion().setFromAxisAngle(UP, a - Math.PI / 2);
+    const texture = cutTexture(it.info);
     it.info.heat = Math.exp(-Math.max(0, g.time - (cake.t0 ?? g.time)) / 150);
 
     // Over the middle of the cake and down onto the crust.
@@ -245,12 +251,13 @@ export class CuttingStation {
       this.holder.quaternion.slerpQuaternions(q0, q1, k);
     }, () => {
       // The crust gives a little under the edge before it parts.
+      g.sound.press(texture);
       T.add(0.34, (k) => {
         at(top - dent * k, -0.024 + 0.004 * k);
         grp.scale.set(1 + 0.3 * sq * k, 1 - sq * k, 1 + 0.3 * sq * k);
       }, () => {
         grp.scale.set(1, 1, 1);
-        g.sound.tear();
+        g.sound.cut(texture);
         const cut = it.cut = this._split(it, t);
         this._release(it);
         const [h0, h1] = cut.halves;
@@ -276,9 +283,9 @@ export class CuttingStation {
           }, () => {
             this.ooze.exposure = 1;
             it.stage = 'cut'; this.cuts++;
-            this.target.copy(this.holder.position);
+            this._putDown();
             // A tool picked up mid-cut takes over the hand.
-            if (g.tool) { this.knifeState = 'rest'; this.leave(); } else this.knifeState = 'held';
+            if (g.tool) this.leave();
           }, (k) => k);
         }, (k) => k);
       }, easeOut);

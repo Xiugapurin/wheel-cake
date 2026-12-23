@@ -1,7 +1,9 @@
 // Cuts cakes open on the board through real mouse/keyboard input and checks that what runs
-// out follows doneness: raw > properly done > over-done. Saves a frame sequence per cake.
+// out follows doneness (raw > properly done > over-done), that the knife then goes back to its
+// rest clear of the halves, and that the sound matches the crust. Saves a frame sequence per cake.
 // Usage: URL=http://127.0.0.1:5183/?shot=1 node scripts/cut.mjs [outPrefix]   (ONLY=raw,done,... to pick cases; BAKE=1 adds a cake baked through normal play)
 import { chromium } from 'playwright';
+import { cutTexture } from '../src/texture.js';
 
 const prefix = process.argv[2] ?? 'shots/cut/cut';
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
@@ -26,6 +28,40 @@ const waitFor = async (fn, label, max = 30000) => { const t0 = Date.now(); for (
 const hold = async (key, ms) => { await page.keyboard.down(key); await page.waitForTimeout(ms); await page.keyboard.up(key); };
 const check = (ok, msg) => { if (!ok) { failures.push(msg); console.log('  FAIL', msg); } };
 const failures = [];
+// While the knife travels back: how far its lowest point over the cake and over the board stays
+// above each (mm). Each frame's move is taken in eight parts so the whole path is looked at,
+// whatever the frame rate.
+const watchKnife = () => page.evaluate(() => {
+  const c = window.__game.cutting, v = new window.__dbg.THREE.Vector3(), w = window.__knife = { cake: Infinity, board: Infinity, landed: false };
+  const look = () => {
+    c.holder.updateMatrixWorld(true);
+    c.knife.traverse((o) => {
+      const p = o.isMesh && o.visible ? o.geometry.attributes.position : null;
+      if (p) for (let i = 0; i < p.count; i += 3) {
+        v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+        const dx = v.x - c.center.x, dz = v.z - c.center.z;
+        if (Math.hypot(dx, dz) < 0.05) w.cake = Math.min(w.cake, (v.y - c.center.y - c.item.cake.h) * 1000);
+        if (Math.abs(dx) < 0.14 && Math.abs(dz) < 0.1) w.board = Math.min(w.board, (v.y - c.center.y) * 1000);
+      }
+    });
+    if (c.holder.position.distanceTo(c.rest.pos) < 0.002) { w.landed = true; delete c._poseKnife; }
+  };
+  c._poseKnife = function (dt) {
+    const pose = Object.getPrototypeOf(this)._poseKnife;
+    if (this.item?.stage !== 'cut' || this.knifeState !== 'rest') return pose.call(this, dt);
+    for (let k = 0; k < 8 && !w.landed; k++) { pose.call(this, dt / 8); look(); }
+  };
+});
+// Whether anything of the knife stands between the camera and the open cake.
+const knifeInView = () => page.evaluate(() => {
+  const T = window.__dbg.THREE, c = window.__game.cutting, cam = window.__dbg.camera.position, ray = new T.Raycaster(), to = new T.Vector3();
+  for (let x = -0.05; x <= 0.05; x += 0.01) for (let y = 0; y <= 0.04; y += 0.01) {
+    to.set(c.center.x + x, c.center.y + y, c.center.z).sub(cam); ray.far = to.length(); ray.set(cam, to.normalize());
+    if (ray.intersectObject(c.holder, true).length) return true;
+  }
+  return false;
+});
+const heard = () => page.evaluate(() => window.__game.sound.stats.cut);
 const AFTER = [0.3, 1, 3, 8];
 
 // Clicks tray cake `i`, changes the view, picks up the knife, cuts, and samples the flow at fixed times after the halves open.
@@ -56,6 +92,7 @@ async function cut(label, i) {
   await page.mouse.move(c.x, c.y, { steps: 12 }); await page.waitForTimeout(700);
   console.log(`  prompt with knife: ${await prompt()}`);
   await shot(`${label}-2-knife`);
+  await watchKnife();
   await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up();
   const t0 = Date.now();
   for (const ms of [450, 800, 1150, 1500]) { await page.waitForTimeout(Math.max(0, ms - (Date.now() - t0))); await shot(`${label}-3-cut${ms}`); }
@@ -66,7 +103,18 @@ async function cut(label, i) {
     out.flow[t] = (await cutting()).flow;
     await shot(`${label}-4-after${t}s`);
     if (t === 1 || t === 8) await close(`${label}-4-close${t}s`);
-    if (t === 1) { out.cake = s.cutting.cake; await page.mouse.move(c.x + 260, c.y - 40, { steps: 10 }); }
+    if (t !== 1) continue;
+    out.cake = s.cutting.cake; out.sound = await heard();
+    await page.mouse.move(c.x + 260, c.y - 40, { steps: 10 });
+    await page.waitForFunction(() => window.__knife.landed);
+    const back = await page.evaluate(() => window.__knife), rest = (await cutting());
+    console.log(`  knife back on its rest by itself, at least ${back.cake.toFixed(1)} mm above the cake and ${back.board.toFixed(1)} mm above the board on the way`);
+    check(back.cake > 3 && back.board > 3, `${label}: the knife clears the halves and the board (${JSON.stringify(back)})`);
+    check(rest.knife === 'rest' && rest.viewing, `${label}: knife at rest, still in the cutting view`);
+    check(!await knifeInView(), `${label}: nothing of the knife in front of the open cake`);
+    const bar = await prompt();
+    console.log(`  prompt after the cut: ${bar}`);
+    check(/返回/.test(bar) && /刀子/.test(bar) && /吃掉/.test(bar) && !/放下/.test(bar), `${label}: prompts of an empty hand (${bar})`);
   }
   const f = out.flow;
   console.log(`  ${label}: doneness ${out.cake.doneness}  filling μ=${out.cake.viscosity} Pa·s τy=${out.cake.yieldStress} Pa  batter μ=${out.cake.batterViscosity} Pa·s (${out.cake.rawBatterMl} ml raw)`);
@@ -76,10 +124,13 @@ async function cut(label, i) {
   await hold('ArrowRight', 500); await page.waitForTimeout(700); await close(`${label}-5-side`);
   await hold('ArrowUp', 600); await page.waitForTimeout(700); await close(`${label}-6-top`);
   await hold('ArrowDown', 900); await hold('ArrowLeft', 900); await page.waitForTimeout(800); await close(`${label}-7-low`);
+  // It can be picked up again, and Esc puts it down before it leaves the view.
+  await page.keyboard.press('4');
+  await waitFor((s) => s.cutting.knife === 'held', `${label} knife picked up with 4`);
   await page.keyboard.press('Escape');
   await waitFor((s) => s.cutting.knife === 'rest', `${label} knife down`);
+  check((await cutting()).viewing, `${label}: still in the cutting view after putting the knife down`);
   await page.waitForTimeout(250);
-  console.log(`  prompt after putting the knife down: ${await prompt()}`);
   await page.keyboard.press('Escape');
   await waitFor((s) => !s.cutting.viewing, `${label} left the view`);
   await page.waitForTimeout(900);
@@ -109,6 +160,7 @@ if (results.raw && results.done && results.over) {
     check(a.releasedMl > b.releasedMl && b.releasedMl > c.releasedMl, `released at +${t}s ordered raw > done > over (${a.releasedMl} / ${b.releasedMl} / ${c.releasedMl})`);
     check(a.frontMm >= b.frontMm && b.frontMm >= c.frontMm, `front at +${t}s ordered (${a.frontMm} / ${b.frontMm} / ${c.frontMm})`);
   }
+  check(results.raw.sound.crust === 'raw' && results.done.sound.crust === 'golden' && results.over.sound.crust === 'charred', 'the cut sounds like the crust');
   check(results.raw.cake.viscosity < results.done.cake.viscosity && results.done.cake.viscosity < results.over.cake.viscosity, 'viscosity rises with doneness');
   console.log(`spread +3s  raw/done/over: ${results.raw.flow[3].spreadCm2} / ${results.done.flow[3].spreadCm2} / ${results.over.flow[3].spreadCm2} cm²`);
   console.log(`spread +8s  raw/done/over: ${results.raw.flow[8].spreadCm2} / ${results.done.flow[8].spreadCm2} / ${results.over.flow[8].spreadCm2} cm²`);
@@ -159,6 +211,40 @@ if (process.env.BAKE) {
   await page.waitForTimeout(1200);
   results.baked = await cut('baked', (await snap()).tray - 1);
   console.log(`  baked cake: ${JSON.stringify(results.baked.cake)}`);
+}
+if (want('sound')) {
+  // One quick cut per crust class, with the filling running from none to heaped.
+  console.log('cut sounds');
+  const missed = await page.evaluate(() => window.__game.sound.stats.failed);
+  check(!missed.length, `all sound files load (${missed})`);
+  for (const [crust, done, fillingMl] of [['raw', 0.3, 0], ['soft', 0.7, 15], ['golden', 1.0, 30], ['crusty', 1.35, 64], ['charred', 1.7, 100]]) {
+    const i = await spawn({ done, flavor: 'custard', fillingMl });
+    await click(await page.evaluate((i) => { const c = window.__game.tray[i], p = c.group.position; return window.__game.worldScreen(p.x, p.y + c.h * 0.5, p.z); }, i));
+    await waitFor((s) => s.cutting.stage === 'whole', `${crust} cake on the board`);
+    await page.waitForTimeout(1000);
+    await page.keyboard.press('4');
+    const c = await page.evaluate(() => window.__game.cutting.cakeScreen());
+    await page.mouse.move(c.x, c.y, { steps: 8 }); await page.waitForTimeout(400);
+    const cracks = await page.evaluate(() => window.__game.sound.stats.played.crack ?? 0);
+    await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up();
+    await waitFor((s) => s.cutting.stage === 'cut', `${crust} cake cut`);
+    const s = await heard(), cracked = (await page.evaluate(() => window.__game.sound.stats.played.crack ?? 0)) - cracks;
+    console.log(`  doneness ${done}, ${fillingMl} ml: ${s.layers.join(' + ')}, wet ${s.wet.toFixed(2)}, crack ${s.crack}`);
+    check(s.crust === crust && s.layers.includes(crust), `doneness ${done} sounds ${crust} (${JSON.stringify(s)})`);
+    check(s.layers.includes('wet') === fillingMl > 0, `wet layer only with filling (${JSON.stringify(s)})`);
+    check(cracked === (s.crack > 0 ? 1 : 0), `the crust cracks only when crisp (${crust}: ${cracked})`);
+    await page.keyboard.press('z');
+    await waitFor((s) => s.cutting.stage === 'empty', 'board eaten');
+    await page.keyboard.press('Escape');
+    await waitFor((s) => !s.cutting.viewing, 'left the view');
+    await page.waitForTimeout(900);
+  }
+  // Cakes with a part missing.
+  const only = cutTexture({ shells: [], fillingMl: 20 }), one = cutTexture({ shells: [{ done: 1.4, fill: 0.8 }], fillingMl: 0 }), mixed = cutTexture({ shells: [{ done: 0.9, fill: 0.8 }, { done: 1.7, fill: 0.8 }], fillingMl: 200 });
+  check(only.crust === null && only.wet > 0.5, `filling alone is only wet (${JSON.stringify(only)})`);
+  check(one.crust === 'crusty' && one.wet === 0, `one bare shell (${JSON.stringify(one)})`);
+  check(mixed.crust === 'crusty' && mixed.wet > 0.7, `one burnt side (${JSON.stringify(mixed)})`);
+  check(cutTexture({ shells: [], fillingMl: 0 }).wet === 0, 'nothing at all is silent');
 }
 if (want('z')) {
   // Z eats whatever is on the board.

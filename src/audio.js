@@ -39,7 +39,7 @@ export class Sound {
     this.sizzleLevel = 0; this.pourLevel = 0;
     this.raw = { loops: {}, shots: {} };
     this.loops = {}; this.shots = {}; this.last = {};
-    this.stats = { files: 0, decoded: 0, failed: [], played: {} };
+    this.stats = { files: 0, decoded: 0, failed: [], played: {}, cut: null };
     this.ready = this._fetchAll();
   }
 
@@ -108,6 +108,7 @@ export class Sound {
     const g = this.ctx.createGain(); g.gain.value = gain * (0.85 + Math.random() * 0.3);
     src.connect(g); g.connect(this.master); src.start();
     this.stats.played[name] = (this.stats.played[name] ?? 0) + 1;
+    return true;
   }
 
   hiss() { this._shot('hiss', 0.7); }
@@ -115,7 +116,15 @@ export class Sound {
   plop() { this._shot('plop', 0.9); }
   tick() { this._shot('tick', 0.5, 0.12); }
   thud() { this._shot('thud', 0.8); }
-  tear() { this._shot('tear', 0.9, 0.05); }
+  // A cut, from cutTexture(): the crust giving under the edge, then the sawing stroke. The
+  // strokes are recorded in time with the blade, so pitch barely varies.
+  press(tex) { if (tex.crack > 0) this._shot('crack', 0.8 * tex.crack, 0.06); }
+  cut(tex) {
+    const layers = [];
+    if (tex.crust && this._shot(`cut-${tex.crust}`, 0.85, 0.03)) layers.push(tex.crust);
+    if (tex.wet > 0 && this._shot('cut-wet', 0.9 * tex.wet, 0.03)) layers.push('wet');
+    this.stats.cut = { ...tex, layers };
+  }
   clink() { this._shot('clink', 0.5, 0.1); }
   eat() { this._shot('eat', 0.9, 0.05); }
 }

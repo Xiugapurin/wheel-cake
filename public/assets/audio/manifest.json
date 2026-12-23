@@ -31,10 +31,6 @@
       "clink-2.mp3",
       "clink-3.mp3"
     ],
-    "tear": [
-      "tear-1.mp3",
-      "tear-2.mp3"
-    ],
     "brush": [
       "brush-1.mp3",
       "brush-2.mp3"
@@ -42,6 +38,35 @@
     "eat": [
       "eat-1.mp3",
       "eat-2.mp3"
+    ],
+    "cut-raw": [
+      "cut-raw-1.mp3",
+      "cut-raw-2.mp3"
+    ],
+    "cut-soft": [
+      "cut-soft-1.mp3",
+      "cut-soft-2.mp3"
+    ],
+    "cut-golden": [
+      "cut-golden-1.mp3",
+      "cut-golden-2.mp3"
+    ],
+    "cut-crusty": [
+      "cut-crusty-1.mp3",
+      "cut-crusty-2.mp3",
+      "cut-crusty-3.mp3"
+    ],
+    "cut-charred": [
+      "cut-charred-1.mp3",
+      "cut-charred-2.mp3"
+    ],
+    "cut-wet": [
+      "cut-wet-1.mp3",
+      "cut-wet-2.mp3"
+    ],
+    "crack": [
+      "crack-1.mp3",
+      "crack-2.mp3"
     ]
   }
 }

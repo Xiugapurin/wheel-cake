@@ -26,7 +26,7 @@ All scripts drive the game through real mouse and keyboard input and write scree
 | `scripts/ui.mjs` | view keys, hover cursor on every clickable kind, the bottom prompt bar in every state, the scoop badge | `node scripts/ui.mjs` |
 | `scripts/play.mjs` | three complete bakes (normal, thin, overfilled) end to end | `node scripts/play.mjs` |
 | `scripts/aim.mjs` | the pot's aiming cross: pointer, cross, stream and landed batter agree within 2 mm from several views and in a drag | `node scripts/aim.mjs` |
-| `scripts/cut.mjs` | cutting cakes on the board; ooze follows doneness (raw > done > over-done) | `node scripts/cut.mjs` (`ONLY=raw,done` to pick cases, `BAKE=1` adds a normally baked cake) |
+| `scripts/cut.mjs` | cutting cakes on the board; ooze follows doneness (raw > done > over-done); the knife returns clear of the halves; the cut sound matches the crust | `node scripts/cut.mjs` (`ONLY=raw,done,sound` to pick cases, `BAKE=1` adds a normally baked cake) |
 | `scripts/scoop.mjs` | spoon strokes, tub corners and camera angles, ray-tested against the scene for interpenetration | `node scripts/scoop.mjs` |
 | `scripts/pour.mjs` | batter spread, overfill, pouring between cups (screenshots only) | `node scripts/pour.mjs` |
 | `scripts/cam.mjs` | arrow keys sweep the camera top-down ↔ side (screenshots only) | `node scripts/cam.mjs` |
