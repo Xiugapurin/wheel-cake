@@ -320,3 +320,4 @@ await run('amount', async () => {
 console.log('frames checked', await G(() => window.__frames), '| poses with clipping:', bad);
 console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].join('\n') : 'console errors: 0');
 await browser.close();
+process.exit(bad || errors.length ? 1 : 0);

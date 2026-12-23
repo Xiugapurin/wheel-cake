@@ -221,3 +221,4 @@ for (const [k, v] of Object.entries(states)) console.log(`prompt(${k}): ${v}`);
 console.log(`${checks} checks passed`);
 console.log(errors.length ? 'ERRORS:\n' + [...new Set(errors)].join('\n') : 'console errors: 0');
 await browser.close();
+process.exit(errors.length ? 1 : 0);
