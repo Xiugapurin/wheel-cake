@@ -31,6 +31,14 @@ const close = async (label) => { const c = await page.evaluate(() => window.__ga
 const click = async (p) => { await page.mouse.move(p.x, p.y, { steps: 8 }); await page.waitForTimeout(180); await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); };
 const waitFor = async (fn, label, max = 30000) => { const t0 = Date.now(); for (;;) { const s = await snap(); if (fn(s)) return s; if (Date.now() - t0 > max) throw new Error('timeout waiting for ' + label); await page.waitForTimeout(40); } };
 const hold = async (key, ms) => { await page.keyboard.down(key); await page.waitForTimeout(ms); await page.keyboard.up(key); };
+// Holds a key until the view has turned by `rad` along `axis` ('az' or 'el'). Headless frames come
+// at irregular intervals, so a fixed time turns it by anything from one frame's worth up.
+const turn = async (key, axis, rad) => {
+  const from = await page.evaluate((a) => window.__dbg.rig.goal[a], axis);
+  await page.keyboard.down(key);
+  await page.waitForFunction(([a, from, rad]) => Math.abs(window.__dbg.rig.goal[a] - from) >= rad, [axis, from, rad], { timeout: 10000 });
+  await page.keyboard.up(key);
+};
 const check = (ok, msg) => { if (!ok) { failures.push(msg); console.log('  FAIL', msg); } };
 const failures = [];
 // While the knife travels back: how far its lowest point over the cake and over the board stays
@@ -81,7 +89,7 @@ async function cut(label, i) {
   await shot(`${label}-0-board`);
   // The camera still answers to the keyboard and the wheel here.
   const cam0 = await page.evaluate(() => ({ ...window.__dbg.rig.cur }));
-  await hold('ArrowLeft', 260); await hold('ArrowUp', 220); await page.mouse.wheel(0, -120);
+  await turn('ArrowLeft', 'az', 0.3); await turn('ArrowUp', 'el', 0.2); await page.mouse.wheel(0, -120);
   await page.waitForTimeout(700);
   const cam1 = await page.evaluate(() => ({ ...window.__dbg.rig.cur }));
   check(Math.abs(cam1.az - cam0.az) > 0.1 && Math.abs(cam1.el - cam0.el) > 0.05 && cam1.dist < cam0.dist - 0.01, `${label}: view changes in the cutting view ${JSON.stringify([cam0, cam1])}`);
