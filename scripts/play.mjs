@@ -72,9 +72,9 @@ const settled = (i) => waitFor((s) => s.holes[i].settled, `filling ${i} at rest`
 const deposit = async (i, label) => {
   const h = await hole(i); await page.mouse.move(h.x, h.y, { steps: 6 }); await page.waitForTimeout(150);
   const a = await snap(); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(700); await settled(i);
-  const b = await snap(), got = b.holes[i].fillingMl - a.holes[i].fillingMl, shed = b.shedMl - a.shedMl;
-  console.log(`  ${label}: spoon ${a.spoonMl} ml ${JSON.stringify(a.spoonFlavors)} → cup ${b.holes[i].fillingMl} ml ${JSON.stringify(b.holes[i].flavors)}, heap ${b.holes[i].heapMm} mm, fell off ${shed.toFixed(1)} ml`);
-  check(a.spoonMl > 1 && Math.abs(got + shed - a.spoonMl) < 3, `${label}: ${a.spoonMl} ml on the spoon, ${got.toFixed(1)} ml in the cup and ${shed.toFixed(1)} ml beside it`);
+  const b = await snap(), got = b.holes[i].fillingMl - a.holes[i].fillingMl, all = (s) => s.spoonMl + s.dropsMl + s.goneMl + s.holes.reduce((m, h) => m + h.fillingMl + h.spillMl, 0), lost = all(a) - all(b);
+  console.log(`  ${label}: spoon ${a.spoonMl} ml ${JSON.stringify(a.spoonFlavors)} → cup ${b.holes[i].fillingMl} ml ${JSON.stringify(b.holes[i].flavors)}, heap ${b.holes[i].heapMm} mm, beside it ${(a.spoonMl - got).toFixed(1)} ml`);
+  check(a.spoonMl > 1 && got > a.spoonMl * 0.5 && Math.abs(lost) < 3, `${label}: ${a.spoonMl} ml on the spoon, ${got.toFixed(1)} ml in the cup, ${lost.toFixed(1)} ml unaccounted for`);
   check(b.spoonMl === 0 && b.tool === null, `${label}: the spoon is empty and put away`);
   return b.holes[i];
 };

@@ -119,6 +119,7 @@ export class Pile {
     this.parts = []; this.q = 1;
     this.mesh = null; this.owner = null; this.skin = 0; this.top = 0; this.reach = 0;
     this.asleep = true; this.still = 0; this.closed = null; this.job = null;
+    this.cost = 0; this.wait = 0;    // of the last coarse skin (ms), and frames until the next
     this.seed = Math.random() * 6.28;
     this.plate = null;               // height of the grill plate in this frame, or null once lifted off
     this.bare = false;               // sitting straight in a metal cup
@@ -262,14 +263,15 @@ export class Pile {
 
   _options(cell, lane) { return { cell, q: this.q, floor: this.closed ? -Infinity : 0, mould: this._mould, buried: this.closed ? this._buried : null, lane }; }
   _buried = (x, y, z) => { const c = this.closed; return Math.hypot(x, z) < CAKE_R - 0.004 && c.k > 0.7 ? true : Math.hypot(x, z) < CAKE_R - 0.001 && Math.abs(y - c.mid) > c.gap / 2; };
-  // A rough skin right now. With several piles on the move at once the later ones wait their turn.
+  // A rough skin right now, or in a frame or two: a big heap is redrawn less often the longer it
+  // takes, and with several on the move at once the later ones wait their turn.
   sketch() {
     if (!this.parts.length) { this.asleep = true; return this._show(null); }
-    if (spent > 7 && this.mesh && !this.closed) return;
+    if (this.mesh && (this.wait-- > 0 || (spent > 0 && spent + this.cost > 9))) return;
     const t = performance.now();
     this._show(runThrough(extractSurface(this.parts, this._options(skinCell(this.ml) * 1.55, 'live'))));
-    spent += performance.now() - t;
-    skinStats.live = Math.max(skinStats.live, performance.now() - t);
+    this.cost = performance.now() - t; this.wait = Math.min(3, Math.floor(this.cost / 4.5)); spent += this.cost;
+    skinStats.live = Math.max(skinStats.live, this.cost);
   }
   // The good one, over the next few frames (or at once).
   refine(now = false) {

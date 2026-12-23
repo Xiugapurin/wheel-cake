@@ -829,7 +829,7 @@ export class Game {
         };
       }),
       trayCakes: this.tray.map((c) => ({ h: r(c.h * 1000, 1), r: r(c.r * 1000, 1), y: r((c.y - LAYOUT.tray.center[1]) * 1000, 1), shells: [c.base, c.lid].filter((s) => s?.isShell).length, ...heap(c.base.filling), baseFill: r(c.base.fill), lidFill: c.lid ? r(c.lid.fill) : 0, skirt: r(Math.max(c.base.skirtCoverage, c.lid?.skirtCoverage ?? 0)) })),
-      spoonFlavors: heap(this.spoon).flavors, drops: this.drops.count, shedMl: r(this.drops.fallen, 1),
+      spoonFlavors: heap(this.spoon).flavors, drops: this.drops.count, dropsMl: r(this.drops.items.reduce((a, d) => a + d.p.v, 0), 1), goneMl: r(this.drops.gone, 1), shedMl: r(this.drops.fallen, 1),
     };
   }
 }

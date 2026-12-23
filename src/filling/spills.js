@@ -25,7 +25,7 @@ export class Drops {
       scene.add(m);
       return m;
     }));
-    this.fallen = 0;
+    this.fallen = 0; this.gone = 0;      // ml that ever fell, and ml that has since faded or left the stall
     this._o = new THREE.Object3D();
   }
   // Drops portion `p` from a world position. `land(item)` is asked where it comes down: it
@@ -33,27 +33,26 @@ export class Drops {
   add(p, pos, vel, land) {
     this.fallen += p.v;
     const mesh = p.f * SHAPES + Math.floor(Math.random() * SHAPES), same = this.items.filter((d) => d.mesh === mesh);
-    if (same.length >= MAX) this.items.splice(this.items.indexOf(same[0]), 1);
+    if (same.length >= MAX) { this.gone += same[0].p.v; this.items.splice(this.items.indexOf(same[0]), 1); }
     this.items.push({ p, mesh, pos: pos.clone(), vel: vel.clone(), land, yaw: Math.random() * 6.28, lean: (Math.random() - 0.5) * 0.7, k: Math.cbrt(p.v / 2.5), down: -1, y: 0 });
   }
-  clear(test) { this.items = this.items.filter((d) => !test(d)); this.dirty = true; }
   get count() { return this.items.length; }
 
   update(dt) {
-    if (!this.items.length && !this.dirty) return;
-    let moving = this.dirty; this.dirty = false;
+    if (!this.items.length) return;
+    let moving = false;
     for (let i = this.items.length - 1; i >= 0; i--) {
       const d = this.items[i];
       if (d.down >= 0) {
         if (d.down < 0.2 || d.down > KEEP) moving = true;
         d.down += dt;
-        if (d.down > KEEP + FADE) this.items.splice(i, 1);
+        if (d.down > KEEP + FADE) { this.gone += d.p.v; this.items.splice(i, 1); }
         continue;
       }
       moving = true;
       d.vel.y -= 9.81 * dt; d.pos.addScaledVector(d.vel, dt);
       const y = d.land(d);
-      if (y === null || d.pos.y < 0.02) { this.items.splice(i, 1); continue; }
+      if (y === null || d.pos.y < 0.02) { if (y !== null) this.gone += d.p.v; this.items.splice(i, 1); continue; }
       if (d.pos.y - d.p.r * 0.4 <= y) { d.down = 0; d.y = y; }
     }
     if (!moving) return;

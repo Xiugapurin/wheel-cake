@@ -133,6 +133,8 @@ export class SpoonLoad extends Pile {
     }
     this.sketch();
   }
+  // Between the walls of a tub the skin has to keep up with every move of the spoon.
+  sketch() { if (this.walls.length) this.wait = 0; super.sketch(); }
   // Half-extents of what sticks out round the bowl, for keeping it off other things.
   extent() {
     let x = 0, z = 0;
