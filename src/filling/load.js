@@ -16,7 +16,8 @@ const YIELD = 0.00012;                          // a paste pushed less than this
 export const RING = 12;                         // directions in which the tub's surface is looked up round the bowl
 const SLUMP = FLAVORS.map((f) => BODY[f.id].slump);
 
-const near = [];
+const touching = [];                            // scratch: pairs of portions within reach of each other
+
 // What rides on the filling spoon. Each bit the bowl digs up starts where it lay in the tub, stays
 // there while the bowl slides in beneath it, and is then pushed back by what follows. Nothing here
 // has momentum; portions are eased from one resting place to the next, so none can be thrown. The
@@ -156,12 +157,12 @@ export class SpoonLoad extends Pile {
         const b = parts[j], m = (a.r + b.r) * PACK * 1.25, dx = a.x - b.x;
         if (dx > m || dx < -m || b.loose) continue;
         const dz = a.z - b.z, dy = a.y - b.y;
-        if (dx * dx + dy * dy + dz * dz < m * m) { near[pairs++] = a; near[pairs++] = b; }
+        if (dx * dx + dy * dy + dz * dz < m * m) { touching[pairs++] = a; touching[pairs++] = b; }
       }
     }
     for (let it = 0; it < 3; it++) {
       for (let k = 0; k < pairs; k += 2) {
-        const a = near[k], b = near[k + 1], m = (a.r + b.r) * PACK, dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z, d2 = dx * dx + dy * dy + dz * dz;
+        const a = touching[k], b = touching[k + 1], m = (a.r + b.r) * PACK, dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z, d2 = dx * dx + dy * dy + dz * dz;
         if (d2 >= m * m) continue;
         const d = Math.sqrt(d2) || 1e-6, c = (m - d) * 0.3 / d;
         a.x += dx * c; a.y += dy * c; a.z += dz * c; b.x -= dx * c; b.y -= dy * c; b.z -= dz * c;
