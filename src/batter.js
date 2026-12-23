@@ -209,11 +209,13 @@ export class Batter {
     this.step.uniforms.uT.value = this.terrain.texture;
     this.stats = holes.map(() => ({ level: 0, fill: 0, done: 0, spill: 0, oil: 0 }));
     this._statsBuf = new Float32Array((NCUP + 1) * 4);
+    this._probeBuf = new Float32Array(4);
     this._frame = 0; this._reading = false;
     // The sim only steps while there is batter on the plate or input to apply; an empty
     // or oil-only plate does not change.
     this.live = false; this._touched = 0;
-    this.pour = null; this.brush = null; this._erase = []; this._wipe = false;
+    this.pour = null;                 // { u, v, u0, v0, rate }: where the stream is, where it was a frame ago, mm/s
+    this.brush = null; this._erase = []; this._wipe = false;
     this.solid = this.step.uniforms.uSolid.value;
     this.mesh = this._buildMesh();
     grillRoot.add(this.mesh);
@@ -248,7 +250,10 @@ export class Batter {
     for (let k = 0; k < n; k++) {
       u.uS.value = this.a.texture;
       u.uCook.value = cook;
-      if (this.pour) u.uPour.value.set(this.pour.u, this.pour.v, this.pour.rate * dt / n); else u.uPour.value.z = 0;
+      if (this.pour) {
+        const p = this.pour, t = (k + 1) / n;
+        u.uPour.value.set(p.u0 + (p.u - p.u0) * t, p.v0 + (p.v - p.v0) * t, p.rate * dt / n);
+      } else u.uPour.value.z = 0;
       if (this.brush) u.uBrush.value.set(this.brush.u, this.brush.v, this.brush.rate * dt / n); else u.uBrush.value.z = 0;
       if (k === 0 && this._erase.length) u.uErase.value.set(this._erase.shift(), R_MM * SKIRT_REACH, 0, 0); else u.uErase.value.x = -1;
       u.uWipe.value = k === 0 && this._wipe ? 1 : 0;
@@ -280,6 +285,18 @@ export class Batter {
       if (issued > this._touched && this._statsBuf[NCUP * 4] < Batter.EMPTY) this.live = false;
     } catch { /* context lost mid-read; next frame retries */ }
     this._reading = false;
+  }
+
+  // Batter surface at a plate-local point (m, plate top = 0), or null where it is dry. Read
+  // back without stalling the GPU, so the answer is a few frames old.
+  async probe(x, z) {
+    if (!this.live) return null;
+    const i = THREE.MathUtils.clamp(Math.floor((x / GRILL.plateW + 0.5) * NX), 0, NX - 1), j = THREE.MathUtils.clamp(Math.floor((z / GRILL.plateD + 0.5) * NZ), 0, NZ - 1);
+    await this.renderer.readRenderTargetPixelsAsync(this.a, i, j, 1, 1, this._probeBuf);
+    const h = this._probeBuf[0];
+    if (h < 0.12) return null;
+    const r = Math.min(...this.cups.map((c) => Math.hypot(x * MM - c.x, z * MM - c.y)));
+    return (h - DEPTH_MM * (1 - THREE.MathUtils.smoothstep(r, RF_MM - 2.5, R_MM))) / MM;
   }
 
   // Reads the batter around one cup on a polar grid: rows are rings (centre → skirt

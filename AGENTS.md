@@ -19,12 +19,13 @@ npx vite preview --host 127.0.0.1 --port 5183 --strictPort   # serves dist/ (kee
 
 ## Verifying a change
 
-All scripts drive the game through real mouse and keyboard input and write screenshots under `shots/` (git-ignored). `ui.mjs`, `play.mjs` and `cut.mjs` exit non-zero when a check fails; every script prints a last line `console errors: 0` or the errors it saw (console errors alone do not change the exit code, so read that line), and `scoop.mjs` reports `poses with clipping: N`, which should be 0. Look at the screenshots too: most of what matters here is visual, and a passing script only covers what it checked.
+All scripts drive the game through real mouse and keyboard input and write screenshots under `shots/` (git-ignored). `ui.mjs`, `play.mjs`, `cut.mjs` and `aim.mjs` exit non-zero when a check fails; every script prints a last line `console errors: 0` or the errors it saw (console errors alone do not change the exit code, so read that line), and `scoop.mjs` reports `poses with clipping: N`, which should be 0. Look at the screenshots too: most of what matters here is visual, and a passing script only covers what it checked.
 
 | Script | What it checks | Run |
 |---|---|---|
 | `scripts/ui.mjs` | view keys, hover cursor on every clickable kind, the bottom prompt bar in every state, the scoop badge | `node scripts/ui.mjs` |
 | `scripts/play.mjs` | three complete bakes (normal, thin, overfilled) end to end | `node scripts/play.mjs` |
+| `scripts/aim.mjs` | the pot's aiming cross: pointer, cross, stream and landed batter agree within 2 mm from several views and in a drag | `node scripts/aim.mjs` |
 | `scripts/cut.mjs` | cutting cakes on the board; ooze follows doneness (raw > done > over-done) | `node scripts/cut.mjs` (`ONLY=raw,done` to pick cases, `BAKE=1` adds a normally baked cake) |
 | `scripts/scoop.mjs` | spoon strokes, tub corners and camera angles, ray-tested against the scene for interpenetration | `node scripts/scoop.mjs` |
 | `scripts/pour.mjs` | batter spread, overfill, pouring between cups (screenshots only) | `node scripts/pour.mjs` |
@@ -34,7 +35,7 @@ All scripts drive the game through real mouse and keyboard input and write scree
 | `scripts/fps.mjs` | uncapped frame rate per URL query | `node scripts/fps.mjs "ratio=1.5" "ratio=2"` |
 | `scripts/record.mjs` | ~70 s gameplay video | `node scripts/record.mjs shots/video/gameplay.mp4` |
 
-Baseline for most gameplay changes: `ui.mjs`, `play.mjs` and `cut.mjs` pass with no console errors. Add `scoop.mjs` when touching the spoon, `clearance.js` or anything on the counter.
+Baseline for most gameplay changes: `ui.mjs`, `play.mjs` and `cut.mjs` pass with no console errors. Add `aim.mjs` when touching the pot, the batter or the grill, and `scoop.mjs` when touching the spoon, `clearance.js` or anything on the counter.
 
 Headless Chrome paces `requestAnimationFrame` irregularly and stalls after a frame that draws nothing. Frame-rate and video measurements are only meaningful headed on a real display (`perf.mjs` with `HEADED=1`, `record.mjs`). When a timing-sensitive check fails, find out what the screen actually showed rather than widening a wait.
 

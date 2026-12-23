@@ -30,7 +30,7 @@ The bar at the bottom of the screen lists only the keys that do something right 
 | Reset view | R |
 | Pick up a tool | 1 oil brush, 2 batter pot, 3 skewer, or click the tool on the counter |
 | Oil the griddle | Hold the brush and press-drag over the griddle; release to stop |
-| Pour batter | Hold the batter pot and press-drag over the griddle; where and how much is up to you |
+| Pour batter | Hold the batter pot and press-drag over the griddle; a cross marks where the batter will land. Where and how much is up to you |
 | Scoop filling | Click a filling tub to zoom in, then press-drag to scrape. The spoon digs in along the drag direction; the longer you scrape, the deeper it goes and the more it holds. Release to carry it back to the griddle |
 | Add filling | With a loaded spoon, click a cup that has batter; you can add more to the same cup |
 | Lift a shell / close a cake / move to the tray | Click a cup with the skewer |
