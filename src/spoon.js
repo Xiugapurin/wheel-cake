@@ -132,7 +132,7 @@ export class SpoonRig {
   }
 
   // o: { mode: 'scoop' | 'carry' | 'rest', pan, aim: {x, z} pan-local, scraping, lifting,
-  //      load (the SpoonLoad in the bowl), carry: Vector3 }.
+  //      load (the SpoonLoad in the bowl), carry: Vector3, over (height to stay above on the way to the rest) }.
   // Returns the filling taken this frame, in ml.
   update(dt, o) {
     const S = SPOON, k = 1 - Math.exp(-dt * 16), ka = 1 - Math.exp(-dt * 11);
@@ -210,7 +210,7 @@ export class SpoonRig {
     }
     if (scoop && !this.inPan) { if (far > 0.004) ty = Math.max(ty, rim + CRUISE); else this.inPan = true; }
     const landing = o.mode === 'rest' && far <= 0.012;
-    if (o.mode === 'rest' && !landing) { ty = Math.max(ty, rim + CRUISE); pitchT = 0; }
+    if (o.mode === 'rest' && !landing) { ty = Math.max(ty, rim + CRUISE, o.over); pitchT = 0; }
     c.x += (T.x - c.x) * kx; c.z += (T.z - c.z) * kx; c.y += (ty - c.y) * k;
     this.yaw += wrap(yawT - this.yaw) * ka;
     this.pitch += (pitchT - this.pitch) * ka;

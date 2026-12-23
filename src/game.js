@@ -724,15 +724,14 @@ export class Game {
   _poseSpoon(dt) {
     const sp = this.spoon, held = this.tool === 'fill', scoop = held && this.mode === 'scoop';
     const carry = this.cursor.clone(); carry.y = this.plateY + this.tools.fill.hover;
-    // Over a heap already in a cup the spoon rides higher.
-    for (const h of this.holes) if (Math.hypot(h.pos.x - carry.x, h.pos.z - carry.z) < CAKE_R * 2) {
-      const pile = h.shell ? h.shell.filling : h.filling;
-      if (pile) carry.y = Math.max(carry.y, pile.group.getWorldPosition(this._at ??= new THREE.Vector3()).y + pile.top + 0.03);
-    }
+    // Over a heap or a cake the spoon rides higher, and on its way back to the rest it does not
+    // come down until it is past them.
+    const standing = this._standing(), over = (p, gap) => standing.reduce((y, c) => (Math.hypot(c.x - p.x, c.z - p.z) < c.r + CAKE_R ? Math.max(y, c.top + gap) : y), 0);
+    carry.y = Math.max(carry.y, over(carry, 0.03));
     const got = this.spoonRig.update(dt, {
       mode: !held ? 'rest' : scoop ? 'scoop' : 'carry',
       pan: scoop ? this.pans[this.pan] : null, aim: scoop ? this.scoopPt : null,
-      scraping: scoop && this.scraping, lifting: this.leave > 0, load: sp, carry,
+      scraping: scoop && this.scraping, lifting: this.leave > 0, load: sp, carry, over: held ? 0 : over(this.tools.fill.holder.position, 0.03),
     });
     if (got > 0) {
       const m = this.spoonRig.m, c = Math.cos(this.spoonRig.yaw), s = Math.sin(this.spoonRig.yaw);

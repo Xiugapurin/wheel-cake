@@ -53,7 +53,8 @@ const deposit = async (i, label) => {
   const a = await snap(); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(700); await settled(i);
   const b = await snap(), got = b.holes[i].fillingMl - a.holes[i].fillingMl, all = (s) => s.spoonMl + s.dropsMl + s.goneMl + s.holes.reduce((m, h) => m + h.fillingMl + h.spillMl, 0), lost = all(a) - all(b);
   console.log(`  ${label}: spoon ${a.spoonMl} ml ${JSON.stringify(a.spoonFlavors)} → cup ${b.holes[i].fillingMl} ml ${JSON.stringify(b.holes[i].flavors)}, heap ${b.holes[i].heapMm} mm, beside it ${(a.spoonMl - got).toFixed(1)} ml`);
-  check(a.spoonMl > 1 && got > a.spoonMl * 0.5 && Math.abs(lost) < 3, `${label}: ${a.spoonMl} ml on the spoon, ${got.toFixed(1)} ml in the cup, ${lost.toFixed(1)} ml unaccounted for`);
+  // A cake carries about 330 ml; what goes on top of that slides off again.
+  check(a.spoonMl > 1 && got > 0.7 * Math.min(a.spoonMl, 330 - a.holes[i].fillingMl) && Math.abs(lost) < 3, `${label}: ${a.spoonMl} ml on the spoon, ${got.toFixed(1)} ml in the cup, ${lost.toFixed(1)} ml unaccounted for`);
   check(b.spoonMl === 0 && b.tool === null, `${label}: the spoon is empty and put away`);
   return b.holes[i];
 };
