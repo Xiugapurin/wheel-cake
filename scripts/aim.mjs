@@ -37,17 +37,34 @@ await G(() => {
     },
     cross() { const p = g.pourAim.point; return [(p.x - g.gc.x) * 1000, (p.z - g.gc.z) * 1000]; },
   };
-  // Total batter on the plate and its first moments, from which each frame's share follows.
-  const moments = () => { const f = window.__aim.field(), m = [0, 0, 0]; for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const h = f[(j * NX + i) * 4]; m[0] += h; m[1] += h * ((i + 0.5) / NX - 0.5) * W; m[2] += h * ((j + 0.5) / NZ - 0.5) * D; } return m; };
+  // Batter flows as soon as it is down, off the pile it lands on. To see where a frame's batter
+  // comes down, the same step is run on a copy of the state with flow off (no neighbours to
+  // flow to), then the real one goes ahead from the untouched original.
+  let spare = null;
+  const laid = (dt) => {
+    spare ??= [b.a.clone(), b.b.clone()];
+    d.renderer.copyTextureToTexture(b.a.texture, spare[0].texture);
+    const keep = { a: b.a, b: b.b, _frame: b._frame, _touched: b._touched, _reading: b._reading }, texel = b.step.uniforms.uTexel.value, before = window.__aim.field();
+    Object.assign(b, { a: spare[0], b: spare[1], _reading: true }); b.step.uniforms.uTexel.value = new T.Vector2(0, 0);
+    update(dt);
+    const at = centre(before, window.__aim.field());
+    Object.assign(b, keep); b.step.uniforms.uTexel.value = texel;
+    return at;
+  };
+  const centre = (f0, f1) => {
+    const m = [0, 0, 0];
+    for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const k = (j * NX + i) * 4, h = f1[k] - f0[k]; m[0] += h; m[1] += h * ((i + 0.5) / NX - 0.5) * W; m[2] += h * ((j + 0.5) / NZ - 0.5) * D; }
+    return [m[1] / m[0], m[2] / m[0]];
+  };
   // Where the cross was on every frame that poured, and where that frame's batter landed.
   const update = g.batter.update.bind(g.batter);
   g.batter.update = (dt) => {
-    const a = window.__aim, on = g.batter.pour && a.path, was = on && a.trace ? moments() : null;
+    const a = window.__aim, on = g.batter.pour && a.path, land = on && a.trace ? laid(dt) : null;
     update(dt);
     if (!on) return;
     const now = a.cross(), prev = a.path.at(-1) ?? now;
     a.path.push(now);
-    if (was) { const m = moments(), dm = m[0] - was[0]; a.frames.push({ x: [0, 1].map((k) => (prev[k] + now[k]) / 2), land: [1, 2].map((k) => (m[k] - was[k]) / dm), step: Math.hypot(now[0] - prev[0], now[1] - prev[1]) }); }
+    if (land) a.frames.push({ x: [0, 1].map((k) => (prev[k] + now[k]) / 2), land, step: Math.hypot(now[0] - prev[0], now[1] - prev[1]) });
   };
   const draw = g.pourAim.draw.bind(g.pourAim), v = new T.Vector3();
   window.__aim.streamGap = 0;
