@@ -97,7 +97,8 @@ let builds = 0;
 //   floor   nothing below this height counts as visible volume
 //   mould   (v: {x, y, z}) => void, pushes a point out of the surroundings
 //   buried  (x, y, z, size) => true where a loose piece would not be seen or would stick through something
-export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould = null, buried = null, lane = 'fine' }) {
+//   base    (x, z) => how low a loose piece may reach there: it is pressed flat against what it lies on
+export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould = null, buried = null, base = null, lane = 'fine' }) {
   const S = lanes[lane], rx = Math.cbrt(1 / q);     // keeps a flattened portion's volume
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, ml = 0;
   for (const p of parts) {
@@ -253,6 +254,7 @@ export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould =
       const px = mesh.pos[v * 3] * a, py = mesh.pos[v * 3 + 1] * b2 + lift, pz = mesh.pos[v * 3 + 2] * d, o = v0 + v;
       let qx = mesh.nor[v * 3] / a, qy = mesh.nor[v * 3 + 1] / b2, qz = mesh.nor[v * 3 + 2] / d; const l = 1 / Math.hypot(qx, qy, qz); qx *= l; qy *= l; qz *= l;
       pos[o * 3] = x + T.x * px + U.x * py + B.x * pz; pos[o * 3 + 1] = y + T.y * px + U.y * py + B.y * pz; pos[o * 3 + 2] = z + T.z * px + U.z * py + B.z * pz;
+      if (base) pos[o * 3 + 1] = Math.max(pos[o * 3 + 1], base(pos[o * 3], pos[o * 3 + 2]));
       nr[o * 3] = T.x * qx + U.x * qy + B.x * qz; nr[o * 3 + 1] = T.y * qx + U.y * qy + B.y * qz; nr[o * 3 + 2] = T.z * qx + U.z * qy + B.z * qz;
       if (f < 4) m0[o * 4 + f] = 255; else m1[o * 4 + f - 4] = 255;
       m1[o * 4 + 2] = c.lum * 127; m1[o * 4 + 3] = parts[n].char * 255; owner[o] = n;

@@ -298,7 +298,8 @@ export class Pile {
     this.asleep = true; this.awakeFor = 0;
   }
 
-  _options(cell, lane) { return { cell, q: this.q, floor: this.closed ? -Infinity : 0, mould: this._mould, buried: this._buried, lane }; }
+  _options(cell, lane) { return { cell, q: this.q, floor: this.closed ? -Infinity : 0, mould: this._mould, buried: this._buried, base: this._base, lane }; }
+  _base = (x, z) => (!this.closed && Math.hypot(x, z) < CAKE_R ? -0.001 : -Infinity);
   // Loose pieces nobody would see, or that would stick through a crust or the table; `size` is
   // how far one reaches from its middle.
   _buried = (x, y, z, size) => {

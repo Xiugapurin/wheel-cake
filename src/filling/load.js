@@ -13,6 +13,7 @@ const CLEAR = 0.028;                            // how far filling drops before 
 const STEP = 0.008;                             // seconds a pile is eased along at a time
 const SINK = 0.3, SPREAD = 0.45, RISE = 0.1;    // fastest it settles, spreads and swells by itself (m/s)
 const YIELD = 0.00012;                          // a paste pushed less than this in one step stays put (m)
+const GATHER = 8;                               // how fast a crumb runs into its neighbour (ml/s)
 export const RING = 12;                         // directions in which the tub's surface is looked up round the bowl
 const SLUMP = FLAVORS.map((f) => BODY[f.id].slump);
 
@@ -49,23 +50,25 @@ export class SpoonLoad extends Pile {
     p.x += (x - p.x) * w; p.y += (y - p.y) * w; p.z += (z - p.z) * w;
     p.v += ml; p.r = radius(p.v);
   }
-  // Crumbs the stroke has left behind join what lies next to them; a long one would leave hundreds.
-  _gather() {
+  // Crumbs the stroke has left behind run into what lies next to them, the smaller into the
+  // larger; a long stroke would leave hundreds.
+  _gather(dt) {
     const growing = new Set(this.growing.values());
     for (let i = this.parts.length - 1; i >= 0; i--) {
       const p = this.parts[i];
       if (p.v > 0.5 * PIECE || p.loose || growing.has(p)) continue;
-      let to = null, near = 0.012;
+      let to = null, best = 0.012;
       for (const q of this.parts) {
-        if (q === p || q.f !== p.f || q.loose || q.v > 1.3 * PIECE) continue;
+        if (q === p || q.f !== p.f || q.loose || q.v < p.v || q.v > 1.3 * PIECE) continue;
         const d = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
-        if (d < near) { near = d; to = q; }
+        if (d < best) { best = d; to = q; }
       }
       if (!to) continue;
-      const w = p.v / (p.v + to.v);
+      const ml = Math.min(p.v, GATHER * dt), w = ml / (ml + to.v);
       to.x += (p.x - to.x) * w; to.y += (p.y - to.y) * w; to.z += (p.z - to.z) * w;
-      to.v += p.v; to.r = radius(to.v); to.full = Math.max(to.full, to.v);
-      this.parts.splice(i, 1);
+      to.v += ml; to.r = radius(to.v); to.full = Math.max(to.full, to.v);
+      p.v -= ml; p.r = radius(p.v);
+      if (p.v < 1e-6) this.parts.splice(i, 1);
     }
   }
   // Fills the spoon without a tub, as it would be once all had settled.
@@ -203,7 +206,7 @@ export class SpoonLoad extends Pile {
       if (gap < 0) { v.x -= n.x * gap; v.y -= n.y * gap; v.z -= n.z * gap; }
     }
   };
-  _options(cell, lane) { return { ...super._options(cell, lane), floor: -S.depth }; }
+  _options(cell, lane) { return { ...super._options(cell, lane), floor: -S.depth, base: null }; }
   // Loose pieces stay out of the last few millimetres before a wall.
   _buried = (x, y, z) => y < 0.001 - S.depth || this.walls.some(({ n, d }) => x * n.x + y * n.y + z * n.z - d < 0.0055);
 
@@ -222,7 +225,7 @@ export class SpoonLoad extends Pile {
         this.shedding -= best.v; best.loose = true; best.slid = 0.03;
       }
     } else this.shedding = 0;
-    if (fed) { this._gather(); this.wake(); }
+    if (fed) { this._gather(dt); this.wake(); }
     if (this.asleep) return;
     let most = 0;
     if (!fed) for (let left = dt; left > 1e-4; left -= STEP) most = Math.max(most, this.ease(Math.min(STEP, left)));
