@@ -2,6 +2,8 @@
 
 All assets are CC0 1.0 (public domain) from Poly Haven (https://polyhaven.com/license) and ambientCG (https://docs.ambientcg.com/license/). Textures are stored as WebP (`cwebp -m 6 -sharp_yuv`, quality 82 for `color`, 90 for `normal`, 85 for the rest) at the resolution listed below.
 
+`small/` holds half-size copies of the textures and of the backdrop HDRI, made by `npm run small`, for phones.
+
 Conventions inside every texture folder: `color.webp` (sRGB), `normal.webp` (OpenGL convention, +Y up), `roughness.webp`, `ao.webp`, `metalness.webp`, `height.webp` (linear). Only the maps the source provides are present.
 
 Sets marked "1K (from 2K)" were downloaded at 2K and downscaled to 1024 px to keep the total under budget; re-download the 2K original from the source URL if more detail is needed.

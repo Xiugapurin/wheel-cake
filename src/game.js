@@ -33,6 +33,7 @@ export class Game {
       pos: new THREE.Vector3(gc.x + h.x, gc.y - GRILL.holeDepth, gc.z + h.z),
     }));
     this.tool = null;
+    this.touch = null;               // the Touch layer on a phone or tablet
     this.mode = 'grill';
     this.pan = -1;
     this.held = null;
@@ -81,9 +82,11 @@ export class Game {
   }
   _bind() {
     const dom = this.dom;
-    dom.addEventListener('pointerdown', (e) => this._down(e));
-    window.addEventListener('pointermove', (e) => this._move(e));
-    window.addEventListener('pointerup', () => this._up());
+    // With `touch` set, fingers are its business; a mouse plugged into a tablet still works as ever.
+    const mine = (f) => (e) => { if (!this.touch || e.pointerType === 'mouse') f(e); };
+    dom.addEventListener('pointerdown', mine((e) => this._down(e)));
+    window.addEventListener('pointermove', mine((e) => this._move(e)));
+    window.addEventListener('pointerup', mine(() => this._up()));
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       const k = e.key.toLowerCase();
@@ -161,27 +164,45 @@ export class Game {
     if (e.button !== 0) return;
     this.pointerSeen = true;
     this.pressedHot = !!this._hoverCursor();
+    if (this._press() || this._click()) return;
+    this.rig.startDrag(e.clientX, e.clientY);
+  }
+  // Starts what goes on until release: digging, brushing or pouring. False when there is nothing
+  // of the kind to do here.
+  _press() {
     if (this.mode === 'scoop') {
       this._scoopFrame();
-      if (this._overPan()) { this.scraping = true; this.leave = 0; this.sound.plop(); } else this._exitScoop(false);
-      return;
+      if (this._overPan()) this._dig();
+      return this.scraping;
     }
     this._updateCursor();
-    if ((this.tool === 'oil' || this.tool === 'batter') && this.overPlate) {
-      this.acting = true;
-      if (this.tool === 'oil') this.sound.brush();
-      this.sound.hiss();
-      return;
-    }
-    if (this.cutting.pointerDown(this.ray, e)) return;
+    if ((this.tool !== 'oil' && this.tool !== 'batter') || !this.overPlate) return false;
+    this.acting = true;
+    if (this.tool === 'oil') this.sound.brush();
+    this.sound.hiss();
+    return true;
+  }
+  _dig() { this.scraping = true; this.leave = 0; this.sound.plop(); }
+  // Does what a single click does here; `ray` is already set. True when the click was used.
+  _click() {
+    if (this.mode === 'scoop') { this._exitScoop(false); return true; }
+    if (this.cutting.knifeState === 'busy') return false;
+    if (this.cutting.pointerDown(this.ray)) return true;
     const p = this._pickScene();
-    if (p.hole >= 0 && this.tool === 'fill') return this._deposit(this.holes[p.hole]);
-    if (p.hole >= 0 && this.tool === 'pick') return this._pickAction(this.holes[p.hole]);
-    if (this.held && p.tray) return this._heldToTray();
-    if (p.trayItem && !this.tool) return this.cutting.take(p.trayItem);
-    if (p.pan >= 0 && !this.held) return this._enterScoop(p.pan);
-    if (p.tool) return this.selectTool(p.tool);
-    this.rig.startDrag(e.clientX, e.clientY);
+    if (this._use(p)) return true;
+    if (p.trayItem && !this.tool) this.cutting.take(p.trayItem);
+    else if (p.pan >= 0 && !this.held) this._enterScoop(p.pan);
+    else if (p.tool) this.selectTool(p.tool);
+    else return false;
+    return true;
+  }
+  // Puts the tool in hand, or what it carries, to use on what was picked.
+  _use(p) {
+    if (p.hole >= 0 && this.tool === 'fill') this._deposit(this.holes[p.hole]);
+    else if (p.hole >= 0 && this.tool === 'pick') this._pickAction(this.holes[p.hole]);
+    else if (this.held && p.tray) this._heldToTray();
+    else return false;
+    return true;
   }
   _move(e) {
     this.pointerSeen = true;
@@ -222,12 +243,13 @@ export class Game {
     if (this.tool !== 'fill') this.selectTool('fill');
     this.mode = 'scoop'; this.pan = i; this.scraping = false; this.leave = 0;
     const c = this.pans[i].getWorldPosition(new THREE.Vector3());
-    this.rig.focus(new THREE.Vector3(c.x, c.y - 0.02, c.z), 0.4, 60);
+    this.rig.focus(new THREE.Vector3(c.x, c.y - 0.02, c.z), 0.4, 60, 0, LAYOUT.pans);
   }
   _exitScoop(discard) {
     this.mode = 'grill'; this.pan = -1; this.scraping = false; this.leave = 0;
-    this.rig.unfocus();
-    if (discard || this.spoon.ml < 1) this.selectTool(null);
+    const empty = discard || this.spoon.ml < 1;
+    this.rig.unfocus(empty ? undefined : 'grill');
+    if (empty) this.selectTool(null);
   }
   _overPan() {
     const s = this.pans[this.pan].userData.scoop, p = this.scoopPt;
@@ -673,6 +695,8 @@ export class Game {
     this.confirm.ask('回收展示台上的紅豆餅？', () => this.clearTray());
   }
   _freeView() { return !this.tool && this.mode === 'grill' && !this.cutting.viewing; }
+  // Something lies on the grill that is not going to become a cake by itself.
+  get messy() { return this.holes.some((h) => h.spill?.parts.length || (h.filling?.bare && h.filling.parts.length)); }
 
   // ---------- frame ----------
   _updateCursor() {
@@ -699,6 +723,7 @@ export class Game {
 
   update(dt) {
     this.time += dt;
+    this.touch?.update();
     this._updateCursor();
     if (!this.clearance) this._bakeClearance();
     if (this.mode === 'scoop') {
@@ -713,7 +738,7 @@ export class Game {
     this.cutting.update(dt);
     this.sound.oozeFlow = this.cutting.ooze.flow;
     this.sound.update();
-    this._prompts();
+    if (this.touch) this.touch.draw(); else this._prompts();
     this._syncCursor();
   }
 
@@ -886,11 +911,10 @@ export class Game {
     if (this._freeView()) {
       P.push({ keys: ['1'], text: '油刷' }, { keys: ['2'], text: '麵糊' }, { keys: ['3'], text: '鐵籤' });
       if (this.tray.length) P.push({ keys: ['C'], text: '回收紅豆餅' });
-      if (this.holes.some((h) => h.spill?.parts.length || (h.filling?.bare && h.filling.parts.length))) P.push({ keys: ['X'], text: '清理鐵板' });
+      if (this.messy) P.push({ keys: ['X'], text: '清理鐵板' });
     }
     P.push({ gap: true }, { keys: ['W', 'A', 'S', 'D'], text: '視角' });
-    const g = this.rig.goal, h = this.rig.restPose;
-    if (!scoop && (Math.abs(g.az - h.az) > 0.02 || Math.abs(g.el - h.el) > 0.02 || Math.abs(g.dist - h.dist) > 0.02 || this.rig.panGoal.lengthSq() > 1e-4)) P.push({ keys: ['R'], text: '回正' });
+    if (!scoop && this.rig.turned) P.push({ keys: ['R'], text: '回正' });
     this.prompts.set(P);
     this.badge.set(scoop ? '長按拖曳挖餡' : null);
   }

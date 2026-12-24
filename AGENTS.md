@@ -21,11 +21,12 @@ Every push to `main` builds the game and publishes it to https://xiugapurin.gith
 
 ## Verifying a change
 
-All scripts drive the game through real mouse and keyboard input and write screenshots under `shots/` (git-ignored). `ui.mjs`, `play.mjs`, `cut.mjs`, `aim.mjs` and `scoop.mjs` exit non-zero when a check fails or the page logged an error; every script prints a last line `console errors: 0` or the errors it saw, and `scoop.mjs` reports `poses with clipping: N`, which should be 0 and counts its other failed checks too. Look at the screenshots too: most of what matters here is visual, and a passing script only covers what it checked.
+All scripts drive the game through real mouse and keyboard input and write screenshots under `shots/` (git-ignored). `ui.mjs`, `phone.mjs`, `play.mjs`, `cut.mjs`, `aim.mjs` and `scoop.mjs` exit non-zero when a check fails or the page logged an error; every script prints a last line `console errors: 0` or the errors it saw, and `scoop.mjs` reports `poses with clipping: N`, which should be 0 and counts its other failed checks too. Look at the screenshots too: most of what matters here is visual, and a passing script only covers what it checked.
 
 | Script | What it checks | Run |
 |---|---|---|
-| `scripts/ui.mjs` | a phone gets the use-a-computer note and downloads no game files; view keys, hover cursor on every clickable kind, the bottom prompt bar in every state, the scoop badge, what a click on a crowded plate takes, where shed filling comes to rest | `node scripts/ui.mjs` |
+| `scripts/ui.mjs` | view keys, hover cursor on every clickable kind, the bottom prompt bar in every state, the scoop badge, what a click on a crowded plate takes, where shed filling comes to rest | `node scripts/ui.mjs` |
+| `scripts/phone.mjs` | the phone version, with touches only: `shapes` (download size; every view and button fits twelve screen shapes), `upright` and `sideways` (oiling, pouring, scooping, closing, plating, cutting, eating, clearing, pinching and turning the phone) | `node scripts/phone.mjs` (`ONLY=upright,sideways` to pick parts; `SHOTS=1` saves every view of `shapes`) |
 | `scripts/play.mjs` | bakes end to end, in parts that each start from a fresh page: `cakes` (one stroke of filling, a dab, stuffed with four flavours), `pieces` (an open shell, a bare shell, filling alone and two filled shells joined, to the plate, the board and the knife), `thin` (shells of a few millimetres under far too much filling), `joins` (a filled lid coming down, a shell put under loose filling) | `node scripts/play.mjs` (`ONLY=thin,joins` to pick parts, which can run side by side) |
 | `scripts/aim.mjs` | the pot's aiming cross: pointer, cross, stream and landed batter agree within 2 mm from several views and in a drag | `node scripts/aim.mjs` (`ONLY=spots,heaps`; parts: spots, drag, ride, heaps, pot) |
 | `scripts/cut.mjs` | cutting cakes on the board; ooze follows doneness (raw > done > over-done); the knife returns clear of the halves; the cut sound matches the crust; the ooze is heard only while something runs out, for two seconds at most; every other kind of piece through plate, board and knife | `node scripts/cut.mjs` (`ONLY=raw,done,over,sound` to pick cases, `ONLY=pieces` for the kinds of piece, `ONLY=fit` for filling against crust and plate over a sweep of shells and amounts, `BAKE=1` adds a normally baked cake) |
@@ -39,7 +40,7 @@ All scripts drive the game through real mouse and keyboard input and write scree
 
 `scripts/measure.mjs` holds the geometry and smoothness measurements that `play.mjs`, `cut.mjs` and `scoop.mjs` share. `play.mjs` uses it to follow every portion of filling, frame by frame, whenever the spoon is emptied or a lid comes down.
 
-Baseline for most gameplay changes: `ui.mjs`, `play.mjs` and `cut.mjs` pass with no console errors. Add `aim.mjs` when touching the pot, the batter or the grill, and `scoop.mjs` when touching the spoon, `clearance.js` or anything on the counter.
+Baseline for most gameplay changes: `ui.mjs`, `phone.mjs`, `play.mjs` and `cut.mjs` pass with no console errors. Add `aim.mjs` when touching the pot, the batter or the grill, and `scoop.mjs` when touching the spoon, `clearance.js` or anything on the counter.
 
 Headless Chrome paces `requestAnimationFrame` irregularly and stalls after a frame that draws nothing. Frame-rate and video measurements are only meaningful headed on a real display (`perf.mjs` with `HEADED=1`, `record.mjs`). When a timing-sensitive check fails, find out what the screen actually showed rather than widening a wait.
 
@@ -57,6 +58,7 @@ URL parameters:
 | `ratio=N` | fixed pixel ratio |
 | `fps=N` | frame cap (default 60; `0` = uncapped and no idle throttling) |
 | `q=low` | pixel ratio ≤ 1, no ambient occlusion |
+| `q=phone` | what a phone gets, on a computer: half-size pictures, smaller shadow map, no ambient occlusion (`q=high` gives a phone the full set) |
 | `noao`, `ao=N` | disable ambient occlusion / set its resolution scale (default 0.5) |
 | `nosmaa`, `msaa=N` | disable SMAA / set MSAA samples |
 | `tm=aces\|agx\|neutral` | tone mapping |
@@ -64,8 +66,9 @@ URL parameters:
 ## Conventions
 
 - Work longer than a few milliseconds (filling skins, cut faces) is a generator queued through `src/core/jobs.js`, so it is spread over frames; do the same with anything new of that size.
-- Everything visible is procedural geometry. Textures, HDRIs and sounds must be CC0 (or self-made); add each new file with its source URL, author and licence to `public/assets/ASSETS.md`. Store textures as WebP (settings in `ASSETS.md`): every player downloads them before the game starts. After adding or removing textures run `npm run manifest` to regenerate `src/assets-manifest.json`.
+- Everything visible is procedural geometry. Textures, HDRIs and sounds must be CC0 (or self-made); add each new file with its source URL, author and licence to `public/assets/ASSETS.md`. Store textures as WebP (settings in `ASSETS.md`): every player downloads them before the game starts. After adding, changing or removing textures run `npm run manifest` to regenerate `src/assets-manifest.json` and `npm run small` (needs `cwebp`) for the half-size copies phones load from `public/assets/small/`.
 - Comments explain only a non-obvious *why* (a hidden constraint, an invariant, a counter-intuitive choice). No comments that restate the code, narrate history ("used to", "changed to") or cite who asked for something.
+- A phone or tablet (`pointer: coarse`) runs the same game through `src/touch/`. Anything new that is done with a key or by hovering needs a button there, and new input goes through `Game._press`, `_click` or `_use` so that both work.
 - In-game text is Traditional Chinese (Taiwan). The cake is 紅豆餅 everywhere in the game.
 - The game has no customers, orders, timers or fail states; keep it that way.
 - Sizes and positions shared between modules live in `src/layout.js` and `src/config.js`; don't duplicate the numbers.

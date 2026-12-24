@@ -4,7 +4,7 @@ A relaxing 3D browser game about baking wheel cakes at a night-market stall. The
 
 [![Gameplay preview](docs/media/preview.gif)](docs/media/gameplay.mp4)
 
-**[Play it in your browser](https://xiugapurin.github.io/wheel-cake/)** — needs a computer with a mouse and keyboard; phones only get a note saying so.
+**[Play it in your browser](https://xiugapurin.github.io/wheel-cake/)** — on a computer with a mouse and keyboard, or on a phone or tablet, held either way.
 
 ## Running
 
@@ -42,6 +42,18 @@ The bar at the bottom of the screen lists only the keys that do something right 
 | Put down the tool / leave the board | Esc |
 | Clear the griddle / clear the display tray (asks first) / mute | X / C / M |
 
+### On a phone or tablet
+
+The camera moves between three stations, 餡料 (tubs), 鐵板 (griddle) and 盤子 (plate), on the tabs at the bottom; everything the keyboard does has a button, and the line at the top says what a finger does here.
+
+| Action | Fingers |
+|---|---|
+| Tap | What a click does: open a tub, empty the spoon into a cup, lift, close, plate, cut |
+| Press and drag with a tool in hand | Works the tool, which rides just above the finger so that it stays in view. The batter starts after a third of a second, leaving time to aim. A shell or a loaded spoon is put to use where it is let go |
+| Drag with an empty hand, or two fingers at any time | Turns the view; pinching zooms. 回正 sets it straight again |
+
+Sound starts with the 開始 button. Phones load half-size pictures (about 9 MB in all) and draw without ambient occlusion.
+
 The batter is a fluid simulated live over the whole griddle. It spreads from the centre of a cup outwards, and if you pour too much it runs over the rim onto the plate and into neighbouring cups; thin batter left on the plate cooks like a crêpe. What you get depends on what you actually did:
 
 - The amount of batter sets the thickness of each shell; batter that overflowed the rim becomes a skirt around the cake
@@ -54,7 +66,6 @@ Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to
 
 ## Project layout
 
-- `src/start.js`: entry point; loads the game, or tells a phone to use a computer
 - `src/main.js`: renderer, lights, post-processing, main loop
 - `src/game.js`: tools, cup state, interaction
 - `src/batter.js`: batter fluid simulation (GPU height field) and its rendering
@@ -65,6 +76,7 @@ Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to
 - `src/ooze.js`: rheology of fillings and raw batter, viscoplastic film flow on the cut face and board (GPU height field)
 - `src/knife.js`: cutting board and knife models
 - `src/ui.js`: bottom key bar, top badges, confirm dialog
+- `src/touch/`: phones and tablets. `index.js` turns fingers into what the mouse does, `views.js` fits the stations to the screen, `hud.js` holds the buttons
 - `src/spoon.js`: filling spoon pose, scooping, scrape marks and how a dug tub levels out
 - `src/clearance.js`: top-down height map of the stall that keeps the held spoon from passing through anything
 - `src/grill.js`: the griddle (aluminium plate, brass cups, body, flames)

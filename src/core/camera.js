@@ -37,7 +37,7 @@ export class CameraRig {
       if (e.metaKey || e.ctrlKey) return;
       if (e.key.startsWith('Arrow') || ['+', '=', '-', '_'].includes(e.key)) e.preventDefault();
       this.keys.add(e.key.length === 1 ? e.key.toLowerCase() : e.key);
-      if (e.key === 'r' || e.key === 'R') { this.goal = { ...this.restPose }; this.panGoal.set(0, 0, 0); }
+      if (e.key === 'r' || e.key === 'R') this.reset();
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key));
     window.addEventListener('blur', () => this.keys.clear());
@@ -61,6 +61,7 @@ export class CameraRig {
     this._clamp();
   }
   endDrag() { this.dragging = false; }
+  zoom(k) { this.goal.dist *= k; this._clamp(); }
 
   // Temporarily look at something else (a filling pan) from close up.
   focus(target, dist, elDeg, az = 0) {
@@ -70,6 +71,12 @@ export class CameraRig {
     this.focusHome = { ...this.goal };
   }
   get restPose() { return this.focusTarget ? this.focusHome : this.home; }
+  reset() { this.goal = { ...this.restPose }; this.panGoal.set(0, 0, 0); }
+  // Whether the view has been moved away from its rest pose.
+  get turned() {
+    const g = this.goal, h = this.restPose;
+    return Math.abs(g.az - h.az) > 0.02 || Math.abs(g.el - h.el) > 0.02 || Math.abs(g.dist - h.dist) > 0.02 || this.panGoal.lengthSq() > 1e-4;
+  }
   unfocus() {
     if (!this.focusTarget) return;
     this.focusTarget = null;

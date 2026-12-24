@@ -90,8 +90,7 @@ export class CuttingStation {
     return this._overCake(ray) ? true : null;
   }
   // Left click; `ray` is already set from the pointer. Returns true when the click was used.
-  pointerDown(ray, e) {
-    if (this.knifeState === 'busy') { this.game.rig.startDrag(e.clientX, e.clientY); return true; }
+  pointerDown(ray) {
     if (this.knifeState === 'held') {
       if (this._overCake(ray)) { this._cut(); return true; }
       return false;
@@ -108,10 +107,10 @@ export class CuttingStation {
   }
 
   // ---------- view ----------
-  _enterView() {
+  enter() {
     if (this.viewing) return;
     this.viewing = true;
-    this.game.rig.focus(new THREE.Vector3(this.center.x, this.center.y + 0.02, this.center.z), 0.36, 40, 0);
+    this.game.rig.focus(new THREE.Vector3(this.center.x, this.center.y + 0.02, this.center.z), 0.36, 40, 0, B);
   }
   leave() {
     if (this.knifeState === 'busy') return;
@@ -127,7 +126,7 @@ export class CuttingStation {
     if (g.tool) g.selectTool(null);
     this.knifeState = 'held'; this.landing = false;
     g.sound.clink();
-    this._enterView();
+    this.enter();
   }
   _putDown() { this.knifeState = 'rest'; this.landing = true; }
   _pose(pos, heading, roll = 0) {
@@ -183,7 +182,7 @@ export class CuttingStation {
       grp.position.lerpVectors(p0, p1, k);
       grp.position.y += Math.sin(k * Math.PI) * 0.1;
     }, () => { cake.moving = false; if (this.item === it) it.stage = 'whole'; g.sound.thud(); });
-    this._enterView();
+    this.enter();
   }
   _sendBack() {
     const it = this.item;

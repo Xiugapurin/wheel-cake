@@ -7,6 +7,9 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { CameraRig } from './core/camera.js';
+import { StationRig } from './touch/views.js';
+import { Hud } from './touch/hud.js';
+import { Touch } from './touch/index.js';
 import { initMaterials, loadEnvironment, texturesReady } from './core/materials.js';
 import { buildGrill } from './grill.js';
 import { buildTools } from './tools.js';
@@ -24,7 +27,9 @@ import { skinStats } from './filling/pile.js';
 
 const canvas = document.getElementById('c');
 const params = new URLSearchParams(location.search);
-const quality = params.get('q') ?? 'high';
+const fingers = matchMedia('(pointer: coarse)').matches;
+document.documentElement.classList.toggle('touch', fingers);
+const quality = params.get('q') ?? (fingers ? 'phone' : 'high');
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shot') });
 // Past 1.5 the extra pixels are hard to see through grain, bloom and SMAA but cost ~1.8× the fill.
@@ -45,7 +50,7 @@ scene.background = new THREE.Color(0x07080b);
 const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.03, 120);
 
 const bar = document.querySelector('#bar i');
-const M = initMaterials(renderer, (p) => { bar.style.width = `${Math.round(p * 100)}%`; });
+const M = initMaterials(renderer, (p) => { bar.style.width = `${Math.round(p * 100)}%`; }, quality === 'phone');
 
 // --- world ---
 const grill = buildGrill(M);
@@ -63,7 +68,7 @@ const key = new THREE.SpotLight(0xffe6c8, 3.2, 7, 1.05, 0.8, 1.6);
 key.position.copy(sorted[0]); key.position.y -= 0.05;
 key.target.position.set(gc.x, gc.y - 0.1, gc.z);
 key.castShadow = true;
-key.shadow.mapSize.set(2048, 2048);
+key.shadow.mapSize.setScalar(quality === 'phone' ? 1024 : 2048);
 key.shadow.camera.near = 0.2; key.shadow.camera.far = 4.5;
 key.shadow.bias = -0.0002; key.shadow.normalBias = 0.003; key.shadow.radius = 4;
 scene.add(key, key.target);
@@ -90,11 +95,13 @@ scene.add(hemi);
 scene.environmentIntensity = 0.4;
 
 // --- camera ---
-const rig = new CameraRig(camera, canvas, {
+const orbit = {
   nearTarget: new THREE.Vector3(gc.x + 0.1, gc.y, gc.z - 0.03),
   farTarget: new THREE.Vector3(-0.05, 1.2, 0),
   ceiling: LAYOUT.camera.ceiling,
-});
+};
+const hud = fingers ? new Hud() : null;
+const rig = fingers ? new StationRig(camera, canvas, hud.stage, orbit) : new CameraRig(camera, canvas, orbit);
 
 // --- post ---
 const size = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -102,7 +109,7 @@ const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatTy
 const composer = new EffectComposer(renderer, rt);
 composer.addPass(new RenderPass(scene, camera));
 let gtao = null, aoHold = false, aoValid = false;
-if (quality !== 'low' && !params.has('noao')) {
+if (quality === 'high' && !params.has('noao')) {
   // Ambient occlusion is low-frequency: computing it at reduced resolution costs a
   // fraction of the fill rate and is indistinguishable after its own denoise.
   const aoScale = Number(params.get('ao') ?? 0.5);
@@ -165,19 +172,26 @@ const batter = new Batter(renderer, grill.root);
 batter.setBubbleTexture(initCakeAssets().tex.bubble);
 const cutting = new CuttingStation({ M, scene, renderer });
 const game = new Game({ scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting });
+if (fingers) game.touch = new Touch(game, hud);
 
 // Trade resolution for frame rate: step the pixel ratio down when frames run long
 // and back up when there is headroom.
 let slow = 0, fast = 0, ratioCap = maxRatio;
+const minRatio = fingers ? 1 : 0.8;
+let before = 0, hold = 0;
 function adaptResolution(f) {
-  if (params.has('shot') || params.has('ratio')) return;
+  if (params.has('shot') || params.has('ratio') || hold-- > 0) return;
   const target = fpsCap || 60;
   slow = f < target * 0.83 ? slow + 1 : 0; fast = f > target * 0.95 ? fast + 1 : 0;
   let next = ratio;
-  if (slow >= 2 && ratio > 0.8) {
+  if (slow >= 2 && ratio > minRatio) {
+    if (ratio === maxRatio) before = f;
     // Remember that this ratio was too much, so the climb back up stops short of it.
-    ratioCap = Math.max(0.8, ratio - 0.1);
-    next = Math.max(0.8, ratio - 0.25);
+    ratioCap = Math.max(minRatio, ratio - 0.1);
+    next = Math.max(minRatio, ratio - 0.25);
+  } else if (fingers && slow >= 2 && ratio < maxRatio && f < before * 1.15) {
+    // A phone saving power caps the frame rate whatever is drawn, so the picture was blurred for nothing.
+    next = ratioCap = maxRatio; hold = 120;
   } else if (fast >= 8 && ratio < ratioCap) next = Math.min(ratioCap, ratio + 0.1);
   if (next === ratio) return;
   ratio = next; slow = fast = 0;
@@ -199,6 +213,7 @@ function trimShadowCasters(root) {
 
 window.addEventListener('resize', () => {
   const w = window.innerWidth, h = window.innerHeight;
+  if (fingers) rig.resize();
   camera.aspect = w / h; camera.updateProjectionMatrix();
   renderer.setSize(w, h); composer.setSize(w, h);
 });
@@ -304,6 +319,21 @@ function bakeLocalEnvironment(hdri) {
   pmrem.dispose(); cubeRT.dispose();
 }
 
+const cover = document.getElementById('loading');
+// Shows one button on the cover and waits for it.
+function tapped(text) {
+  const b = document.getElementById('start');
+  b.textContent = text;
+  cover.classList.add('ask');
+  return new Promise((res) => b.addEventListener('click', () => { cover.classList.remove('ask'); res(); }, { once: true }));
+}
+// A phone short of memory takes the picture away for good; what was on the grill goes with it.
+if (fingers) canvas.addEventListener('webglcontextlost', async () => {
+  cover.classList.remove('hide');
+  await tapped('畫面中斷了，重新載入');
+  location.reload();
+});
+
 window.__game = game;
 window.__dbg = { scene, camera, rig, renderer, composer, stall, grill, batter, cutting, spawnCake: (o) => spawnCake(game, o), get fps() { return fps; }, get idle() { return idle; }, jobStats, skinStats, THREE };
 
@@ -317,8 +347,9 @@ window.__dbg = { scene, camera, rig, renderer, composer, stall, grill, batter, c
   // Compile everything before the first visible frame so the reveal does not hitch.
   try { await renderer.compileAsync(scene, camera); } catch { /* fall back to lazy compile */ }
   renderer.shadowMap.autoUpdate = false;
-  requestAnimationFrame(tick);
   bar.style.width = '100%';
-  setTimeout(() => document.getElementById('loading').classList.add('hide'), 350);
+  if (fingers) { await tapped('開始'); game.touch.begin(); }
+  requestAnimationFrame(tick);
+  setTimeout(() => cover.classList.add('hide'), 350);
   window.__ready = true;
 })();

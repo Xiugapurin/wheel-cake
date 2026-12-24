@@ -8,6 +8,7 @@ const cache = new Map();
 const state = new WeakMap(); // source texture -> { loaded, failed, clones }
 let maxAniso = 8;
 let pending = 0, done = 0, progressCb = null;
+let small = false;            // smaller files for a phone: a quarter of the memory
 
 const all = [];
 export function texturesReady() { return Promise.allSettled(all); }
@@ -57,7 +58,7 @@ export function texSet(name, repeat = 1) {
   const put = (key, base, srgb) => {
     const f = has(base);
     if (!f) return;
-    const src = loadTex(`${BASE}textures/${name}/${f}`, srgb);
+    const src = loadTex(`${BASE}${small ? 'small/' : ''}textures/${name}/${f}`, srgb);
     const t = src.clone();
     const st = state.get(src);
     if (st.loaded) t.needsUpdate = true; else st.clones.push(t);
@@ -112,7 +113,7 @@ export function worldUV(geometry, tile = 1) {
 export async function loadEnvironment(renderer, scene) {
   const file = manifest.hdri.find((f) => /night|street|market|evening|dusk/i.test(f)) ?? manifest.hdri[0];
   if (!file) return null;
-  const hdr = await track(new HDRLoader().loadAsync(`${BASE}hdri/${file}`));
+  const hdr = await track(new HDRLoader().loadAsync(`${BASE}${small ? 'small/' : ''}hdri/${file}`));
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   const pmrem = new THREE.PMREMGenerator(renderer);
   const env = pmrem.fromEquirectangular(hdr).texture;
@@ -123,17 +124,25 @@ export async function loadEnvironment(renderer, scene) {
 
 // Text / drawing onto a canvas-backed texture (signs, labels, price boards).
 export function canvasTex(w, h, draw, { srgb = true } = {}) {
-  const cv = document.createElement('canvas');
+  let cv = document.createElement('canvas');
   cv.width = w; cv.height = h;
   draw(cv.getContext('2d'), w, h);
+  if (small && w * h >= 1 << 20) {
+    const half = document.createElement('canvas');
+    half.width = w / 2; half.height = h / 2;
+    half.getContext('2d').drawImage(cv, 0, 0, w / 2, h / 2);
+    cv.width = cv.height = 0;    // Safari keeps a canvas's memory until it is resized
+    cv = half;
+  }
   const t = new THREE.CanvasTexture(cv);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.anisotropy = maxAniso;
   return t;
 }
 
-export function initMaterials(renderer, onProgress) {
-  maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+export function initMaterials(renderer, onProgress, phone = false) {
+  small = phone;
+  maxAniso = Math.min(phone ? 4 : 16, renderer.capabilities.getMaxAnisotropy());
   progressCb = onProgress;
 
   const M = {};

@@ -68,7 +68,7 @@ export class Sound {
 
   // Must be called from a user gesture; browsers keep audio suspended until then.
   async start() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = this.ctx = new AC();
@@ -90,6 +90,7 @@ export class Sound {
     this.loops.market?.set(0.4, 2.5);
   }
 
+  pause() { this.ctx?.suspend(); }
   setEnabled(on) { this.enabled = on; if (this.master) this.master.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.05); }
 
   update() {
