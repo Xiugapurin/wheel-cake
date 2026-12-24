@@ -4,6 +4,8 @@ A relaxing 3D browser game about baking wheel cakes at a night-market stall. The
 
 [![Gameplay preview](docs/media/preview.gif)](docs/media/gameplay.mp4)
 
+**[Play it in your browser](https://xiugapurin.github.io/wheel-cake/)** — needs a computer with a mouse and keyboard; phones only get a note saying so.
+
 ## Running
 
 Requires Node.js 20 or later.
@@ -52,6 +54,7 @@ Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to
 
 ## Project layout
 
+- `src/start.js`: entry point; loads the game, or tells a phone to use a computer
 - `src/main.js`: renderer, lights, post-processing, main loop
 - `src/game.js`: tools, cup state, interaction
 - `src/batter.js`: batter fluid simulation (GPU height field) and its rendering

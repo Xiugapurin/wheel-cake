@@ -13,6 +13,11 @@
   #loading h1{font-weight:500;letter-spacing:.5em;font-size:28px;margin:0 0 18px .5em}
   #bar{width:220px;height:2px;background:#3a332a}
   #bar i{display:block;height:100%;width:0;background:#e9b872;transition:width .2s}
+  #loading.blocked #bar{display:none}
+  #notice{text-align:center;padding:0 24px}
+  #notice p{margin:0 0 10px;font-size:20px;letter-spacing:.1em}
+  #notice p.why{margin-bottom:32px;font-size:15px;line-height:1.8;letter-spacing:.04em;opacity:.75}
+  #notice button{font:inherit;font-size:14px;letter-spacing:.04em;color:inherit;padding:8px 18px;border:1px solid rgba(244,234,216,.4);border-radius:999px;background:none;cursor:pointer}
   #prompts{position:fixed;left:0;right:0;bottom:22px;display:flex;justify-content:center;align-items:center;gap:22px;z-index:5;pointer-events:none;font-size:15px;letter-spacing:.04em;text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 12px rgba(0,0,0,.6);padding:0 24px;flex-wrap:wrap}
   #prompts .p{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
   #prompts .p.dim{opacity:.45}
@@ -34,10 +39,10 @@
 </head>
 <body>
 <canvas id="c" tabindex="0"></canvas>
-<div id="loading"><h1>紅豆餅</h1><div id="bar"><i></i></div></div>
+<div id="loading"><h1>紅豆餅</h1><div id="bar"><i></i></div><div id="notice" hidden><p>請用電腦玩</p><p class="why">這個遊戲要用滑鼠和鍵盤操作，<br>把網址傳到電腦上打開就能玩。</p><button type="button">我有滑鼠和鍵盤，直接開始</button></div></div>
 <div id="prompts"></div>
 <div id="badge"></div>
 <div id="confirm" role="dialog" aria-modal="true"><div class="box"><p class="q"></p><div class="row"><button class="ok" type="button"><kbd>Enter</kbd>確定</button><button class="no" type="button"><kbd>Esc</kbd>取消</button></div></div></div>
-<script type="module" src="/src/main.js"></script>
+<script type="module" src="/src/start.js"></script>
 </body>
 </html>

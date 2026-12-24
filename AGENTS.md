@@ -17,13 +17,15 @@ npx vite preview --host 127.0.0.1 --port 5183 --strictPort   # serves dist/ (kee
 
 `npm run dev` serves the sources with live reload on the same port. `npm start` builds and opens a browser; use it for playing, not from automation. Every script defaults to `http://127.0.0.1:5183/`; set `URL=...` to point one elsewhere. Rebuild after every source change before running a script against `preview` — it serves `dist/`, not `src/`.
 
+Every push to `main` builds the game and publishes it to https://xiugapurin.github.io/wheel-cake/ (`.github/workflows/pages.yml`). The site lives in a subfolder, so asset URLs must stay relative to `import.meta.env.BASE_URL`.
+
 ## Verifying a change
 
 All scripts drive the game through real mouse and keyboard input and write screenshots under `shots/` (git-ignored). `ui.mjs`, `play.mjs`, `cut.mjs`, `aim.mjs` and `scoop.mjs` exit non-zero when a check fails or the page logged an error; every script prints a last line `console errors: 0` or the errors it saw, and `scoop.mjs` reports `poses with clipping: N`, which should be 0 and counts its other failed checks too. Look at the screenshots too: most of what matters here is visual, and a passing script only covers what it checked.
 
 | Script | What it checks | Run |
 |---|---|---|
-| `scripts/ui.mjs` | view keys, hover cursor on every clickable kind, the bottom prompt bar in every state, the scoop badge, what a click on a crowded plate takes, where shed filling comes to rest | `node scripts/ui.mjs` |
+| `scripts/ui.mjs` | a phone gets the use-a-computer note and downloads no game files; view keys, hover cursor on every clickable kind, the bottom prompt bar in every state, the scoop badge, what a click on a crowded plate takes, where shed filling comes to rest | `node scripts/ui.mjs` |
 | `scripts/play.mjs` | bakes end to end, in parts that each start from a fresh page: `cakes` (one stroke of filling, a dab, stuffed with four flavours), `pieces` (an open shell, a bare shell, filling alone and two filled shells joined, to the plate, the board and the knife), `thin` (shells of a few millimetres under far too much filling), `joins` (a filled lid coming down, a shell put under loose filling) | `node scripts/play.mjs` (`ONLY=thin,joins` to pick parts, which can run side by side) |
 | `scripts/aim.mjs` | the pot's aiming cross: pointer, cross, stream and landed batter agree within 2 mm from several views and in a drag | `node scripts/aim.mjs` (`ONLY=spots,heaps`; parts: spots, drag, ride, heaps, pot) |
 | `scripts/cut.mjs` | cutting cakes on the board; ooze follows doneness (raw > done > over-done); the knife returns clear of the halves; the cut sound matches the crust; every other kind of piece through plate, board and knife | `node scripts/cut.mjs` (`ONLY=raw,done,over,sound` to pick cases, `ONLY=pieces` for the kinds of piece, `ONLY=fit` for filling against crust and plate over a sweep of shells and amounts, `BAKE=1` adds a normally baked cake) |
@@ -62,7 +64,7 @@ URL parameters:
 ## Conventions
 
 - Work longer than a few milliseconds (filling skins, cut faces) is a generator queued through `src/core/jobs.js`, so it is spread over frames; do the same with anything new of that size.
-- Everything visible is procedural geometry. Textures, HDRIs and sounds must be CC0 (or self-made); add each new file with its source URL, author and licence to `public/assets/ASSETS.md`. After adding or removing textures run `npm run manifest` to regenerate `src/assets-manifest.json`.
+- Everything visible is procedural geometry. Textures, HDRIs and sounds must be CC0 (or self-made); add each new file with its source URL, author and licence to `public/assets/ASSETS.md`. Store textures as WebP (settings in `ASSETS.md`): every player downloads them before the game starts. After adding or removing textures run `npm run manifest` to regenerate `src/assets-manifest.json`.
 - Comments explain only a non-obvious *why* (a hidden constraint, an invariant, a counter-intuitive choice). No comments that restate the code, narrate history ("used to", "changed to") or cite who asked for something.
 - In-game text is Traditional Chinese (Taiwan). The cake is 紅豆餅 everywhere in the game.
 - The game has no customers, orders, timers or fail states; keep it that way.

@@ -1,8 +1,8 @@
 # Assets
 
-All assets are CC0 1.0 (public domain) from Poly Haven (https://polyhaven.com/license) and ambientCG (https://docs.ambientcg.com/license/). Total size about 117 MB.
+All assets are CC0 1.0 (public domain) from Poly Haven (https://polyhaven.com/license) and ambientCG (https://docs.ambientcg.com/license/). Textures are stored as WebP (`cwebp -m 6 -sharp_yuv`, quality 82 for `color`, 90 for `normal`, 85 for the rest) at the resolution listed below.
 
-Conventions inside every texture folder: `color.jpg` (sRGB), `normal.jpg` (OpenGL convention, +Y up), `roughness.jpg`, `ao.jpg`, `metalness.jpg`, `height.jpg` (linear). Only the maps the source provides are present.
+Conventions inside every texture folder: `color.webp` (sRGB), `normal.webp` (OpenGL convention, +Y up), `roughness.webp`, `ao.webp`, `metalness.webp`, `height.webp` (linear). Only the maps the source provides are present.
 
 Sets marked "1K (from 2K)" were downloaded at 2K and downscaled to 1024 px to keep the total under budget; re-download the 2K original from the source URL if more detail is needed.
 
@@ -49,7 +49,7 @@ What does exist (all CC0):
 - ambientCG photoscanned 3D models with UV-atlas textures: 3DBread001–013, 3DPastry001–003, 3DCake001, 3DCookie001; atlases CookieSet001/003 and FoodCrossSectionSet004/005 (sliced bread); materials Pizza001–004.
 - Poly Haven models: `croissant`, `hamburger_buns`, `carrot_cake`, `strawberry_chocolate_cake`; textures `flour` and `macro_flour`.
 
-Recommendation: build the cake surface procedurally (browning gradient, ring pattern and pale side band from `docs/reference.md` section 4) and use `cake_crumb_sponge/normal.jpg` or `bread_crust_atlas/normal.jpg` only as fine detail.
+Recommendation: build the cake surface procedurally (browning gradient, ring pattern and pale side band from `docs/reference.md` section 4) and use `cake_crumb_sponge/normal.webp` or `bread_crust_atlas/normal.webp` only as fine detail.
 
 ## Useful CC0 models not downloaded
 

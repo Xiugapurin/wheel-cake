@@ -1,146 +1,146 @@
 {
  "textures": {
   "aluminium_cast": [
-   "color.jpg",
-   "height.jpg",
-   "metalness.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "color.webp",
+   "height.webp",
+   "metalness.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "asphalt": [
-   "ao.jpg",
-   "color.jpg",
-   "height.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "ao.webp",
+   "color.webp",
+   "height.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "bread_crust_atlas": [
-   "ao.jpg",
-   "color.jpg",
-   "normal.jpg"
+   "ao.webp",
+   "color.webp",
+   "normal.webp"
   ],
   "cake_crumb_sponge": [
-   "ao.jpg",
-   "color.jpg",
-   "height.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "ao.webp",
+   "color.webp",
+   "height.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "canvas_fabric": [
-   "ao.jpg",
-   "color.jpg",
-   "height.jpg",
-   "metalness.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "ao.webp",
+   "color.webp",
+   "height.webp",
+   "metalness.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "cardboard": [
-   "color.jpg",
-   "height.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "color.webp",
+   "height.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "cast_iron": [
-   "color.jpg",
-   "height.jpg",
-   "metalness.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "color.webp",
+   "height.webp",
+   "metalness.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "copper_aged": [
-   "color.jpg",
-   "height.jpg",
-   "metalness.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "color.webp",
+   "height.webp",
+   "metalness.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "copper_clean": [
-   "color.jpg",
-   "height.jpg",
-   "metalness.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "color.webp",
+   "height.webp",
+   "metalness.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "kraft_paper": [
-   "color.jpg",
-   "height.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "color.webp",
+   "height.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "metal_scratched": [
-   "color.jpg",
-   "height.jpg",
-   "metalness.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "color.webp",
+   "height.webp",
+   "metalness.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "painted_metal": [
-   "color.jpg",
-   "height.jpg",
-   "metalness.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "color.webp",
+   "height.webp",
+   "metalness.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "painted_metal_rusty": [
-   "ao.jpg",
-   "color.jpg",
-   "height.jpg",
-   "metalness.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "ao.webp",
+   "color.webp",
+   "height.webp",
+   "metalness.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "pavement_pavers": [
-   "ao.jpg",
-   "color.jpg",
-   "height.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "ao.webp",
+   "color.webp",
+   "height.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "pavement_slabs": [
-   "ao.jpg",
-   "color.jpg",
-   "height.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "ao.webp",
+   "color.webp",
+   "height.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "plastic_red": [
-   "color.jpg",
-   "height.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "color.webp",
+   "height.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "rubber": [
-   "color.jpg",
-   "height.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "color.webp",
+   "height.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "stainless_brushed": [
-   "color.jpg",
-   "height.jpg",
-   "metalness.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "color.webp",
+   "height.webp",
+   "metalness.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "tarp_woven": [
-   "color.jpg",
-   "height.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "color.webp",
+   "height.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "wood_board": [
-   "ao.jpg",
-   "color.jpg",
-   "height.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "ao.webp",
+   "color.webp",
+   "height.webp",
+   "normal.webp",
+   "roughness.webp"
   ],
   "wood_planks": [
-   "ao.jpg",
-   "color.jpg",
-   "height.jpg",
-   "normal.jpg",
-   "roughness.jpg"
+   "ao.webp",
+   "color.webp",
+   "height.webp",
+   "normal.webp",
+   "roughness.webp"
   ]
  },
  "hdri": [

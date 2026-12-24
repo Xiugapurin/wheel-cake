@@ -34,6 +34,22 @@ const hold = async (keys, ms = 500) => {
 let checks = 0;
 const ok = (cond, label) => { checks++; assert.ok(cond, label); };
 
+// ---- on a phone ----
+{
+  const phone = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true })).newPage();
+  const fetched = [];
+  phone.on('request', (r) => fetched.push(new URL(r.url()).pathname));
+  await phone.goto(url, { waitUntil: 'networkidle' });
+  ok(await phone.getByText('請用電腦玩').isVisible(), 'a phone is told to use a computer');
+  ok(!fetched.some((p) => /\/(textures|hdri|audio)\/|\/main/.test(p)), `a phone downloads no game files: ${fetched}`);
+  await phone.screenshot({ path: `${prefix}-phone.png` });
+  await phone.getByRole('button', { name: '直接開始' }).tap();
+  await phone.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
+  ok(!(await phone.getByText('請用電腦玩').isVisible()), 'the note can be skipped');
+  await phone.context().close();
+}
+ok(!(await page.getByText('請用電腦玩').isVisible()), 'a computer goes straight into the game');
+
 // ---- view keys ----
 const turn = {};
 for (const k of ['w', 's', 'a', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
