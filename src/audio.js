@@ -3,6 +3,8 @@ const BASE = import.meta.env.BASE_URL + 'assets/audio/';
 const FADE_IN = Float32Array.from({ length: 32 }, (_, i) => Math.sin((i / 31) * Math.PI / 2));
 const FADE_OUT = Float32Array.from({ length: 32 }, (_, i) => Math.cos((i / 31) * Math.PI / 2));
 
+const OOZE_HALF = 2;               // ml/s of filling at which the ooze is at half level
+
 // Loops a recording by overlapping successive plays with equal-power fades, so the
 // seam never depends on the file's own start/end or on encoder padding.
 class Loop {
@@ -36,7 +38,7 @@ class Loop {
 export class Sound {
   constructor() {
     this.ctx = null; this.enabled = true;
-    this.sizzleLevel = 0; this.pourLevel = 0;
+    this.sizzleLevel = 0; this.pourLevel = 0; this.oozeFlow = 0;
     this.raw = { loops: {}, shots: {} };
     this.loops = {}; this.shots = {}; this.last = {};
     this.stats = { files: 0, decoded: 0, failed: [], played: {}, cut: null };
@@ -93,6 +95,7 @@ export class Sound {
     if (!this.ctx) return;
     this.loops.sizzle?.set(Math.min(1, this.sizzleLevel) * 0.55, 0.3);
     this.loops.pour?.set(this.pourLevel * 0.35, 0.06);
+    this.loops.ooze?.set(this.oozeFlow / (this.oozeFlow + OOZE_HALF) * 0.7, 0.15);
   }
 
   // Plays one variant, never the same one twice running, with slight pitch and level

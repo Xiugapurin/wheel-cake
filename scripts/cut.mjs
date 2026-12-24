@@ -75,6 +75,7 @@ const knifeInView = () => page.evaluate(() => {
   return false;
 });
 const heard = () => page.evaluate(() => window.__game.sound.stats.cut);
+const ooze = () => page.evaluate(() => ({ flow: window.__game.cutting.ooze.flow, level: window.__game.sound.loops.ooze.gain.gain.value }));
 const AFTER = [0.3, 1, 3, 8];
 
 // Clicks tray cake `i`, changes the view, picks up the knife, cuts, and samples the flow at fixed times after the halves open.
@@ -309,7 +310,7 @@ if (want('sound')) {
   console.log('cut sounds');
   const missed = await page.evaluate(() => window.__game.sound.stats.failed);
   check(!missed.length, `all sound files load (${missed})`);
-  for (const [crust, done, fillingMl] of [['raw', 0.3, 0], ['soft', 0.7, 15], ['golden', 1.0, 30], ['crusty', 1.35, 64], ['charred', 1.7, 100]]) {
+  for (const [crust, done, fillingMl, runs] of [['raw', 0.3, 0, true], ['soft', 0.7, 15, true], ['golden', 1.0, 30, true], ['crusty', 1.35, 64, false], ['charred', 1.7, 100, false]]) {
     const i = await spawn({ done, flavor: 'custard', fillingMl });
     await click(await page.evaluate((i) => { const c = window.__game.tray[i], p = c.group.position; return window.__game.worldScreen(p.x, p.y + c.h * 0.5, p.z); }, i));
     await waitFor((s) => s.cutting.stage === 'whole', `${crust} cake on the board`);
@@ -325,11 +326,16 @@ if (want('sound')) {
     check(s.crust === crust && s.layers.includes(crust), `doneness ${done} sounds ${crust} (${JSON.stringify(s)})`);
     check(s.layers.includes('wet') === fillingMl > 0, `wet layer only with filling (${JSON.stringify(s)})`);
     check(cracked === (s.crack > 0 ? 1 : 0), `the crust cracks only when crisp (${crust}: ${cracked})`);
+    const o = await ooze();
+    console.log(`  running ${o.flow.toFixed(2)} ml/s, heard at ${o.level.toFixed(3)}`);
+    check(runs ? o.flow > 0.05 && o.level > 0.01 : o.flow < 0.05 && o.level < 0.01, `what runs out is heard, and only that (${crust}: ${JSON.stringify(o)})`);
     await page.keyboard.press('z');
     await waitFor((s) => s.cutting.stage === 'empty', 'board eaten');
     await page.keyboard.press('Escape');
     await waitFor((s) => !s.cutting.viewing, 'left the view');
     await page.waitForTimeout(900);
+    const quiet = await page.waitForFunction(() => window.__game.sound.loops.ooze.gain.gain.value < 0.01, null, { timeout: 5000 }).then(() => true, () => false);
+    check(quiet, `the ooze falls silent once the cake is eaten (${crust}: ${JSON.stringify(await ooze())})`);
   }
   // Cakes with a part missing.
   const only = cutTexture({ shells: [], fillingMl: 20 }), one = cutTexture({ shells: [{ done: 1.4, fill: 0.8 }], fillingMl: 0 }), mixed = cutTexture({ shells: [{ done: 0.9, fill: 0.8 }, { done: 1.7, fill: 0.8 }], fillingMl: 200 });

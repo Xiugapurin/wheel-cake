@@ -427,7 +427,7 @@ export class Ooze {
     this.active = false; this.dirty = false;
     this.boardMesh.visible = false;
     this.halves = null; this.res = []; this.t = 0; this.exposure = 0; this.frame = 0; this.still = 0;
-    this.front = 0; this.info = null;
+    this.front = 0; this.reservoirFlow = 0; this.info = null;
   }
 
   // Starts a release. `halves`: the two half-cake groups (children of the board root) with
@@ -464,11 +464,13 @@ export class Ooze {
     for (const f of [this.board, ...this.faces]) f.clear();
     for (const m of this.faceMeshes) m.removeFromParent();
     for (const v of this.board.mat.uniforms.uFaceT.value) v.z = 0;
-    this.halves = null; this.res = []; this.active = false; this.dirty = false; this.front = 0; this.t = 0;
+    this.halves = null; this.res = []; this.active = false; this.dirty = false; this.front = 0; this.t = 0; this.reservoirFlow = 0;
     this.boardMesh.visible = false;
   }
 
   get flowing() { return this.active; }
+  // Millilitres a second leaving the cake.
+  get flow() { return this.active ? this.reservoirFlow * 1e6 : 0; }
 
   _placeHalves() {
     const u = this.board.mat.uniforms, v = new THREE.Vector3();

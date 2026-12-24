@@ -711,6 +711,7 @@ export class Game {
     this._poseTools(dt);
     this._updateFilling(dt);
     this.cutting.update(dt);
+    this.sound.oozeFlow = this.cutting.ooze.flow;
     this.sound.update();
     this._prompts();
     this._syncCursor();
