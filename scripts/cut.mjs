@@ -75,7 +75,7 @@ const knifeInView = () => page.evaluate(() => {
   return false;
 });
 const heard = () => page.evaluate(() => window.__game.sound.stats.cut);
-const ooze = () => page.evaluate(() => ({ flow: window.__game.cutting.ooze.flow, level: window.__game.sound.loops.ooze.gain.gain.value }));
+const ooze = () => page.evaluate(() => { const s = window.__game.sound; return { flow: window.__game.cutting.ooze.flow, time: s.ctx.currentTime - s.oozeFrom, level: s.loops.ooze.gain.gain.value }; });
 const AFTER = [0.3, 1, 3, 8];
 
 // Clicks tray cake `i`, changes the view, picks up the knife, cuts, and samples the flow at fixed times after the halves open.
@@ -329,12 +329,18 @@ if (want('sound')) {
     const o = await ooze();
     console.log(`  running ${o.flow.toFixed(2)} ml/s, heard at ${o.level.toFixed(3)}`);
     check(runs ? o.flow > 0.05 && o.level > 0.01 : o.flow < 0.05 && o.level < 0.01, `what runs out is heard, and only that (${crust}: ${JSON.stringify(o)})`);
+    if (crust === 'raw' || crust === 'golden') {
+      await page.waitForFunction(() => { const s = window.__game.sound; return s.ctx.currentTime - s.oozeFrom >= 2.3; }, null, { timeout: 20000 });
+      const late = await ooze();
+      console.log(`  after ${late.time.toFixed(1)} s running ${late.flow.toFixed(2)} ml/s, heard at ${late.level.toFixed(3)}`);
+      check(late.flow > 0.05 && late.level < 0.01, `two seconds of ooze are heard, however long it runs (${crust}: ${JSON.stringify(late)})`);
+    }
     await page.keyboard.press('z');
     await waitFor((s) => s.cutting.stage === 'empty', 'board eaten');
     await page.keyboard.press('Escape');
     await waitFor((s) => !s.cutting.viewing, 'left the view');
     await page.waitForTimeout(900);
-    const quiet = await page.waitForFunction(() => window.__game.sound.loops.ooze.gain.gain.value < 0.01, null, { timeout: 5000 }).then(() => true, () => false);
+    const quiet = await page.waitForFunction(() => window.__game.cutting.ooze.flow === 0 && window.__game.sound.loops.ooze.gain.gain.value < 0.01, null, { timeout: 5000 }).then(() => true, () => false);
     check(quiet, `the ooze falls silent once the cake is eaten (${crust}: ${JSON.stringify(await ooze())})`);
   }
   // Cakes with a part missing.
