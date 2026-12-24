@@ -64,7 +64,7 @@ export class CuttingStation {
     this.heading = 0;
     this.target = new THREE.Vector3().copy(this.center);
     this.landing = false;             // on its way back to the rest
-    this.cuts = 0; this.steamFor = 0; this.splashed = false;
+    this.cuts = 0; this.steamFor = 0;
     this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._v = new THREE.Vector3();
     this._plane = new THREE.Plane(UP, 0);
   }
@@ -382,7 +382,7 @@ export class CuttingStation {
       res, mask: cut.emit, areas: cut.areas, filling: info.filling, batter: info.batter, look,
     });
     it.res = res;
-    this.steamFor = 0; this.splashed = false;
+    this.steamFor = 0;
   }
 
   // Compiles the shaders that first appear mid-cut, so the cut itself does not hitch.
@@ -414,7 +414,6 @@ export class CuttingStation {
         this.steamFor -= dt;
         if (Math.random() < dt * 14 * it.info.heat) this.game.steam.emit(this.center.x, this.center.y + it.cake.h * 0.55, this.center.z, 0.9);
       }
-      if (!this.splashed && this.ooze.board.stats.volume > 1.5e-6) { this.splashed = true; this.game.sound.plop(); }
     }
     this.ooze.update(dt);
   }
