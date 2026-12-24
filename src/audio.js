@@ -92,7 +92,7 @@ export class Sound {
   update() {
     if (!this.ctx) return;
     this.loops.sizzle?.set(Math.min(1, this.sizzleLevel) * 0.55, 0.3);
-    this.loops.pour?.set(this.pourLevel * 0.5, 0.06);
+    this.loops.pour?.set(this.pourLevel * 0.35, 0.06);
   }
 
   // Plays one variant, never the same one twice running, with slight pitch and level
@@ -113,7 +113,7 @@ export class Sound {
 
   hiss() { this._shot('hiss', 0.7); }
   brush() { this._shot('brush', 0.8); }
-  plop() { this._shot('plop', 0.9); }
+  plop() { this._shot('plop', 0.6); }
   tick() { this._shot('tick', 0.5, 0.12); }
   thud() { this._shot('thud', 0.8); }
   // A cut, from cutTexture(): the crust giving under the edge, then the sawing stroke. The
@@ -122,7 +122,7 @@ export class Sound {
   cut(tex) {
     const layers = [];
     if (tex.crust && this._shot(`cut-${tex.crust}`, 0.85, 0.03)) layers.push(tex.crust);
-    if (tex.wet > 0 && this._shot('cut-wet', 0.9 * tex.wet, 0.03)) layers.push('wet');
+    if (tex.wet > 0 && this._shot('cut-wet', 0.6 * tex.wet, 0.03)) layers.push('wet');
     this.stats.cut = { ...tex, layers };
   }
   clink() { this._shot('clink', 0.5, 0.1); }

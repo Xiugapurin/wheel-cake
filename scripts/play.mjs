@@ -58,7 +58,7 @@ const calm = (t, label) => {
 // Turns the spoon over a cup and checks that what was on it is what arrived there.
 const deposit = async (i, label) => {
   const h = await hole(i); await page.mouse.move(h.x, h.y, { steps: 6 }); await page.waitForTimeout(150);
-  const a = await snap(); await page.evaluate(() => window.__track.start()); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(700); await settled(i);
+  const a = await snap(); await page.evaluate(() => window.__track.start()); await page.mouse.down(); await page.mouse.up(); await page.waitForFunction(() => !window.__game.tipping, null, { timeout: 15000 }); await page.waitForTimeout(700); await settled(i);
   calm(await page.evaluate(() => window.__track.stop()), label);
   const b = await snap(), got = b.holes[i].fillingMl - a.holes[i].fillingMl, all = (s) => s.spoonMl + s.dropsMl + s.goneMl + s.holes.reduce((m, h) => m + h.fillingMl + h.spillMl, 0), lost = all(a) - all(b);
   console.log(`  ${label}: spoon ${a.spoonMl} ml ${JSON.stringify(a.spoonFlavors)} → cup ${b.holes[i].fillingMl} ml ${JSON.stringify(b.holes[i].flavors)}, heap ${b.holes[i].heapMm} mm, beside it ${(a.spoonMl - got).toFixed(1)} ml`);

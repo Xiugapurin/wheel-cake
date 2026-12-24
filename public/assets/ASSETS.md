@@ -64,13 +64,13 @@ Files in `audio/`, listed in `audio/manifest.json`. Source audio is the Freesoun
 | `sizzle.mp3` | 534484 | pan fry1.wav | Vital_Sounds | https://freesound.org/people/Vital_Sounds/sounds/534484/ | CC0 1.0 | 4.00–20.00 s (16.00 s) |
 | `burner.mp3` | 352869 | Gas Flame | PotatokingXII | https://freesound.org/people/PotatokingXII/sounds/352869/ | CC0 1.0 | 26.00–38.00 s (12.00 s) |
 | `market.mp3` | 623986 | 2022-03-13-muzha-market-ambience-zoom-h5-clippy.wav | ilmari_freesound | https://freesound.org/people/ilmari_freesound/sounds/623986/ | CC0 1.0 | 140.00–181.00 s (41.00 s) |
-| `pour.mp3` | 505983 | Spilling thick liquid.wav | Perplessio | https://freesound.org/people/Perplessio/sounds/505983/ | CC0 1.0 | 1.60–5.60 s (4.00 s) |
+| `pour.mp3` | 117602 | Crepe Making | mefrancis13 | https://freesound.org/people/mefrancis13/sounds/117602/ | CC0 1.0 | 24.40–30.40 s (6.00 s), low rumble filtered out |
 | `hiss-1.mp3` | 540080 | Sizzler | magnuswaker | https://freesound.org/people/magnuswaker/sounds/540080/ | CC0 1.0 | 0.00–1.10 s (1.10 s) |
 | `hiss-2.mp3` | 235597 | Water_Sizzle_TwoDrops.wav | tcrocker68 | https://freesound.org/people/tcrocker68/sounds/235597/ | CC0 1.0 | 4.88–6.08 s (1.20 s) |
 | `hiss-3.mp3` | 167345 | droplet_sizzle.mp3 | willy_ineedthatapp_com | https://freesound.org/people/willy_ineedthatapp_com/sounds/167345/ | CC0 1.0 | 0.01–0.46 s (0.45 s) |
-| `plop-1.mp3` | 445109 | Mud Splat | Breviceps | https://freesound.org/people/Breviceps/sounds/445109/ | CC0 1.0 | 0.00–0.34 s (0.34 s) |
-| `plop-2.mp3` | 558578 | Blorp | Clagnar | https://freesound.org/people/Clagnar/sounds/558578/ | CC0 1.0 | 0.10–0.70 s (0.60 s) |
-| `plop-3.mp3` | 445117 | Cartoon Splat | Breviceps | https://freesound.org/people/Breviceps/sounds/445117/ | CC0 1.0 | 0.00–0.36 s (0.36 s) |
+| `plop-1.mp3` | 172489 | Punching Dough.flac | qubodup | https://freesound.org/people/qubodup/sounds/172489/ | CC0 1.0 | 3.14–3.46 s (0.32 s), lows only |
+| `plop-2.mp3` | 172489 | Punching Dough.flac | qubodup | https://freesound.org/people/qubodup/sounds/172489/ | CC0 1.0 | 5.09–5.41 s (0.32 s), lows only |
+| `plop-3.mp3` | 172489 | Punching Dough.flac | qubodup | https://freesound.org/people/qubodup/sounds/172489/ | CC0 1.0 | 8.99–9.31 s (0.32 s), lows only |
 | `thud-1.mp3` | 415231 | hot dog bun.wav | jimmyfisher | https://freesound.org/people/jimmyfisher/sounds/415231/ | CC0 1.0 | 0.26–0.74 s (0.48 s) |
 | `thud-2.mp3` | 415231 | hot dog bun.wav | jimmyfisher | https://freesound.org/people/jimmyfisher/sounds/415231/ | CC0 1.0 | 6.20–6.61 s (0.42 s) |
 | `thud-3.mp3` | 415231 | hot dog bun.wav | jimmyfisher | https://freesound.org/people/jimmyfisher/sounds/415231/ | CC0 1.0 | 7.24–7.52 s (0.29 s) |
@@ -80,8 +80,8 @@ Files in `audio/`, listed in `audio/manifest.json`. Source audio is the Freesoun
 | `clink-1.mp3` | 741353 | Metal Clank (Putting a Spoon into a Pan) | Mish7913 | https://freesound.org/people/Mish7913/sounds/741353/ | CC0 1.0 | 0.17–0.80 s (0.63 s) |
 | `clink-2.mp3` | 418520 | put_down_a_fork.wav | 14FPanskaKremenakova_Marie | https://freesound.org/people/14FPanskaKremenakova_Marie/sounds/418520/ | CC0 1.0 | 2.03–2.28 s (0.25 s) |
 | `clink-3.mp3` | 199454 | Utensil Hit FF383.aif | martinimeniscus | https://freesound.org/people/martinimeniscus/sounds/199454/ | CC0 1.0 | 0.64–0.90 s (0.27 s) |
-| `cut-raw-1.mp3` | 680447 | slime - squishing sounds | rubberduck9999 | https://freesound.org/people/rubberduck9999/sounds/680447/ | CC0 1.0 | 47.14–48.28 s (1.14 s) |
-| `cut-raw-2.mp3` | 680447 | slime - squishing sounds | rubberduck9999 | https://freesound.org/people/rubberduck9999/sounds/680447/ | CC0 1.0 | 59.30–60.44 s (1.14 s) |
+| `cut-raw-1.mp3` | 837964 | Wet Sourdough Starter Kneading | marlonnnnnn | https://freesound.org/people/marlonnnnnn/sounds/837964/ | CC0 1.0 | 12.07–13.21 s (1.14 s) |
+| `cut-raw-2.mp3` | 837964 | Wet Sourdough Starter Kneading | marlonnnnnn | https://freesound.org/people/marlonnnnnn/sounds/837964/ | CC0 1.0 | 18.85–19.99 s (1.14 s) |
 | `cut-soft-1.mp3` | 272223 | bread slice serrated knife cut and rip | spanrucker | https://freesound.org/people/spanrucker/sounds/272223/ | CC0 1.0 | 2.44–3.58 s (1.14 s) |
 | `cut-soft-2.mp3` | 142299 | bread slicing.wav | fryzu82 | https://freesound.org/people/fryzu82/sounds/142299/ | CC0 1.0 | 2.76–3.90 s (1.14 s) |
 | `cut-golden-1.mp3` | 476275 | cutting bread.wav | thomas_tamica | https://freesound.org/people/thomas_tamica/sounds/476275/ | CC0 1.0 | 9.10–10.24 s (1.14 s) |
@@ -93,8 +93,8 @@ Files in `audio/`, listed in `audio/manifest.json`. Source audio is the Freesoun
 | `cut-charred-1.mp3` (crunch, mixed in) | 443469 | Crisp Crunch.m4a | Yin_Yang_Jake007 | https://freesound.org/people/Yin_Yang_Jake007/sounds/443469/ | CC0 1.0 | 3.16–4.30 s (1.14 s) |
 | `cut-charred-2.mp3` (strokes) | 508053 | Knife Scraping Toast | ibiles1 | https://freesound.org/people/ibiles1/sounds/508053/ | CC0 1.0 | 13.43–14.57 s (1.14 s) |
 | `cut-charred-2.mp3` (crunch, mixed in) | 543462 | 200088_RossJuterbock_Breaking Crackerbread.wav | RossJuterbock | https://freesound.org/people/RossJuterbock/sounds/543462/ | CC0 1.0 | 14.89–16.03 s (1.14 s) |
-| `cut-wet-1.mp3` | 680447 | slime - squishing sounds | rubberduck9999 | https://freesound.org/people/rubberduck9999/sounds/680447/ | CC0 1.0 | 46.21–47.35 s (1.14 s) |
-| `cut-wet-2.mp3` | 538713 | Wet spaghetti being squashed FOODIngr.wav | JoshvanHansen | https://freesound.org/people/JoshvanHansen/sounds/538713/ | CC0 1.0 | 4.77–5.91 s (1.14 s) |
+| `cut-wet-1.mp3` | 837964 | Wet Sourdough Starter Kneading | marlonnnnnn | https://freesound.org/people/marlonnnnnn/sounds/837964/ | CC0 1.0 | 9.57–10.71 s (1.14 s) |
+| `cut-wet-2.mp3` | 837964 | Wet Sourdough Starter Kneading | marlonnnnnn | https://freesound.org/people/marlonnnnnn/sounds/837964/ | CC0 1.0 | 16.35–17.49 s (1.14 s) |
 | `crack-1.mp3` | 443469 | Crisp Crunch.m4a | Yin_Yang_Jake007 | https://freesound.org/people/Yin_Yang_Jake007/sounds/443469/ | CC0 1.0 | 0.59–0.95 s (0.36 s) |
 | `crack-2.mp3` | 543462 | 200088_RossJuterbock_Breaking Crackerbread.wav | RossJuterbock | https://freesound.org/people/RossJuterbock/sounds/543462/ | CC0 1.0 | 9.86–10.22 s (0.36 s) |
 | `brush-1.mp3` | 409608 | Pincel en lienzo | Pipe98x | https://freesound.org/people/Pipe98x/sounds/409608/ | CC0 1.0 | 0.70–1.27 s (0.57 s) |
@@ -102,4 +102,4 @@ Files in `audio/`, listed in `audio/manifest.json`. Source audio is the Freesoun
 | `eat-1.mp3` | 320675 | eating a croissant 01.wav | inbeeld | https://freesound.org/people/inbeeld/sounds/320675/ | CC0 1.0 | 0.35–1.25 s (0.90 s) |
 | `eat-2.mp3` | 365550 | Eating a sandwich.mp3 | Caitlin_100 | https://freesound.org/people/Caitlin_100/sounds/365550/ | CC0 1.0 | 1.40–2.40 s (1.00 s) |
 
-Stand-ins, since no closer CC0 recording was found: `pour.mp3` is a bucket of thick liquid spilt onto water (not batter), `cut-raw-*` and `cut-wet-1` are slime being squeezed and `cut-wet-2` is wet spaghetti being squashed (not batter or filling), `cut-charred-*` are a knife scraping toast mixed with a rice cracker or crackerbread breaking (not a burnt cake), `crack-*` are the same two crackers, `brush-*` are paint-brush strokes on canvas, `eat-*` are a croissant and a sandwich being eaten, `market.mp3` is a Taipei daytime traditional market (Muzha Market), not a night market.
+Stand-ins, since no closer CC0 recording was found: `plop-*` are fists landing in dough (not filling landing), `cut-raw-*` and `cut-wet-*` are wet sourdough starter being kneaded (not batter or filling being cut), `cut-charred-*` are a knife scraping toast mixed with a rice cracker or crackerbread breaking (not a burnt cake), `crack-*` are the same two crackers, `brush-*` are paint-brush strokes on canvas, `eat-*` are a croissant and a sandwich being eaten, `market.mp3` is a Taipei daytime traditional market (Muzha Market), not a night market.
