@@ -363,7 +363,7 @@ export class Shell {
     pile.group.position.set(0, this.height - 0.002, 0); pile.group.rotation.set(0, 0, 0);
     pile.sole = 0.002 - this.height;
   }
-  dispose() { this.crustMat.dispose(); this.batterMat.dispose(); this.top.geometry.dispose(); this.skirt?.geometry.dispose(); this.filling?.dispose(); }
+  dispose() { this.crustMat.dispose(); this.batterMat.dispose(); this.top.geometry.dispose(); this.skirt?.geometry.dispose(); this.filling?.dispose(); this.grains?.dispose(); }
 }
 
 // Filling lifted out of a cup with no batter under or over it: a cake without shells.
@@ -378,7 +378,7 @@ export class Bare {
   get height() { return 0; }
   setDone(d) { this.done = d; }
   setFilling(pile) { this.filling = pile; this.group.add(pile.group); pile.group.position.set(0, 0, 0); pile.group.rotation.set(0, 0, 0); pile.sole = 0; }
-  dispose() { this.filling?.dispose(); }
+  dispose() { this.filling?.dispose(); this.grains?.dispose(); }
 }
 
 export const CAKE_DIM = { R, H };

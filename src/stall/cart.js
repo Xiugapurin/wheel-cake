@@ -716,7 +716,7 @@ export function buildCart(ctx) {
       const p = g.attributes.position;
       for (let q = 0; q < p.count; q++) p.setY(q, p.getY(q) + (cf(p.getX(q) / w + 0.5, p.getZ(q) / d + 0.5 + k * 0.3) - 0.5) * 0.004);
       g.computeVertexNormals();
-      B.add(cloth, xf(g, [0.5 + off, yTop + 0.0042 + k * 0.0066, 0.105 + off], [0, 0.1 + yaw, 0]));
+      B.add(cloth, xf(g, [0.565 + off, yTop + 0.0042 + k * 0.0066, 0.105 + off], [0, 0.1 + yaw, 0]));
     });
   }
 

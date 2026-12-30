@@ -11,13 +11,14 @@ import { Drops, PlateSpill } from './filling/spills.js';
 import { HeightMap } from './clearance.js';
 import { runJobs } from './core/jobs.js';
 import { PourAim } from './pour.js';
+import { Spices } from './shop/spices.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const TOOL_KEYS = { 1: 'oil', 2: 'batter', 3: 'pick' };
 const POUR_RATE = 380;          // mm of batter per second at the centre of the stream
 
 export class Game {
-  constructor({ scene, camera, rig, dom, grill, toolset, steam, sound, tweens, pans, batter, cutting, store }) {
+  constructor({ M, scene, camera, rig, dom, grill, toolset, steam, sound, tweens, pans, batter, cutting, store }) {
     Object.assign(this, { scene, camera, rig, dom, grill, steam, sound, tweens, batter, cutting, store });
     this.tools = toolset.tools;
     this.proxies = toolset.proxies;
@@ -60,6 +61,7 @@ export class Game {
     this._buildStream();
     this.pourAim = new PourAim({ scene, center: gc, holes: this.holes, batter, stream: this.stream });
     this._buildTrayHit();
+    this.spices = new Spices(this, M);
     this._bind();
     cutting.attach(this);
   }
@@ -127,6 +129,8 @@ export class Game {
     if (this.ray.intersectObject(this.trayHit, false)[0]) out.tray = true;
     const rh = this.ray.intersectObjects(this.proxies.filter((m) => m.userData.tool !== this.tool && m.userData.tool !== 'fill'), false)[0];
     if (rh) out.tool = rh.object.userData.tool;
+    // The jars stand right in front of the tray and may cover the cakes on it.
+    if (rh && out.trayItem && this.spices.jars[out.tool]) { const c = out.trayItem; if (rh.distance < this.ray.ray.origin.distanceTo(c.group.position) - c.r) out.trayItem = null; }
     const ph = this.ray.intersectObjects(this.pans, true)[0];
     if (ph) { let o = ph.object; while (o && o.userData.pan === undefined) o = o.parent; out.pan = o ? o.userData.pan : -1; }
     return out;
@@ -176,6 +180,7 @@ export class Game {
       return this.scraping;
     }
     this._updateCursor();
+    if (this.spices.holding) return this.spices.press();
     if ((this.tool !== 'oil' && this.tool !== 'batter') || !this.overPlate) return false;
     this.acting = true;
     if (this.tool === 'oil') this.sound.brush();
@@ -689,7 +694,7 @@ export class Game {
       this._settleTray();
     });
   }
-  clearTray() { for (const c of [...this.tray]) if (!c.moving) this._retire(c); }
+  clearTray() { for (const c of [...this.tray]) if (!c.moving) this._retire(c); this.spices.clearPaper(); }
   _askClearTray() {
     this.rig.keys.clear();
     this.confirm.ask('回收展示台上的紅豆餅？', () => this.clearTray());
@@ -734,6 +739,7 @@ export class Game {
     this.batter.update(dt);
     this._cook(dt);
     this._poseTools(dt);
+    this.spices.update(dt);
     this._updateFilling(dt);
     this.cutting.update(dt);
     this.sound.oozeFlow = this.cutting.ooze.flow;
@@ -745,7 +751,7 @@ export class Game {
   // Everything fixed on the stall, as a height map the spoon is kept above.
   _bakeClearance() {
     const c = LAYOUT.counter, cp = LAYOUT.canopy;
-    const hide = [this.dyn, this.stream, this.steam.points, ...Object.values(this.tools).map((t) => t.holder)];
+    const hide = [this.dyn, this.stream, this.steam.points, ...Object.values(this.tools).filter((t) => !t.standing).map((t) => t.holder)];
     for (const p of this.pans) hide.push(p.userData.scoop.fill, p.userData.scoop.chunks);
     const columns = [];
     for (const x of cp.postX) for (const z of cp.postZ) columns.push([x, z, 0.03]);
@@ -828,6 +834,7 @@ export class Game {
     const q = new THREE.Quaternion(), target = new THREE.Vector3();
     for (const t of Object.values(this.tools)) {
       if (t.id === 'fill' && (this.tool === 'fill' || this.spoonRig.active)) { this._poseSpoon(dt); continue; }
+      if (t.pose) { t.pose(dt, t.id === this.tool); continue; }
       if (t.id !== this.tool) {
         t.holder.position.lerp(t.rest.pos, sRest);
         q.setFromEuler(t.rest.rot); t.holder.quaternion.slerp(q, sRest);
@@ -916,7 +923,7 @@ export class Game {
     P.push({ gap: true }, { keys: ['W', 'A', 'S', 'D'], text: '移動' });
     if (!scoop && this.rig.turned) P.push({ keys: ['R'], text: '回正' });
     this.prompts.set(P);
-    this.badge.set(scoop ? '長按拖曳挖餡' : null);
+    this.badge.set(scoop ? '長按拖曳挖餡' : this.spices.holding ? '在盤子上長按拖曳撒佐料' : null);
   }
 
   // ---------- helpers for automated checks ----------

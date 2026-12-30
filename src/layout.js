@@ -34,6 +34,8 @@ export const LAYOUT = {
   // Cutting board in front of the vendor (center.y is its top surface) and the knife lying beside it.
   board: { center: [0.235, 0.822, 0.285], w: 0.28, d: 0.2, thick: 0.022 },
   knife: [0.418, 0.8, 0.285],
+  // Spice jars in a row in front of the tray, in the order of the shop's list.
+  spices: { x: [0.281, 0.329, 0.377, 0.425], z: 0.088, r: 0.0175, h: 0.066 },
   // Heat lamp hangs over the tray; nothing solid may sit lower than clearY above the tray
   // or between the tray and the grill, because cakes fly across in an arc.
   lamp: { pos: [0.52, 1.38, -0.17], clearY: 1.22 },

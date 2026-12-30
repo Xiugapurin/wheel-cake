@@ -175,7 +175,7 @@ batter.setBubbleTexture(initCakeAssets().tex.bubble);
 const cutting = new CuttingStation({ M, scene, renderer });
 const store = new Store();
 followPaint(store);
-const game = new Game({ scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting, store });
+const game = new Game({ M, scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting, store });
 if (fingers) game.touch = new Touch(game, hud);
 
 // Trade resolution for frame rate: step the pixel ratio down when frames run long
