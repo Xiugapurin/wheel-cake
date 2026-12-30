@@ -70,5 +70,5 @@ URL parameters:
 - Comments explain only a non-obvious *why* (a hidden constraint, an invariant, a counter-intuitive choice). No comments that restate the code, narrate history ("used to", "changed to") or cite who asked for something.
 - A phone or tablet (`pointer: coarse`) runs the same game through `src/touch/`. Anything new that is done with a key or by hovering needs a button there, and new input goes through `Game._press`, `_click` or `_use` so that both work.
 - In-game text is Traditional Chinese (Taiwan). The cake is 紅豆餅 everywhere in the game.
-- The game has no customers, orders, timers or fail states; keep it that way.
+- Customers come one at a time and wait for as long as it takes: no timers and no way to lose. The purse stops at zero.
 - Sizes and positions shared between modules live in `src/layout.js` and `src/config.js`; don't duplicate the numbers.

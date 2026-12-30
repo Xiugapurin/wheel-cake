@@ -24,6 +24,7 @@ import { LAYOUT } from './layout.js';
 import { GRILL } from './config.js';
 import { jobStats } from './core/jobs.js';
 import { skinStats } from './filling/pile.js';
+import { Store } from './shop/store.js';
 
 const canvas = document.getElementById('c');
 const params = new URLSearchParams(location.search);
@@ -171,7 +172,8 @@ const sound = new Sound();
 const batter = new Batter(renderer, grill.root);
 batter.setBubbleTexture(initCakeAssets().tex.bubble);
 const cutting = new CuttingStation({ M, scene, renderer });
-const game = new Game({ scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting });
+const store = new Store();
+const game = new Game({ scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting, store });
 if (fingers) game.touch = new Touch(game, hud);
 
 // Trade resolution for frame rate: step the pixel ratio down when frames run long

@@ -17,8 +17,8 @@ const TOOL_KEYS = { 1: 'oil', 2: 'batter', 3: 'pick' };
 const POUR_RATE = 380;          // mm of batter per second at the centre of the stream
 
 export class Game {
-  constructor({ scene, camera, rig, dom, grill, toolset, steam, sound, tweens, pans, batter, cutting }) {
-    Object.assign(this, { scene, camera, rig, dom, grill, steam, sound, tweens, batter, cutting });
+  constructor({ scene, camera, rig, dom, grill, toolset, steam, sound, tweens, pans, batter, cutting, store }) {
+    Object.assign(this, { scene, camera, rig, dom, grill, steam, sound, tweens, batter, cutting, store });
     this.tools = toolset.tools;
     this.proxies = toolset.proxies;
     this.pans = pans ?? [];
