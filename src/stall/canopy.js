@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYOUT } from '../layout.js';
 import { pbr, worldUV, canvasTex } from '../core/materials.js';
+import { dye } from '../shop/paint.js';
 
 const HEI = '"PingFang TC","Heiti TC","Noto Sans TC",sans-serif';
 const KAI = '"Kaiti TC","BiauKai","DFKai-SB",serif';
@@ -471,7 +472,7 @@ export function buildCanopy(ctx) {
     m.color.set(0xffffff);
     // stands in for lamp light soaking through the thin PVC weave
     m.emissive = new THREE.Color(0xffb27a); m.emissiveMap = map; m.emissiveIntensity = 0.16;
-    return m;
+    return dye('awning', m);
   };
   const roofTex = roofTexture();
   const roof = new THREE.Mesh(roofGeo, clothMat(roofTex, 90, 58));
