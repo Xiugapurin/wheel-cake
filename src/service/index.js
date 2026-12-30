@@ -38,9 +38,12 @@ export class Service {
     this.sounds = new ServiceSounds(game.sound);
     this.bag = this.bags[0]; this.bag.group.visible = true;
     this.bagReady = false;
-    this.bag.unfold(game.tweens, () => { this.bagReady = true; });
+    // Every later bag stands just where this one does, so the height map is right for all of them.
+    this.bag.unfold(game.tweens, () => { this.bagReady = true; game.clearance = null; });
     game.addHoverProbe((ray) => (!game.tool && game.mode === 'grill' && this.bag.count && this._bagHit(ray) !== null ? true : null));
   }
+  // Cakes that look out over the rim, as an upright cylinder (see Game._standing).
+  get standing() { const { at: [x, y, z], w } = LAYOUT.bag; return this.bagReady && this.bag.count > 3 ? [{ x, z, r: w / 2, top: y + this.bag.top }] : []; }
   // What moves about and must not end up in the height map of the stall.
   get movable() { return [...this.bags.filter((b) => b !== this.bag).map((b) => b.group), ...[...this.animals.ready.values()].map((m) => m.group), this.coins.mesh]; }
 
@@ -95,11 +98,7 @@ export class Service {
     g.tray.splice(at, 1);
     g._settleTray();
     this.sounds.rustle();
-    this.bag.take(cake, g.tweens, () => {
-      this.sounds.rustle();
-      // The lower three stay under the rim, which the height map has already.
-      if (this.bag.count > 3) g.clearance = null;
-    });
+    this.bag.take(cake, g.tweens, () => this.sounds.rustle());
   }
   pourBack() {
     if (!this.canPour) return;
@@ -113,7 +112,7 @@ export class Service {
       g.tweens.add(0.5, (k) => c.group.scale.setScalar(s + (1 - s) * k));
     }
     const full = this.bag.full, bag = this.bag;
-    g.tweens.add(0.35, (k) => bag.shape(full * (1 - k)), () => { g.clearance = null; });
+    g.tweens.add(0.35, (k) => bag.shape(full * (1 - k)));
   }
   handOver() {
     if (!this.canHand) return;
@@ -148,7 +147,7 @@ export class Service {
     this.given = this.bag;
     this.bag = this.bags.find((b) => b !== this.given);
     this.bag.group.visible = true;
-    this.bag.unfold(g.tweens, () => { this.bagReady = true; g.clearance = null; });
+    this.bag.unfold(g.tweens, () => { this.bagReady = true; });
   }
   _judge() {
     const { result: r, guest, store } = this;

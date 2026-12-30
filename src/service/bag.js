@@ -84,6 +84,7 @@ export class PaperBag {
     this.landed = 0; this.full = 0; this.shape(0);
   }
   get count() { return this.cakes.length; }
+  get top() { return SLOT.y[1] + SLOT.r + 0.004; }
   get isFull() { return this.cakes.length >= SERVICE.bagHolds; }
   // Nothing is still on its way in or out.
   get still() { return this.landed === this.cakes.length; }

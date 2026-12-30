@@ -890,7 +890,7 @@ export class Game {
   // Every cake and heap on the grill and the display plate, as an upright cylinder; with `spills`
   // also the filling that lies on the grill plate itself.
   _standing(spills = false) {
-    const out = this.tray.map((c) => ({ x: c.x, z: c.z, r: c.r, top: c.y + c.h }));
+    const out = [...this.tray.map((c) => ({ x: c.x, z: c.z, r: c.r, top: c.y + c.h })), ...this.service.standing];
     for (const h of this.holes) {
       if (spills && h.spill) out.push({ x: h.pos.x, z: h.pos.z, r: h.spill.reach, top: this.plateY + h.spill.top });
       const s = h.shell, pile = s ? s.filling : h.filling;
