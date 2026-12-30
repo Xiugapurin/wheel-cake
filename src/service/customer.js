@@ -136,7 +136,7 @@ export class Customer {
 
     let hop = 0, nod = 0, look = 0, tilt = 0, lean = 0, twist = 0;
     if (act === 'happy') {
-      const n = t / 0.4; hop = n < 3 ? Math.abs(Math.sin(n * Math.PI)) * 0.036 * (1 - n * 0.2) : 0;
+      const n = t / 0.4; hop = n < 3 ? Math.abs(Math.sin(n * Math.PI)) * 0.032 * (1 - n * 0.2) : 0;
       tilt = 0.07 * Math.sin(t * 5.2) * smoothstep(t, 0, 0.3); nod = -0.04;
     } else if (act === 'normal') {
       nod = 0.13 * Math.max(0, Math.sin(Math.min(t, 1.3) / 1.3 * Math.PI * 2)); tilt = 0.05 * smoothstep(t, 0.2, 0.7);
