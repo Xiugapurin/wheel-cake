@@ -12,6 +12,7 @@ export const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) 
 export const spot = (x, y, cx, cy, rx, ry, soft = 0.18) => 1 - step(1 - soft, 1 + soft, Math.hypot((x - cx) / rx, (y - cy) / ry));
 
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+export { smin };
 function ellipsoid(x, y, z, r) {
   const k0 = Math.hypot(x / r[0], y / r[1], z / r[2]), k1 = Math.hypot(x / (r[0] * r[0]), y / (r[1] * r[1]), z / (r[2] * r[2]));
   return k1 < 1e-9 ? -Math.min(...r) : k0 * (k0 - 1) / k1;
@@ -93,14 +94,30 @@ export class Skin {
 
   // Rounded limb along a curve; r(t) is its radius
   *limb(pts, r, nu, nv, tile, paint) {
-    const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), up = new THREE.Vector3(0, 0, 1);
+    const curve = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), turns = 48, { normals } = curve.computeFrenetFrames(turns); // carried along, so a curl never flips the ring
     return yield* this.surface(nu, nv, tile, (u, v) => {
       const cap = 0.22, t = clamp((v - cap) / (1 - 2 * cap)), e = v < cap ? (1 - v / cap) : v > 1 - cap ? (v - 1 + cap) / cap : 0, s = v < cap ? -1 : 1;
-      const p = curve.getPointAt(t), d = curve.getTangentAt(t), R = r(t), x = new THREE.Vector3().crossVectors(d, up);
-      if (x.lengthSq() < 1e-4) x.set(1, 0, 0); x.normalize();
+      const p = curve.getPointAt(t), d = curve.getTangentAt(t), R = r(t), i = Math.min(Math.floor(t * turns), turns - 1), x = normals[i].clone().lerp(normals[i + 1], t * turns - i);
+      x.addScaledVector(d, -x.dot(d)).normalize();
       const y = new THREE.Vector3().crossVectors(x, d), a = u * Math.PI * 2, q = R * Math.cos(e * Math.PI / 2);
       p.addScaledVector(d, s * R * Math.sin(e * Math.PI / 2)).addScaledVector(x, Math.cos(a) * q).addScaledVector(y, Math.sin(a) * q);
       return [p.x, p.y, p.z];
+    }, paint);
+  }
+
+  // One closed skin hanging from the origin down -y, its rings spread evenly along the outline.
+  // `cuts` are heights that need a ring of their own, for a cuff.
+  *hanging(f, low, cuts, nu, nv, tile, paint) {
+    const end = (sign, from) => { let a = 0, b = from; for (let i = 0; i < 16; i++) { const m = (a + b) / 2; if (f(0, m, 0) > 0) b = m; else a = m; } return a - sign * 1e-5; };
+    const top = end(1, 0.2), bottom = end(-1, low), n = 72, ys = [], run = [0], wide = (y) => (hit(f, [0, y, 0], [1, 0, 0], 0.13) + hit(f, [0, y, 0], [0, 0, 1], 0.13)) / 2;
+    for (let i = 0; i <= n; i++) ys.push((top + bottom) / 2 + (top - bottom) / 2 * Math.cos(i / n * Math.PI));
+    const w = ys.map(wide); w[0] = w[n] = 0; yield;
+    for (let i = 1; i <= n; i++) run.push(run[i - 1] + Math.hypot(ys[i] - ys[i - 1], w[i] - w[i - 1]));
+    const rings = Array.from({ length: nv + 1 }, (_, j) => { const at = j / nv * run[n]; let i = 1; while (i < n && run[i] < at) i++; return ys[i - 1] + (ys[i] - ys[i - 1]) * (at - run[i - 1]) / (run[i] - run[i - 1]); });
+    for (const y of cuts) { let k = 1; for (let j = 1; j < nv; j++) if (Math.abs(rings[j] - y) < Math.abs(rings[k] - y)) k = j; rings[k] = y; }
+    return yield* this.surface(nu, nv, tile, (u, v) => {
+      const j = Math.round(v * nv), y = rings[j], a = (u - 0.5) * Math.PI * 2, d = [Math.sin(a), 0, Math.cos(a)], q = j === 0 || j === nv ? 0 : hit(f, [0, y, 0], d, 0.13);
+      return [d[0] * q, y, d[2] * q];
     }, paint);
   }
 

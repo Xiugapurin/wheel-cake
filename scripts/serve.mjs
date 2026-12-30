@@ -1,23 +1,25 @@
 // Serves customers through real mouse and keyboard input, one for each way it can end, and checks
 // what the tray, the bag, the ticket and the purse do on the way. Parts, each from a fresh page:
 //   choices  the popover at a cake, filling the bag to the brim, pouring it back, clearing the tray
-//   glass    every animal taking the bag in every mood: nothing goes through the pane, step by step
+//   glass    every animal in every mood, step by step: nothing goes through the pane or a body, the bag
+//            stays in the paws, feet do not slide (KINDS=cat,pig to pick)
+//   heads    every animal in the view the game starts with, on two screens: the whole head in the picture
 //   sales    happy, half pleased, upset with and without money to pay for it, open and mixed cakes
 // Usage: URL=http://127.0.0.1:5183/?shot=1 node scripts/serve.mjs [outPrefix]   (ONLY=choices,glass)
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
-import { choose } from './measure.mjs';
+import { choose, heads, checkHeads } from './measure.mjs';
 
 const prefix = process.argv[2] ?? 'shots/serve';
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
-const parts = (process.env.ONLY ?? 'choices,glass,sales').split(',');
+const parts = (process.env.ONLY ?? 'choices,glass,heads,sales').split(',');
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const errors = [];
 let checks = 0;
 const ok = (cond, label) => { checks++; assert.ok(cond, label); };
 
-async function open() {
-  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+async function open(width = 1440, height = 900) {
+  const page = await (await browser.newContext({ viewport: { width, height } })).newPage();
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice(0, 500)); });
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   await page.goto(url);
@@ -107,51 +109,113 @@ if (parts.includes('choices')) {
 if (parts.includes('glass')) {
   const { page, G } = await open();
   await page.waitForFunction(() => window.__game.service.state === 'waiting');
-  // Runs the game's own steps without drawing, and holds every vertex against the pane and its rail.
-  const rows = await G(async () => {
-    const d = window.__dbg, g = window.__game, s = d.service, T = d.THREE, v = new T.Vector3(), TOP = 1.18, NEAR = -0.396, FAR = -0.426, rows = [];
+  // Runs the game's own steps without drawing, and holds what the picture would show, skinned
+  // arms included, against the pane and its rail, against head and belly, and against the ground.
+  const rows = await G(async (kinds) => {
+    const d = window.__dbg, g = window.__game, s = d.service, T = d.THREE, v = new T.Vector3(), w = new T.Vector3(), TOP = 1.18, NEAR = -0.396, FAR = -0.426, DT = 1 / 60, rows = [];
     s.pace = 1;
-    const step = () => { g.tweens.update(1 / 60); s.update(1 / 60); };
-    const each = (root, fn) => { root.updateWorldMatrix(true, true); root.traverse((o) => { const p = o.isMesh && o.material.visible ? o.geometry.attributes.position : null; if (p) for (let i = 0; i < p.count; i += 2) fn(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld), o); }); };
-    const part = (o) => { for (; o; o = o.parent) for (const [k, list] of Object.entries({ arm: s.guest.arms, leg: s.guest.legs, ear: s.guest.ears, head: [s.guest.head], tail: [s.guest.tail], bag: [{ o: s.guest.hold }] })) if (list.some((j) => j?.o === o)) return k; return 'body'; };
+    const step = () => { g.tweens.update(DT); s.update(DT); };
     const run = (state) => { for (let i = 0; i < 3000 && s.state !== state; i++) step(); return s.state === state; };
+    // three bends a skin by a matrix that only updateMatrixWorld brings up to date.
+    const root = (o) => { o.updateWorldMatrix(true, false); o.updateMatrixWorld(true); };
+    const each = (o, fn, every = 2) => { root(o); o.traverse((o) => { if (!o.isMesh || !o.material.visible) return; const n = o.geometry.attributes.position.count; for (let i = 0; i < n; i += every) fn(o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld), o, i); }); };
+    const part = (guest, o) => { for (; o; o = o.parent) for (const [k, list] of Object.entries({ arm: guest.arms, leg: guest.legs, ear: guest.ears, head: [guest.head], tail: [guest.tail], bag: [{ o: guest.hold }] })) if (list.some((j) => j?.o === o)) return k; return 'body'; };
     g._updateFilling = () => {};
-    const kinds = [...s.kinds];
-    for (const kind of kinds) for (const mood of ['happy', 'normal', 'upset']) {
+    const ray = new T.Raycaster(), hits = [];
+    // How deep a point is inside a round mesh, seen from its middle.
+    const inside = (mesh, middle, p) => { w.subVectors(p, middle); const far = w.length(); ray.set(middle, w.normalize()); ray.near = 0; ray.far = 1; hits.length = 0; mesh.raycast(ray, hits); return hits.length ? Math.max(...hits.map((h) => h.distance)) - far : -1; };
+    for (const kind of kinds ?? [...s.kinds]) for (const mood of ['happy', 'normal', 'upset']) {
       await new Promise((r) => setTimeout(r));
       if (s.state === 'waiting') s.guest.leave(), s.state = 'leaving', s.t = 0;
       if (!run('away')) throw new Error('nobody leaves');
       if (!s.animals.ready.has(kind)) await s.animals.now(kind);
+      g.store.earn(200 - g.store.coins);
       s.setOrder({ kind, lines: [{ flavor: 'redbean', n: 5 }], band: 'golden' });
-      if (!run('waiting')) throw new Error(`${kind} does not come`);
+      if (!run('coming')) throw new Error(`${kind} does not come`);
+      const guest = s.guest, { group } = guest, skin = (root) => root.getObjectsByProperty('isMesh', true).filter((o) => o.material.map).sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count)[0];
+      // The rays start inside, so back faces have to count.
+      const shell = (o) => { const m = new T.Mesh(o.geometry, new T.MeshBasicMaterial({ side: T.DoubleSide })); m.matrixWorld = o.matrixWorld; return m; };
+      const solid = [[shell(skin(guest.head.o)), guest.head.o, guest.skull, 'head'], [shell(skin(group.children[0])), group, guest.body, 'belly']];
+      const row = { kind: s.kind, mood, frames: 0, glass: Infinity, bag: Infinity, coin: Infinity, head: -1, belly: -1, squash: -1, held: 0, slip: 0, way: 0, jump: 0 };
+      const max = (k, x, at) => { if (x > row[k]) { row[k] = x; row[`${k}At`] = `${at} in ${guest.act} at ${guest.since.toFixed(2)} s`; } };
+      const paws = guest.arms.map((a) => { const o = a.o.children.find((c) => c.isSkinnedMesh), { skinIndex: I, skinWeight: W } = o.geometry.attributes, list = []; for (let i = 0; i < I.count; i++) if (W.getZ(i) > 0.9) list.push(i); return { o, list, was: null }; });
+      let soles = new Map(), last = null, bag = null, coins = 0;
+      const look = () => {
+        row.frames++;
+        const now = new Map(), { floor } = guest;
+        root(group); const back = solid.map(([, frame]) => frame.matrixWorld.clone().invert());
+        each(group, (p, o, i) => {
+          if (p.y < TOP && p.y > 0.8 && FAR - p.z < row.glass) { row.glass = FAR - p.z; row.at = `${guest.act} ${guest.since.toFixed(2)} s, ${part(guest, o)}`; }
+          if (!guest.air && p.y < floor + 0.0015 && part(guest, o) === 'leg') now.set(o.uuid + i, p.clone());
+        });
+        // What touches the ground now and did a moment ago has not moved.
+        for (const leg of guest.legs) { let least = Infinity; leg.o.traverse((o) => { for (const [k, p] of now) if (k.startsWith(o.uuid) && soles.has(k)) least = Math.min(least, Math.hypot(p.x - soles.get(k).x, p.z - soles.get(k).z)); }); if (least < Infinity) row.slip += least; }
+        if (last) row.way += Math.hypot(group.position.x - last.x, group.position.z - last.z); last = group.position.clone();
+        soles = now;
+        for (const q of paws) {
+          const at = new T.Vector3(), worst = solid.map(() => [-1, null]);
+          for (const i of q.list) {
+            q.o.getVertexPosition(i, v).applyMatrix4(q.o.matrixWorld); at.add(v);
+            solid.forEach(([, , hull], k) => { const x = hull.depth(w.copy(v).applyMatrix4(back[k])); if (x > worst[k][0]) worst[k] = [x, v.clone()]; });
+          }
+          worst.forEach(([x, p], k) => { if (x > -0.005) max(solid[k][3], inside(solid[k][0], solid[k][1].localToWorld(solid[k][2].middle.clone()), p), 'a paw'); });
+          at.divideScalar(q.list.length);
+          if (q.was) max('jump', at.distanceTo(q.was) / DT, 'paw');
+          q.was = at;
+        }
+        if (bag) {
+          let lo = Infinity, hi = -Infinity;
+          each(bag.group, (p) => {
+            if (p.y < TOP) { lo = Math.min(lo, p.z); hi = Math.max(hi, p.z); }
+            solid.forEach(([, , hull, name], k) => max('squash', hull.depth(w.copy(p).applyMatrix4(back[k])), `${name} by the bag`));
+          }, 3);
+          if (hi > -Infinity) row.bag = Math.min(row.bag, Math.max(lo - NEAR, FAR - hi));
+          // The nearest part of each paw to the paper, for those that hold it.
+          if (guest.holding && (s.state !== 'taking')) paws.forEach((q, k) => { if (k === 0 && guest.since < 2.9 && s.state === 'judging' || k === 1 && s.state === 'judging' && s.result.mood === 'happy' && guest.since < 3.4) return; let near = Infinity; for (const i of q.list) { q.o.getVertexPosition(i, v).applyMatrix4(q.o.matrixWorld); bag.group.worldToLocal(v); near = Math.min(near, Math.hypot(Math.max(0, Math.abs(v.x) - 0.069), Math.max(0, Math.abs(v.z) - 0.045), Math.max(0, v.y - 0.138, -v.y))); } max('held', near, `paw ${k}`); });
+        }
+        const m = s.coins.mesh, o = new T.Object3D(), hand = guest.handPoint(new T.Vector3());
+        for (let i = 0; i < m.count; i++) {
+          m.getMatrixAt(i, o.matrix); v.setFromMatrixPosition(o.matrix); if (Math.hypot(...o.matrix.elements.slice(0, 3)) < 0.1) continue;
+          coins = Math.max(coins, m.count);
+          if (v.z < NEAR && v.z > FAR) row.coin = Math.min(row.coin, v.y - TOP);
+          solid.forEach(([, , hull, name], k) => max('squash', hull.depth(w.copy(v).applyMatrix4(back[k])), `${name} by a coin`));
+          if (v.z < -0.5) row.near = Math.min(row.near ?? Infinity, v.distanceTo(hand));
+        }
+      };
+      while (s.state !== 'waiting') { step(); look(); }
       for (let k = 0; k < 5; k++) d.spawnCake({ flavor: mood === 'upset' ? 'taro' : 'redbean', fillingMl: 50, done: mood === 'normal' ? 1.8 : 1 });
       for (let i = 0; i < 60; i++) step();
       for (const c of [...g.tray]) s.put(c);
       for (let i = 0; i < 90; i++) step();
-      const row = { kind: s.kind, mood, frames: 0, paw: Infinity, bag: Infinity, coin: Infinity, raised: 0, held: 0 };
-      const bag = s.bag; s.handOver();
-      while (s.state !== 'leaving' || s.t < 1) {
-        step(); row.frames++;
-        each(s.guest.group, (p, o) => { if (p.y < TOP && p.y > 0.8 && FAR - p.z < row.paw) { row.paw = FAR - p.z; row.at = `${s.guest.act} ${s.guest.since.toFixed(2)} s, ${part(o)}`; } });
-        let lo = Infinity, hi = -Infinity;
-        each(bag.group, (p) => { if (p.y < TOP) { lo = Math.min(lo, p.z); hi = Math.max(hi, p.z); } });
-        if (hi > -Infinity) row.bag = Math.min(row.bag, Math.max(lo - NEAR, FAR - hi));
-        const up = s.guest.arms.map((a) => a.hand.getWorldPosition(new T.Vector3()));
-        if (s.state === 'taking') row.raised = Math.max(row.raised, Math.min(...s.guest.arms.map((a, i) => up[i].y - a.o.getWorldPosition(v).y)));
-        if (s.state === 'peeking' && s.t > 1) row.held = Math.max(...up.map((h) => h.distanceTo(bag.group.localToWorld(v.set(0, 0.05, 0)))));
-        for (const o = new T.Object3D(), m = s.coins.mesh, i = { n: 0 }; i.n < m.count; i.n++) { m.getMatrixAt(i.n, o.matrix); v.setFromMatrixPosition(o.matrix); if (v.z < NEAR && v.z > FAR && o.matrix.elements[5] !== 0) row.coin = Math.min(row.coin, v.y - TOP); }
-      }
-      row.said = s.result.mood; rows.push(row);
+      bag = s.bag; soles = new Map(); last = null; for (const q of paws) q.was = null;
+      s.handOver();
+      while (s.state !== 'leaving' || group.position.x > -1.2) { step(); look(); }
+      row.said = s.result.mood; row.coins = coins; rows.push(row);
     }
     return rows;
-  });
-  for (const r of rows) console.log(`  ${r.kind.padEnd(9)}${r.mood.padEnd(7)}${r.frames} steps: animal ${(r.paw * 1000).toFixed(0)} mm behind the glass (${r.at}), bag ${(r.bag * 1000).toFixed(0)} mm clear, coins ${(r.coin * 1000).toFixed(0)} mm over it, paws raised ${(r.raised * 1000).toFixed(0)} mm over the shoulders, then ${(r.held * 1000).toFixed(0)} mm from the middle of the bag`);
+  }, process.env.KINDS?.split(',') ?? null);
+  const mm = (x) => (x * 1000).toFixed(0);
+  for (const r of rows) console.log(`  ${r.kind.padEnd(9)}${r.mood.padEnd(7)}${r.frames} steps: animal ${mm(r.glass)} mm behind the glass (${r.at}), bag ${mm(r.bag)}, ${r.coins} coins ${mm(r.coin)} over it and ${mm(r.near)} from the paw; paws ${mm(r.belly)} into the belly (${r.bellyAt ?? 'never near'}) and ${mm(r.head)} into the head (${r.headAt ?? 'never near'}), bag or coin ${mm(r.squash)} (${r.squashAt}); ${mm(r.held)} between paw and paper (${r.heldAt ?? 'always touching'}); feet slide ${mm(r.slip / r.way / 2)} mm a metre; paws up to ${r.jump.toFixed(1)} m/s (${r.jumpAt})`);
   ok(rows.length === 3 * new Set(rows.map((r) => r.kind)).size && rows.length >= 3, 'everyone came in every mood');
   for (const r of rows) {
     ok(r.said === r.mood, `${r.kind}: ${r.mood} (${r.said})`);
-    ok(r.paw > 0 && r.bag > 0 && r.coin > 0.002, `${r.kind}, ${r.mood}: nothing goes through the glass (${JSON.stringify(r)})`);
-    ok(r.raised > 0.05 && r.held < 0.18, `${r.kind}: raises both paws to the bag and holds it between them (${JSON.stringify(r)})`);
+    const all = `(${JSON.stringify(r)})`, who = `${r.kind}, ${r.mood}`;
+    ok(r.glass > 0 && r.bag > 0 && r.coin > 0.014, `${who}: nothing goes through the glass ${all}`);
+    // Bellies are soft: a paw may rest in the fur, with its middle outside.
+    ok(r.belly < 0.03 && r.head < 0.008, `${who}: no paw goes into belly or head ${all}`);
+    ok(r.squash < 0.014, `${who}: neither do the bag and the coins ${all}`);
+    ok(r.held < 0.01, `${who}: both paws are at the bag whenever they have nothing else to do ${all}`);
+    ok(r.coins > 0 && r.near < 0.01, `${who}: money leaves from or comes to an open paw ${all}`);
+    ok(r.slip / r.way / 2 < 0.03, `${who}: the feet stand still under the body ${all}`);
+    ok(r.jump < 3, `${who}: no paw jumps from one pose to the next ${all}`);
   }
+  await page.context().close();
+}
+
+if (parts.includes('heads')) for (const [w, h] of [[1440, 900], [1280, 720]]) {
+  const { page, until } = await open(w, h);
+  await until(() => { const { cur, goal } = window.__dbg.rig; return Math.abs(cur.dist - goal.dist) + Math.abs(cur.el - goal.el) + Math.abs(cur.az - goal.az) < 1e-3; });
+  checkHeads(await heads(page), `${w}x${h}`, ok);
   await page.context().close();
 }
 

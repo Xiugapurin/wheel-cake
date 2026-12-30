@@ -16,7 +16,7 @@ export class CameraRig {
     this.EL_MAX = 89.9 * DEG;
     this.D_MIN = 0.32;
     this.D_MAX = 5.2;
-    this.home = { az: 0, el: 34 * DEG, dist: 1.6 };
+    this.home = { az: 0, el: 32 * DEG, dist: 1.65 };
     this.goal = { ...this.home };
     this.cur = { az: 0.5, el: 18 * DEG, dist: 3.4 };
     this.pan = new THREE.Vector3();

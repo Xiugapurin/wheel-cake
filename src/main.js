@@ -100,7 +100,7 @@ scene.environmentIntensity = 0.4;
 
 // --- camera ---
 const orbit = {
-  nearTarget: new THREE.Vector3(gc.x + 0.1, gc.y + 0.05, gc.z - 0.03),
+  nearTarget: new THREE.Vector3(gc.x + 0.1, gc.y + 0.08, gc.z - 0.03),
   farTarget: new THREE.Vector3(-0.05, 1.2, 0),
   ceiling: LAYOUT.camera.ceiling,
 };
@@ -257,6 +257,8 @@ function casterHash(o, w = 1) {
   if (caster) {
     const pos = o.geometry?.attributes.position;
     h += w * ((pos?.version ?? 0) + (o.instanceMatrix?.version ?? 0) + (o.count ?? 0));
+    // Joints that only bend a skin have no caster below them.
+    if (o.isSkinnedMesh) for (const { quaternion: b } of o.skeleton.bones) h += w * (2.1 * b.x + 2.3 * b.y + 2.9 * b.z + 3.1 * b.w);
   }
   return h;
 }

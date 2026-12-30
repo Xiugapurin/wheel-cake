@@ -2,10 +2,11 @@
 // button fits screens of many shapes.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import { heads, checkHeads } from './measure.mjs';
 
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
 const prefix = process.argv[2] ?? 'shots/phone';
-const parts = (process.env.ONLY ?? 'shapes,upright,sideways').split(',');
+const parts = (process.env.ONLY ?? 'shapes,heads,upright,sideways').split(',');
 const LIFT = 62;
 const BUY = ['bubbletea', 'oreo', 'cheesepotato', 'lobster'];
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -118,6 +119,14 @@ if (parts.includes('shapes')) {
     }
     console.log(`${w}x${h}${bought ? ', everything bought' : ''}: ${seen.join('  ')}`);
   }
+  await P.ctx.close();
+}
+
+// ---- every animal whole behind the 客人 tab ----
+if (parts.includes('heads')) for (const [w, h] of [[390, 844], [390, 664], [844, 340]]) {
+  const P = await open(w, h);
+  await P.press('客人');
+  checkHeads(await heads(P.page), `${w}x${h}`, ok);
   await P.ctx.close();
 }
 
