@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GRILL, holePositions } from './config.js';
 import { worldUV, pbr, canvasTex } from './core/materials.js';
 import { heightToNormalTexture, makeFbm } from './core/noise.js';
+import { coat } from './shop/paint.js';
 
 function roundedRect(shape, w, d, r) {
   const x = -w / 2, y = -d / 2;
@@ -197,6 +198,17 @@ export function buildGrill(M) {
   const steel = M.stainless.clone(); steel.roughness = 0.36; steel.metalness = 0.82; steel.envMapIntensity = 3.0;
   const t = 0.0015, band = 0.072, slopeH = 0.11, slopeOut = 0.06;
   const zb = -bodyD / 2, zf = bodyD / 2, H = bodyH;
+  const [ox, oy, oz] = GRILL.center, F = (v) => v.toFixed(5);
+  // Second smallest distance to the walls of the body, painted on the outside only. The rolled rim under the plate and the
+  // pressed rims of the ports stay bare: enamel would crack off them.
+  coat('grill', steel, { world: true, edge: /* glsl */`
+    p -= vec3(${F(ox)}, ${F(oy - slab)}, ${F(oz)});
+    float front = ${F(zf)} + ${F(slopeOut)} * clamp((-p.y - ${F(band)}) / ${F(slopeH)}, 0.0, 1.0) - p.z;
+    if (p.y > -0.0042 || (front < -0.0003 && p.y > -${F(band)})) return -1.0;
+    vec3 d = abs(vec3(${F(bodyW / 2)} - abs(p.x), min(-p.y - 0.0042, p.y + ${F(H)}), min(front, p.z - ${F(zb)})));
+    if (min(d.x, min(d.y, d.z)) > 0.0012) return -1.0;
+    float mid = max(min(d.x, d.y), min(max(d.x, d.y), d.z));
+    return front < 0.004 ? min(mid, abs(p.y + ${F(band)}) + 0.0012) : mid;` });
   // Side walls follow the body cross-section: vertical band, sloped control panel, plinth.
   const side = new THREE.Shape();
   side.moveTo(zb, 0); side.lineTo(zf, 0); side.lineTo(zf, -band); side.lineTo(zf + slopeOut, -band - slopeH);

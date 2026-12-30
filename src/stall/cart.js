@@ -8,6 +8,7 @@ import { makeFbm, mulberry32 } from '../core/noise.js';
 import { initCakeAssets } from '../cake.js';
 import { PIECES, dress } from '../filling/look.js';
 import { getFillingMaterial } from '../filling/pile.js';
+import { coat } from '../shop/paint.js';
 
 const HAND = '"Hannotate TC","HanziPen TC","Kaiti TC","BiauKai","DFKai-SB",serif';
 const SANS = '"PingFang TC","Heiti TC","Noto Sans TC",sans-serif';
@@ -331,6 +332,9 @@ export function buildCart(ctx) {
   mats.tread.color.set(0x74777a);
   mats.kraftDark.color.set(0xb09c7c);
   mats.wire.roughness = 0.22;
+  const top = (LAYOUT.pans.rimY - 0.0012).toFixed(4), lampY = LAYOUT.lamp.pos[1];
+  mats.rack = coat('rack', mats.sheet.clone(), { gloss: 0.42, edge: `return p.y > ${top} - 0.0003 ? 0.02 : min(${top} - p.y, p.y - ${C.y.toFixed(3)} + 0.0005);` });
+  mats.shade = coat('lamp', mats.dome.clone(), { gloss: 0.26, edge: `return min(p.y - ${(lampY - 0.0565).toFixed(4)}, ${(lampY + 0.0515).toFixed(4)} - p.y);` });
 
   // ---------- worktop ----------
   const yTop = C.y;
@@ -438,8 +442,8 @@ export function buildCart(ctx) {
     return xf(g, [cx, yPlate - 0.0015, cz]);
   };
   {
-    B.add(mats.sheet, wellPlate(six, rcx, rcz, rW, rD));
-    B.add(mats.sheet, xf(loftRR(rW, rD, 0.008, [[0.0015, 0], [0.0003, 0.0012], [0, 0.004], [0, yPlate - yTop - 0.002], [0.0004, yPlate - yTop - 0.0006], [0.002, yPlate - yTop]], 6), [rcx, yTop, rcz]));
+    B.add(mats.rack, wellPlate(six, rcx, rcz, rW, rD));
+    B.add(mats.rack, xf(loftRR(rW, rD, 0.008, [[0.0015, 0], [0.0003, 0.0012], [0, 0.004], [0, yPlate - yTop - 0.002], [0.0004, yPlate - yTop - 0.0006], [0.002, yPlate - yTop]], 6), [rcx, yTop, rcz]));
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) rivets.push([rcx + sx * (rW / 2 - 0.03), yTop + 0.012, rz1, 0, 0, 1], [rcx + sx * (rW / 2), yTop + 0.012, rcz + sz * (rD / 2 - 0.04), sx, 0, 0]);
   }
   const panGeo = panGeometry(P.w, P.d, P.h - 0.001);
@@ -466,7 +470,7 @@ export function buildCart(ctx) {
     const level = Float32Array.from({ length: surf.geo.attributes.position.count }, (_, v) => surf.geo.attributes.position.getY(v));
     root.userData.scoop = { fill, chunks, hx, hz, nx: 60, nz: 66, level, dug: false, flavor: f.id, tight: !!f.buy };
 
-    const tag = new THREE.Group();
+    const tag = new THREE.Group(); tag.name = 'tag';
     tag.position.set((i % 2 ? 1 : -1) * 0.036, 0, -P.d / 2 + 0.005);
     const tex = tagTexture(f.name);
     const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
@@ -496,8 +500,8 @@ export function buildCart(ctx) {
   {
     const E = new Batch(), x0 = rx1 + 0.0005, x1 = more[0][0] + P.w / 2 + 0.007, z0 = Math.min(...more.map((c) => c[1])) - P.d / 2 - 0.012, z1 = rz1;
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, H = LAYOUT.hose, wide = 0.023, high = 0.021;
-    E.add(mats.sheet, wellPlate(more, cx, cz, w, d));
-    E.add(mats.sheet, xf(skirt(w, d, 0.006, yPlate - yTop, [[-w / 2, H.zIn - cz], [w / 2, H.zOut - cz]], wide, high), [cx, yTop, cz]));
+    E.add(mats.rack, wellPlate(more, cx, cz, w, d));
+    E.add(mats.rack, xf(skirt(w, d, 0.006, yPlate - yTop, [[-w / 2, H.zIn - cz], [w / 2, H.zOut - cz]], wide, high), [cx, yTop, cz]));
     for (const [x, z] of [[x0, H.zIn], [x1, H.zOut]]) {
       for (const s of [-1, 1]) E.add(mats.black, xf(rbox(0.003, high, 0.002, 0.0008, 1), [x, yTop + high / 2, z + s * wide / 2]));
       E.add(mats.black, xf(rbox(0.003, 0.002, wide + 0.002, 0.0008, 1), [x, yTop + high, z]));
@@ -594,9 +598,11 @@ export function buildCart(ctx) {
     const V = (a) => a.map(([r, y]) => new THREE.Vector2(r, Ly + y));
     B.add(mats.wire, xf(cyl(0.0105, 0.022, 16), [Lx, Ly + 0.088, Lz]));
     B.add(mats.ceramic, xf(new THREE.LatheGeometry(V([[0, 0.08], [0.019, 0.08], [0.0225, 0.076], [0.0225, 0.05], [0.026, 0.047], [0.026, 0.04]]), 32), [Lx, 0, Lz]));
+    B.add(mats.shade, xf(new THREE.LatheGeometry(V([
+      [0.0245, 0.052], [0.031, 0.05], [0.048, 0.042], [0.068, 0.027], [0.086, 0.006], [0.099, -0.02], [0.106, -0.045], [0.1075, -0.052], [0.1095, -0.054], [0.1085, -0.0565],
+    ]), 64), [Lx, 0, Lz]));
     B.add(mats.dome, xf(new THREE.LatheGeometry(V([
-      [0.0245, 0.052], [0.031, 0.05], [0.048, 0.042], [0.068, 0.027], [0.086, 0.006], [0.099, -0.02], [0.106, -0.045], [0.1075, -0.052],
-      [0.1095, -0.054], [0.1085, -0.0565], [0.1062, -0.052], [0.1048, -0.045], [0.0978, -0.0205], [0.085, 0.0048], [0.0672, 0.0256], [0.0474, 0.0406], [0.0245, 0.0495],
+      [0.1085, -0.0565], [0.1062, -0.052], [0.1048, -0.045], [0.0978, -0.0205], [0.085, 0.0048], [0.0672, 0.0256], [0.0474, 0.0406], [0.0245, 0.0495],
     ]), 64), [Lx, 0, Lz]));
     const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x6a1206, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, emissive: 0xff3a10, emissiveIntensity: 0.55 });
     const bulbBody = new THREE.Mesh(xf(new THREE.LatheGeometry(V([[0.0135, 0.045], [0.0145, 0.03], [0.02, 0.012], [0.034, -0.012], [0.045, -0.03], [0.0475, -0.04], [0.046, -0.046]]), 40), [Lx, 0, Lz]), glassMat);
@@ -761,7 +767,7 @@ export function buildCart(ctx) {
       const p = g.attributes.position;
       for (let q = 0; q < p.count; q++) p.setY(q, p.getY(q) + (cf(p.getX(q) / w + 0.5, p.getZ(q) / d + 0.5 + k * 0.3) - 0.5) * 0.004);
       g.computeVertexNormals();
-      B.add(cloth, xf(g, [0.5 + off, yTop + 0.0042 + k * 0.0066, 0.105 + off], [0, 0.1 + yaw, 0]));
+      B.add(cloth, xf(g, [0.565 + off, yTop + 0.0042 + k * 0.0066, 0.105 + off], [0, 0.1 + yaw, 0]));
     });
   }
 

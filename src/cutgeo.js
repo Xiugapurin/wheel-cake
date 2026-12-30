@@ -483,6 +483,8 @@ function* cutWork(cake, rel, tangent, detail) {
     const { geos } = clipMesh(src.mesh, rel(src.mesh), n);
     add(0, geos[0], src.mesh.material, src.shadow); add(1, geos[1], src.mesh.material, src.shadow);
   }
+  const { grains } = cake.base;
+  if (grains) grains.split(rel(grains.mesh), n).forEach((geo, side) => add(side, geo, grains.mesh.material, false));
   yield;
   let loops = [];
   if (pile) {

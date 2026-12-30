@@ -33,6 +33,53 @@
   #confirm button:hover,#confirm button:focus-visible{background:rgba(255,255,255,.14);outline:none}
   #confirm button.ok{border-color:rgba(233,184,114,.9)}
   #confirm kbd{font:inherit;font-size:12.5px;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid rgba(255,255,255,.85);border-radius:6px;background:rgba(0,0,0,.28);text-shadow:none}
+  #purse{position:fixed;top:20px;right:24px;z-index:5;display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 8px 0 10px;border:1.5px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(0,0,0,.34);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font:inherit;font-size:16px;color:inherit;letter-spacing:.04em;cursor:pointer;text-shadow:0 1px 3px rgba(0,0,0,.9)}
+  #purse:hover,#purse:focus-visible{background:rgba(70,50,28,.6);outline:none}
+  #purse b,#shop b{font-weight:600;font-variant-numeric:tabular-nums;display:inline-block}
+  .coin{width:22px;height:22px;flex:none}
+  #purse .go{display:inline-flex;align-items:center;gap:8px;margin-left:4px;padding-left:12px;border-left:1px solid rgba(255,255,255,.3)}
+  #purse kbd,#shop kbd{font:inherit;font-size:12.5px;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid rgba(255,255,255,.85);border-radius:6px;background:rgba(0,0,0,.28);text-shadow:none}
+  .shopping #purse,.shopping #prompts,.shopping #badge,.shopping #hud{visibility:hidden}
+  #shop{position:fixed;inset:0;z-index:7;visibility:hidden;transition:visibility 0s .25s}
+  #shop.on{visibility:visible;transition:none}
+  #shop .sheet{position:absolute;top:20px;right:20px;max-height:calc(100% - 40px);width:min(440px,46vw);box-sizing:border-box;display:flex;flex-direction:column;padding:16px 18px 0;border:1.5px solid rgba(255,255,255,.4);border-radius:20px;background:rgba(20,14,10,.84);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);transform:translateX(calc(100% + 24px));transition:transform .25s ease-out;overflow:hidden}
+  #shop.on .sheet{transform:none}
+  #shop header{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+  #shop h2{margin:0;font-size:20px;font-weight:500;letter-spacing:.2em}
+  #shop .total{display:inline-flex;align-items:center;gap:7px;font-size:17px;margin-left:auto}
+  #shop button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  #shop button:focus-visible{outline:2px solid #ffd9a0;outline-offset:1px}
+  #shop .close{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 9px;border:0;border-radius:12px;background:rgba(255,255,255,.08)}
+  #shop .close:hover{background:rgba(255,255,255,.18)}
+  #shop .tabs{display:flex;border:1px solid rgba(255,255,255,.22);border-radius:14px;overflow:hidden;flex:none}
+  #shop .tabs button{flex:1;height:44px;padding:0;border:0;background:none;font-size:16px;letter-spacing:.08em;opacity:.72}
+  #shop .tabs button.on{opacity:1;background:rgba(233,184,114,.25);color:#ffd9a0}
+  #shop .parts{display:flex;gap:7px;margin-top:12px;flex:none}
+  #shop .parts[hidden]{display:none}
+  #shop .parts button{flex:1 1 auto;height:40px;padding:0 6px;border:1.5px solid rgba(255,255,255,.3);border-radius:999px;background:none;font-size:14px;letter-spacing:.03em;white-space:nowrap}
+  #shop .parts button.on{border-color:#e9b872;background:#e9b872;color:#241507;font-weight:600}
+  #shop .list{flex:0 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:max-content;gap:12px;margin:14px -18px 0;padding:2px 18px 18px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent}
+  #shop .item{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"pic name" "pic price" "buy buy";column-gap:12px;align-items:center;padding:12px;border:1.5px solid rgba(255,255,255,.16);border-radius:16px;background:rgba(255,255,255,.05)}
+  #shop .item.tried{border-color:rgba(233,184,114,.75);border-style:dashed}
+  #shop .item.used{border-color:#e9b872;background:rgba(233,184,114,.12)}
+  #shop .pic{grid-area:pic;width:64px;height:64px;padding:0;border:0;border-radius:14px;background:none;display:block}
+  #shop .pic canvas{width:100%;height:100%;display:block}
+  #shop .swatch{display:block;width:100%;height:100%;border-radius:inherit;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.35),0 2px 6px rgba(0,0,0,.5)}
+  #shop .name{grid-area:name;align-self:end;font-size:16px;letter-spacing:.04em;line-height:1.25}
+  #shop .price{grid-area:price;align-self:start;margin-top:4px;display:inline-flex;align-items:center;gap:5px;font-size:15px;font-variant-numeric:tabular-nums}
+  #shop .price .coin{width:17px;height:17px}
+  #shop .price.paid{opacity:.62;font-size:13.5px}
+  #shop .price.paid .coin{display:none}
+  #shop .buy{grid-area:buy;height:40px;margin-top:11px;border:0;border-radius:11px;background:#e9b872;color:#241507;font-size:15px;font-weight:600;letter-spacing:.08em}
+  #shop .buy:hover:not(:disabled){background:#f6cd8f}
+  #shop .owned .buy:not(:disabled){background:rgba(233,184,114,.2);color:#ffd9a0;box-shadow:inset 0 0 0 1.5px rgba(233,184,114,.6)}
+  #shop .buy:disabled{cursor:default;background:rgba(255,255,255,.08);color:rgba(244,234,216,.62);font-weight:400}
+  #shop .item.used .buy:disabled{color:#ffd9a0;background:none}
+  #shop .list[data-page=flavor],#shop .list[data-page=spice]{grid-template-columns:1fr}
+  #shop .list:not([data-page=paint]) .item{grid-template-columns:auto 1fr 112px;grid-template-areas:"pic name buy" "pic price buy"}
+  #shop .list:not([data-page=paint]) .pic{width:84px;height:84px;cursor:default}
+  #shop .list:not([data-page=paint]) .buy{height:46px;margin:0}
+  #shop .list:not([data-page=paint]) .name{font-size:18px}
   .touch,.touch body{overscroll-behavior:none;touch-action:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
   .touch body{position:fixed;inset:0}
   .touch #c{touch-action:none}
@@ -43,8 +90,8 @@
   #hud [hidden]{display:none!important}
   #hud .stage{position:absolute;visibility:hidden;top:calc(62px + var(--t));bottom:calc(172px + var(--b));left:10px;right:10px}
   #hud button{pointer-events:auto;touch-action:manipulation;box-sizing:border-box;margin:0;font:inherit;color:inherit;cursor:pointer;-webkit-user-select:none;user-select:none}
-  #hud .acts{position:absolute;left:0;right:0;bottom:calc(92px + var(--b));display:flex;justify-content:center;gap:12px}
-  #hud .acts button{width:62px;height:62px;padding:0;border-radius:50%;border:1.5px solid rgba(255,255,255,.5);background:rgba(15,11,8,.66);font-size:15px;letter-spacing:.04em;transition:opacity .15s}
+  #hud .acts{position:absolute;left:0;right:0;bottom:calc(92px + var(--b));display:flex;justify-content:center;gap:clamp(6px,2.4vw,12px)}
+  #hud .acts button{width:min(62px,17vw);height:min(62px,17vw);padding:0;border-radius:50%;border:1.5px solid rgba(255,255,255,.5);background:rgba(15,11,8,.66);font-size:15px;letter-spacing:.04em;transition:opacity .15s}
   #hud .acts button.on{background:rgba(233,184,114,.94);color:#241507;border-color:#ffe2b0;font-weight:600}
   #hud button:active{background:rgba(120,92,58,.85)}
   #hud .acts button:disabled{opacity:.35}
@@ -54,6 +101,34 @@
   #hud .corner{position:absolute;top:calc(8px + var(--t));left:calc(8px + var(--l));right:calc(8px + var(--r));display:flex;justify-content:space-between}
   #hud .round{width:44px;height:44px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(15,11,8,.55);display:flex;align-items:center;justify-content:center;font-size:13px}
   #hud .round.off .wave,#hud .round:not(.off) .cross{display:none}
+  #hud #purse{position:absolute;top:calc(58px + var(--t));right:calc(8px + var(--r));height:44px;padding:0 13px 0 9px;gap:6px;border:1px solid rgba(255,255,255,.35);background:rgba(15,11,8,.6);font-size:15px}
+  #hud #purse .go{margin-left:2px;padding-left:9px}
+  .touch #purse kbd,.touch #shop .close kbd{display:none}
+  .touch #shop .sheet{max-height:none}
+  .touch #shop .list{flex:1}
+  .touch #shop .close{width:44px;height:44px;justify-content:center}
+  .touch #shop .parts button,.touch #shop .buy{height:44px}
+  @media (orientation:portrait){
+    .touch #shop .sheet{top:auto;left:0;right:0;bottom:0;width:auto;height:58%;padding:10px 14px 0;border-width:1.5px 0 0;border-radius:20px 20px 0 0;transform:translateY(105%)}
+    .touch #shop.on .sheet{transform:none}
+    .touch #shop header{margin-bottom:8px}
+    .touch #shop .parts{margin-top:9px;gap:5px}
+    .touch #shop .parts button{padding:0 2px;font-size:13.5px;letter-spacing:0}
+    .touch #shop .list{margin:10px -14px 0;padding:2px 14px calc(14px + env(safe-area-inset-bottom));gap:10px}
+    .touch #shop .item{padding:10px;column-gap:10px}
+    .touch #shop .buy{margin-top:9px}
+  }
+  @media (orientation:landscape){
+    .touch #shop .sheet{top:0;right:0;bottom:0;width:min(440px,56vw);padding:8px calc(12px + env(safe-area-inset-right)) 0 12px;border-width:0 0 0 1.5px;border-radius:20px 0 0 20px}
+    .touch #shop header{margin-bottom:6px}
+    .touch #shop .tabs button{height:40px}
+    .touch #shop .parts{margin-top:7px;gap:5px}
+    .touch #shop .parts button{padding:0 2px;font-size:13.5px;letter-spacing:0}
+    .touch #shop .list{margin:8px calc(-12px - env(safe-area-inset-right)) 0 -12px;padding:2px calc(12px + env(safe-area-inset-right)) 12px 12px;gap:9px}
+    .touch #shop .item{padding:9px;column-gap:10px}
+    .touch #shop .buy{margin-top:8px}
+    .touch #shop .pic{width:56px;height:56px}
+  }
   @media (orientation:landscape){
     #hud .stage{top:calc(12px + var(--t));bottom:calc(68px + var(--b));left:calc(12px + var(--l));right:calc(88px + var(--r))}
     #hud .acts{left:auto;right:calc(14px + var(--r));top:0;bottom:0;flex-direction:column;align-items:center;gap:10px}
@@ -61,6 +136,7 @@
     #hud .tabs{left:50%;right:auto;width:300px;margin-left:-150px;bottom:calc(10px + var(--b))}
     #hud .tabs button{height:44px;font-size:15px}
     #hud .corner{flex-direction:column;justify-content:flex-start;gap:8px;right:auto}
+    #hud #purse{top:calc(8px + var(--t));right:calc(88px + var(--r))}
     .touch #badge{left:calc(64px + env(safe-area-inset-left));transform:none;top:calc(14px + env(safe-area-inset-top))}
   }
 </style>
