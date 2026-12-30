@@ -24,6 +24,7 @@ export class CameraRig {
     this.panMin = opts.panMin ?? new THREE.Vector3(-0.7, 0, -0.3);
     this.panMax = opts.panMax ?? new THREE.Vector3(0.6, 0, 0.3);
     this.focusTarget = null; this.focusPos = new THREE.Vector3(); this.focusK = 0; this.saved = null;
+    this.guest = null; this.guestK = 0; this.guestAt = new THREE.Vector3(); this.guestTo = new THREE.Vector3(); this._look = new THREE.Vector3();
     this.keys = new Set();
     this.dragging = false;
     this.enabled = true;
@@ -84,6 +85,21 @@ export class CameraRig {
     if (this.saved) { this.goal = { ...this.saved }; this.panGoal.copy(this.savedPan); }
   }
 
+  // Shows something else for as long as the shop is open, without touching what the view and the
+  // stations go back to: { position, target }, or null to go back.
+  showcase(view) {
+    if (view && this.guestK < 0.01) { this.guestAt.copy(view.position); this.guestTo.copy(view.target); }
+    this.guest = view;
+  }
+  _visit(s) {
+    this.guestK += ((this.guest ? 1 : 0) - this.guestK) * s;
+    if (this.guestK < 1e-3) return;
+    if (this.guest) { this.guestAt.lerp(this.guest.position, s); this.guestTo.lerp(this.guest.target, s); }
+    this.camera.position.lerp(this.guestAt, this.guestK);
+    this.camera.up.lerp(this._up ??= new THREE.Vector3(0, 1, 0), this.guestK).normalize();
+    this.camera.lookAt(this._look.copy(this.target).lerp(this.guestTo, this.guestK));
+  }
+
   maxDist(el) {
     const room = this.ceiling - this.nearTarget.y;
     return Math.min(this.D_MAX, room / Math.max(Math.sin(el), 1e-3));
@@ -138,5 +154,6 @@ export class CameraRig {
     this.camera.lookAt(target);
     this.effectiveDist = dist;
     this.target = target;
+    this._visit(s);
   }
 }

@@ -42,7 +42,7 @@ export class Service {
     game.addHoverProbe((ray) => (!game.tool && game.mode === 'grill' && this.bag.count && this._bagHit(ray) !== null ? true : null));
   }
   // What moves about and must not end up in the height map of the stall.
-  get movable() { return [...this.bags.filter((b) => b !== this.bag).map((b) => b.group), this.guest?.group, this.coins.mesh].filter(Boolean); }
+  get movable() { return [...this.bags.filter((b) => b !== this.bag).map((b) => b.group), ...[...this.animals.ready.values()].map((m) => m.group), this.coins.mesh]; }
 
   // ---------- who comes, and for what ----------
   _pickKind() {
@@ -78,6 +78,7 @@ export class Service {
   // ---------- the bag ----------
   _bagHit(ray) { return this.bagReady ? ray.intersectObject(this.bag.hit, false)[0]?.distance ?? null : null; }
   _at(x, y, z) {
+    if (this.game.away) return null;
     const p = this._v.set(x, y, z).project(this.game.camera);
     return Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || p.z > 1 ? null : this.game.worldScreen(x, y, z);
   }
@@ -86,7 +87,7 @@ export class Service {
   get canHand() { return this.state === 'waiting' && this.bagReady && this.bag.count > 0 && this.bag.still; }
   get canPour() { return this.bagReady && this.bag.count > 0 && this.bag.still; }
   // Whether the hands are free for the bag, as with every other key.
-  get _free() { return this.game._freeView() && !this.game.confirm.open; }
+  get _free() { return this.game._freeView() && !this.game.confirm.open && !this.game.away; }
 
   put(cake) {
     const g = this.game, at = g.tray.indexOf(cake);
@@ -212,7 +213,7 @@ export class Service {
       if (this.verdict.on && this.t > 1.1) { this.verdict.hide(); g.touch?.guest(false); }
       if (guest.gone) this._goneHome();
     }
-    this.coins.update(dt);
+    this.coins.update(dt * fast);
   }
   // After the camera has been placed: what floats over the scene.
   draw() {

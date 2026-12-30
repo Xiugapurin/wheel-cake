@@ -38,7 +38,8 @@ async function open(width, height) {
   const send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map((p, id) => ({ x: p.x, y: p.y, id })) });
   // Waits in game time, so a slow machine changes nothing.
   const rest = async (s) => { const t = await G(() => window.__game.time); await page.waitForFunction(([t, s]) => window.__game.time - t >= s, [t, s], { timeout: 120000 }); };
-  const settle = () => page.waitForFunction(() => { const r = window.__dbg.rig; return r.focusPos.distanceTo(r.focusTarget) < 5e-4 && Math.abs(r.cur.dist - r.goal.dist) < 5e-4 && Math.abs(r.cur.el - r.goal.el) < 2e-3 && Math.abs(r.cur.az - r.goal.az) < 2e-3; });
+  // A new screen shape has arrived only once the camera has it.
+  const settle = () => page.waitForFunction(() => { const r = window.__dbg.rig; return Math.abs(r.camera.aspect - innerWidth / innerHeight) < 1e-3 && r.focusPos.distanceTo(r.focusTarget) < 5e-4 && Math.abs(r.cur.dist - r.goal.dist) < 5e-4 && Math.abs(r.cur.el - r.goal.el) < 2e-3 && Math.abs(r.cur.az - r.goal.az) < 2e-3; });
   const tap = async (p) => { await send('touchStart', [p]); await page.waitForTimeout(50); await send('touchEnd', []); await rest(0.1); };
   const drag = async (pts, ms) => {
     await send('touchStart', [pts[0]]); await rest(0.25);

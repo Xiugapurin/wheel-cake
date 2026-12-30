@@ -18,7 +18,7 @@ export class Ticket {
   hide() { this.el.classList.remove('on'); }
 }
 
-const MARGIN = 8, STRIP = 96;       // the order lies across the top of an upright phone, down to STRIP
+const MARGIN = 8, STRIP = 108;       // the order lies across the top of an upright phone, down to STRIP
 const topEdge = () => (document.documentElement.classList.contains('touch') && window.innerHeight > window.innerWidth ? STRIP : MARGIN);
 
 // Keeps a floating element beside a point of the window: above it if there is room, else below or,

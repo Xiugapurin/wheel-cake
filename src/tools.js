@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYOUT } from './layout.js';
+import { coat } from './shop/paint.js';
 
 function lathe(points, segs = 48) {
   const g = new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), segs);
@@ -113,6 +114,9 @@ function buildKettle(M) {
     new THREE.Vector3(-bodyR * 0.9, 0.03, 0), new THREE.Vector3(-bodyR - 0.03, 0.05, 0),
     new THREE.Vector3(-0.15, bodyH * 0.8, 0), tipLocal,
   ]);
+  coat('pot', steel, { gloss: 0.18, edge: /* glsl */`
+    float rim = min(abs(p.y - 0.001), abs(p.y - ${bodyH.toFixed(4)} - 0.001));
+    return min(rim, distance(p, vec3(${tipLocal.toArray().map((v) => v.toFixed(4)).join(', ')})) - 0.008);` });
   const frames = 40, radial = 14;
   const spoutGeo = new THREE.TubeGeometry(curve, frames, 1, radial, false);
   // Taper the tube from the base to the tip.

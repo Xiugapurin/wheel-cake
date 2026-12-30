@@ -22,10 +22,12 @@ import { CuttingStation, spawnCake } from './cutting.js';
 import { initCakeAssets } from './cake.js';
 import { LAYOUT } from './layout.js';
 import { GRILL } from './config.js';
-import { jobStats } from './core/jobs.js';
+import { jobStats, runThrough } from './core/jobs.js';
 import { skinStats } from './filling/pile.js';
 import { Store } from './shop/store.js';
 import { Service } from './service/index.js';
+import { followPaint } from './shop/paint.js';
+import { Shop } from './shop/panel.js';
 
 const canvas = document.getElementById('c');
 const params = new URLSearchParams(location.search);
@@ -184,8 +186,10 @@ const prepare = async (object) => {
   await done.catch(() => {});
 };
 const service = new Service({ M, scene, store, prepare, phone: fingers });
-const game = new Game({ scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting, store, service });
+followPaint(store);
+const game = new Game({ M, scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting, store, service });
 if (fingers) game.touch = new Touch(game, hud);
+game.shop = new Shop({ game, store, renderer, parent: hud?.el });
 
 // Trade resolution for frame rate: step the pixel ratio down when frames run long
 // and back up when there is headroom.
@@ -288,6 +292,7 @@ function frame() {
   game.update(dt);
   grill.update(now);
   stall.update?.(dt, now, camera);
+  if (rebake?.next().done) rebake = null;
   steam.update(dt, renderer);
   lens.uniforms.uTime.value = now % 10;
 
@@ -316,21 +321,36 @@ function frame() {
 
 // Reflections come from the stall itself: capture it once into a cube map so metals
 // mirror the bulbs, sign and awning instead of an unrelated HDRI.
-function bakeLocalEnvironment(hdri) {
+let localEnv = null;
+function* bakeLocalEnvironment(hdri) {
   const cubeRT = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType });
   const cubeCam = new THREE.CubeCamera(0.12, 80, cubeRT);
   cubeCam.position.set(gc.x + 0.1, gc.y + 0.28, gc.z);
-  const hidden = [grill.root, game.dyn, steam.points, ...Object.values(toolset.tools).map((t) => t.holder), toolset.oilCup, toolset.dish];
-  for (const o of hidden) o.visible = false;
-  const bg = scene.background, bi = scene.backgroundIntensity, ei = scene.environmentIntensity;
-  if (hdri) { scene.background = hdri.hdr; scene.backgroundIntensity = 0.7; scene.environmentIntensity = 0.3; }
-  cubeCam.update(renderer, scene);
-  scene.background = bg; scene.backgroundIntensity = bi; scene.environmentIntensity = ei;
-  for (const o of hidden) o.visible = true;
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromCubemap(cubeRT.texture).texture;
-  pmrem.dispose(); cubeRT.dispose();
+  cubeCam.coordinateSystem = renderer.coordinateSystem; cubeCam.updateCoordinateSystem(); cubeCam.updateMatrixWorld();
+  const hidden = [grill.root, game.dyn, steam.points, ...Object.values(toolset.tools).map((t) => t.holder), toolset.oilCup, toolset.dish, ...service.movable, service.bag.group];
+  const lit = hdri?.env ?? scene.environment, pmrem = new THREE.PMREMGenerator(renderer);
+  try {
+    for (let face = 0; face < 6; face++) {
+      const seen = hidden.filter((o) => o.visible), { background, backgroundIntensity, environment, environmentIntensity } = scene;
+      for (const o of seen) o.visible = false;
+      scene.environment = lit;
+      if (hdri) Object.assign(scene, { background: hdri.hdr, backgroundIntensity: 0.7, environmentIntensity: 0.3 });
+      renderer.setRenderTarget(cubeRT, face);
+      renderer.render(scene, cubeCam.children[face]);
+      renderer.setRenderTarget(null);
+      Object.assign(scene, { background, backgroundIntensity, environment, environmentIntensity });
+      for (const o of seen) o.visible = true;
+      yield;
+    }
+    const was = localEnv;
+    localEnv = pmrem.fromCubemap(cubeRT.texture);
+    scene.environment = localEnv.texture;
+    was?.dispose();
+  } finally { pmrem.dispose(); cubeRT.dispose(); }
 }
+// New colours overhead and around the grill show in its metal too. One face of the cube a frame.
+let rebake = null, bakeAgain = () => {};
+store.on(({ paint }) => { if (paint && paint !== 'grill' && paint !== 'pot') bakeAgain(); });
 
 const cover = document.getElementById('loading');
 // Shows one button on the cover and waits for it.
@@ -357,7 +377,8 @@ window.__dbg = { scene, camera, rig, renderer, composer, stall, grill, batter, c
   await service.load();
   scene.updateMatrixWorld(true);
   trimShadowCasters(scene);
-  bakeLocalEnvironment(hdri);
+  runThrough(bakeLocalEnvironment(hdri));
+  bakeAgain = () => { rebake?.return(); rebake = bakeLocalEnvironment(hdri); };
   // Compile everything before the first visible frame so the reveal does not hitch.
   try { await renderer.compileAsync(scene, camera); } catch { /* fall back to lazy compile */ }
   renderer.shadowMap.autoUpdate = false;

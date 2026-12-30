@@ -5,7 +5,7 @@ const GLIDE = 180;                 // ms for it to come to a finger that has jus
 const SLACK = 10;                  // px a finger may wander and still be tapping
 // How long a finger rests before the tool in hand starts to work (ms). A second finger may be
 // about to land to turn the view, and batter cannot be taken back.
-const REST = { oil: 110, batter: 300, fill: 140 };
+const REST = { oil: 110, batter: 300, fill: 140, spice: 140 };
 const SAY = 1800;                  // ms a reply to a tap stays up
 
 // Plays the game with fingers. One finger works the tool in hand, or turns the view when the hand
@@ -18,6 +18,7 @@ export class Touch {
     this.pair = 0;                   // distance between two fingers, 0 when there are not two
     this.aim = null;                 // { x, y } in px that the tool is on its way to or follows
     this.said = null;
+    this.jars = false;               // the buttons at the plate offer the spice jars
     const dom = game.dom;
     dom.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') this._down(e); });
     dom.addEventListener('pointermove', (e) => { if (this.fingers.has(e.pointerId)) this._move(e); });
@@ -57,9 +58,12 @@ export class Touch {
   greet() { this._say('客人來了'); }
   _say(text) { this.said = { text, till: performance.now() + SAY }; }
   // Away from the grill a tool only stands in the way, unless it is carrying something.
+  // The spices are the plate's, everything else is the grill's.
   _tidy() {
     const g = this.game;
-    if (g.rig.station !== 'grill' && g.tool && g.tool !== 'fill' && !g.held) g.selectTool(null);
+    const at = g.spices.holding ? 'plate' : 'grill';
+    if (g.rig.station !== at && g.tool && g.tool !== 'fill' && !g.held) g.selectTool(null);
+    if (g.rig.station !== 'plate') this.jars = false;
   }
 
   // ---------- fingers ----------
@@ -133,9 +137,10 @@ export class Touch {
     // There is no pointer to show that a cake on the board goes back to the plate when tapped.
     if (c.viewing && c.knifeState === 'rest' && c._overCake(g.ray)) c.pickUpKnife();
     else g._click();
-    if (g.tool === had && (had === 'oil' || had === 'batter')) g.ndc.set(nx, ny);
+    if (g.tool === had && (had === 'oil' || had === 'batter' || g.spices.holding)) g.ndc.set(nx, ny);
     else this.aim = null;
     if (g.tool !== had && ['oil', 'batter', 'pick'].includes(g.tool)) g.rig.show('grill');
+    if (g.spices.holding) { this.jars = true; if (g.rig.station !== 'plate') g.rig.show('plate'); }
     this._tidy();
   }
   _overTub() { this.game._scoopFrame(); return this.game._overPan(); }
@@ -153,7 +158,8 @@ export class Touch {
   update() {
     const g = this.game, o = this.one;
     this._follow();
-    if (!o || o.busy || !(g.tool in REST) || performance.now() - o.t0 < REST[g.tool]) return;
+    const wait = REST[g.spices.holding ? 'spice' : g.tool];
+    if (!o || o.busy || !wait || performance.now() - o.t0 < wait) return;
     if (g.mode === 'scoop') {
       // A finger on the far side of the tub aims past its edge; the spoon stops at the wall.
       const { x, y } = g.ndc;
@@ -188,8 +194,10 @@ export class Touch {
     if (at === 'guest') return g.tool ? [down] : s.bag.count ? [give, { text: '倒回', off: !s.canPour, run: () => s.pourBack() }] : [];
     if (at === 'tubs') return g.tool ? [down] : [];
     if (at === 'plate') {
+      const owned = g.spices.owned;
+      if (this.jars && (!g.tool || g.spices.holding)) return [{ text: '返回', run: () => { this.jars = false; g.selectTool(null); } }, ...owned.map(({ id, name }) => ({ text: name, on: g.tool === id, run: () => this._take(id) }))];
       if (g.tool) return [down];
-      return [...(g.tray.length ? [{ text: '回收', run: () => g._askClearTray() }] : []), ...(c.occupied ? [{ text: '砧板', run: () => c.enter() }] : []), ...(s.bag.count ? [give] : [])];
+      return [...(owned.length ? [{ text: '佐料', run: () => { this.jars = true; if (owned.length === 1) this._take(owned[0].id); } }] : []), ...(g.tray.length ? [{ text: '回收', run: () => g._askClearTray() }] : []), ...(c.occupied ? [{ text: '砧板', run: () => c.enter() }] : []), ...(s.bag.count ? [give] : [])];
     }
     const tool = (id, text) => ({ text, on: g.tool === id, run: () => this._take(id) });
     return [tool('oil', '油刷'), tool('batter', '麵糊'), tool('pick', '鐵籤'), !g.tool && g.messy ? { text: '清理', run: () => g._wipe() } : down];
@@ -209,6 +217,7 @@ export class Touch {
       return c.item?.stage === 'whole' ? '點紅豆餅拿刀子' : null;
     }
     if (at === 'tubs') return g.held ? null : g.tool ? '可以再加一種餡料' : '點一種餡料';
+    if (at === 'plate' && this.jars) return g.spices.holding ? '長按拖曳撒佐料' : '選一罐佐料';
     if (at === 'plate') return g.held ? '點盤子放下' : g.tray.length && !g.tool ? '點紅豆餅，裝袋或切開' : null;
     if (at === 'guest') return g.service.state !== 'waiting' || g.tool || g.service.bag.count ? null : '到盤子把紅豆餅裝袋';
     if (g.tool === 'oil') return '長按拖曳抹油';

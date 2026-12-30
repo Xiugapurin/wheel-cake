@@ -41,6 +41,8 @@ The bar at the bottom of the screen lists only the keys that do something right 
 | Eat a cake | Z while a cake is on the board |
 | Put a cake back on the tray | Click an uncut cake on the board while not holding the knife |
 | Put down the tool / leave the board | Esc |
+| Sprinkle spice | Click a jar in front of the display tray, then press-drag over the tray; the longer you shake, the more comes out. Spice stays on the cakes |
+| Open and close the shop | B, or the purse in the top right corner; Esc closes it too |
 | Clear the griddle / clear the display tray (asks first) / mute | X / C / M |
 
 ### On a phone or tablet
@@ -51,11 +53,13 @@ The camera moves between four stations, 餡料 (tubs), 鐵板 (griddle), 盤子 
 |---|---|
 | Tap | What a click does: open a tub, empty the spoon into a cup, lift, close, plate, bag, cut |
 | Press and drag with a tool in hand | Works the tool, which rides just above the finger so that it stays in view. The batter starts after a third of a second, leaving time to aim. A shell or a loaded spoon is put to use where it is let go |
+| 佐料, at the plate | Offers the spice jars you own; with one in hand, press and drag over the cakes |
+| The purse, top right | Opens the shop |
 | Drag with an empty hand, or two fingers at any time | Turns the view; pinching zooms. 回正 sets it straight again |
 
 Sound starts with the 開始 button. Phones load half-size pictures (about 9 MB in all) and draw without ambient occlusion.
 
-### Customers
+## Customers
 
 The ticket shows how many cakes of which flavours a customer wants (one to six, up to three flavours, only fillings you have) and how dark: 淺焦, 金黃 or 深焦. The first orders are small. Once the bag is handed over, they look at each cake: about half of what counts is the right filling, a third the crust, the rest how much filling there is. A piece that is not a closed cake counts for little, a missing one for nothing.
 
@@ -65,6 +69,12 @@ The ticket shows how many cakes of which flavours a customer wants (one to six, 
 | 70 or better | The full price |
 | 50 or better | Half |
 | Less | Nothing, and they ask for half the price back, or whatever is left in your purse |
+
+## Shop
+
+Coins buy three kinds of things: colours for the grill, the batter pot, the filling tubs, the heat lamp and the awning; more fillings; and jars of chili powder, black pepper, sesame and cilantro. Click a colour's swatch to try it on, 購買 to buy it; a colour you own can be put on and taken off for free at any time. Coins and purchases are kept in the browser.
+
+## How it works
 
 The batter is a fluid simulated live over the whole griddle. It spreads from the centre of a cup outwards, and if you pour too much it runs over the rim onto the plate and into neighbouring cups; thin batter left on the plate cooks like a crêpe. What you get depends on what you actually did:
 
@@ -89,8 +99,8 @@ Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to
 - `src/knife.js`: cutting board and knife models
 - `src/service/`: serving customers. `index.js` is the sequence from arriving to leaving, `orders.js` makes and judges orders, `customer.js` moves an animal, `bag.js`, `coins.js` and `ui.js` (ticket, choices at a cake, verdict) are what it says; `config.js` holds every number worth tuning and the list of animals
 - `src/customers/`: the animals themselves
-- `src/shop/`: the purse, what has been bought, prices
 - `src/ui.js`: bottom key bar, top badges, confirm dialog
+- `src/shop/`: coins and purchases. `store.js` keeps them, `catalog.js` lists what is for sale, `panel.js` is the purse and the shop, `paint.js` recolours the equipment, `spices.js` holds the jars and what falls out of them, `grains.js` the pieces themselves, `pictures.js` the shop's pictures
 - `src/touch/`: phones and tablets. `index.js` turns fingers into what the mouse does, `views.js` fits the stations to the screen, `hud.js` holds the buttons
 - `src/spoon.js`: filling spoon pose, scooping, scrape marks and how a dug tub levels out
 - `src/clearance.js`: top-down height map of the stall that keeps the held spoon from passing through anything

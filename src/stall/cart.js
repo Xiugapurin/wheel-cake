@@ -7,6 +7,7 @@ import { worldUV, canvasTex } from '../core/materials.js';
 import { makeFbm, mulberry32 } from '../core/noise.js';
 import { initCakeAssets } from '../cake.js';
 import { PIECES } from '../filling/look.js';
+import { coat } from '../shop/paint.js';
 
 const HAND = '"Hannotate TC","HanziPen TC","Kaiti TC","BiauKai","DFKai-SB",serif';
 const SANS = '"PingFang TC","Heiti TC","Noto Sans TC",sans-serif';
@@ -307,6 +308,9 @@ export function buildCart(ctx) {
   mats.tread.color.set(0x74777a);
   mats.kraftDark.color.set(0xb09c7c);
   mats.wire.roughness = 0.22;
+  const top = (LAYOUT.pans.rimY - 0.0012).toFixed(4), lampY = LAYOUT.lamp.pos[1];
+  mats.rack = coat('rack', mats.sheet.clone(), { gloss: 0.42, edge: `return p.y > ${top} - 0.0003 ? 0.02 : min(${top} - p.y, p.y - ${C.y.toFixed(3)} + 0.0005);` });
+  mats.shade = coat('lamp', mats.dome.clone(), { gloss: 0.26, edge: `return min(p.y - ${(lampY - 0.0565).toFixed(4)}, ${(lampY + 0.0515).toFixed(4)} - p.y);` });
 
   // ---------- worktop ----------
   const yTop = C.y;
@@ -410,8 +414,8 @@ export function buildCart(ctx) {
     for (const [px, pz] of P.centers) sh.holes.push(roundedRect(new THREE.Path(), P.w - 0.02, P.d - 0.02, 0.016, px - rcx, -(pz - rcz), true));
     const g = new THREE.ExtrudeGeometry(sh, { depth: 0.0015, bevelEnabled: false, curveSegments: 8 });
     g.rotateX(-Math.PI / 2);
-    B.add(mats.sheet, xf(g, [rcx, yPlate - 0.0015, rcz]));
-    B.add(mats.sheet, xf(loftRR(rW, rD, 0.008, [[0.0015, 0], [0.0003, 0.0012], [0, 0.004], [0, yPlate - yTop - 0.002], [0.0004, yPlate - yTop - 0.0006], [0.002, yPlate - yTop]], 6), [rcx, yTop, rcz]));
+    B.add(mats.rack, xf(g, [rcx, yPlate - 0.0015, rcz]));
+    B.add(mats.rack, xf(loftRR(rW, rD, 0.008, [[0.0015, 0], [0.0003, 0.0012], [0, 0.004], [0, yPlate - yTop - 0.002], [0.0004, yPlate - yTop - 0.0006], [0.002, yPlate - yTop]], 6), [rcx, yTop, rcz]));
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) rivets.push([rcx + sx * (rW / 2 - 0.03), yTop + 0.012, rz1, 0, 0, 1], [rcx + sx * (rW / 2), yTop + 0.012, rcz + sz * (rD / 2 - 0.04), sx, 0, 0]);
   }
   const panGeo = panGeometry(P.w, P.d, P.h - 0.001);
@@ -534,9 +538,11 @@ export function buildCart(ctx) {
     const V = (a) => a.map(([r, y]) => new THREE.Vector2(r, Ly + y));
     B.add(mats.wire, xf(cyl(0.0105, 0.022, 16), [Lx, Ly + 0.088, Lz]));
     B.add(mats.ceramic, xf(new THREE.LatheGeometry(V([[0, 0.08], [0.019, 0.08], [0.0225, 0.076], [0.0225, 0.05], [0.026, 0.047], [0.026, 0.04]]), 32), [Lx, 0, Lz]));
+    B.add(mats.shade, xf(new THREE.LatheGeometry(V([
+      [0.0245, 0.052], [0.031, 0.05], [0.048, 0.042], [0.068, 0.027], [0.086, 0.006], [0.099, -0.02], [0.106, -0.045], [0.1075, -0.052], [0.1095, -0.054], [0.1085, -0.0565],
+    ]), 64), [Lx, 0, Lz]));
     B.add(mats.dome, xf(new THREE.LatheGeometry(V([
-      [0.0245, 0.052], [0.031, 0.05], [0.048, 0.042], [0.068, 0.027], [0.086, 0.006], [0.099, -0.02], [0.106, -0.045], [0.1075, -0.052],
-      [0.1095, -0.054], [0.1085, -0.0565], [0.1062, -0.052], [0.1048, -0.045], [0.0978, -0.0205], [0.085, 0.0048], [0.0672, 0.0256], [0.0474, 0.0406], [0.0245, 0.0495],
+      [0.1085, -0.0565], [0.1062, -0.052], [0.1048, -0.045], [0.0978, -0.0205], [0.085, 0.0048], [0.0672, 0.0256], [0.0474, 0.0406], [0.0245, 0.0495],
     ]), 64), [Lx, 0, Lz]));
     const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x6a1206, roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, emissive: 0xff3a10, emissiveIntensity: 0.55 });
     const bulbBody = new THREE.Mesh(xf(new THREE.LatheGeometry(V([[0.0135, 0.045], [0.0145, 0.03], [0.02, 0.012], [0.034, -0.012], [0.045, -0.03], [0.0475, -0.04], [0.046, -0.046]]), 40), [Lx, 0, Lz]), glassMat);
@@ -711,7 +717,7 @@ export function buildCart(ctx) {
       const p = g.attributes.position;
       for (let q = 0; q < p.count; q++) p.setY(q, p.getY(q) + (cf(p.getX(q) / w + 0.5, p.getZ(q) / d + 0.5 + k * 0.3) - 0.5) * 0.004);
       g.computeVertexNormals();
-      B.add(cloth, xf(g, [0.5 + off, yTop + 0.0042 + k * 0.0066, 0.105 + off], [0, 0.1 + yaw, 0]));
+      B.add(cloth, xf(g, [0.565 + off, yTop + 0.0042 + k * 0.0066, 0.105 + off], [0, 0.1 + yaw, 0]));
     });
   }
 

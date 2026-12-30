@@ -66,6 +66,15 @@ if (parts.includes('choices')) {
   ok(!(await seen('pop')).on && await all() === before, 'a click elsewhere closes it and does not pick up what lies there');
   ok(!/送出/.test(await bar()), 'nothing to hand over yet');
 
+  // Pepper on the first cake: with the jar in hand a click offers nothing, and what is on the cake stays on it.
+  await G(() => { const s = window.__game.store; s.earn(60); s.buy('spice:pepper', 60); });
+  await click(await G(() => { const p = window.__game.spices.jars['spice:pepper'].rest.pos; return window.__game.worldScreen(p.x, p.y - 0.03, p.z); }));
+  const under = await cake(0); await page.mouse.move(under.x, under.y, { steps: 5 }); await page.mouse.down(); await until(() => (window.__game.tray[0].spices?.pepper ?? 0) > 12); await page.mouse.up();
+  ok(await G(() => !!window.__game.spices.holding) && !(await seen('pop')).on, 'no choices while a jar is in hand');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
+  const pepper = () => G(() => { const g = window.__game, all = [...g.tray, ...g.service.bag.cakes].filter((c) => c.spices); return JSON.stringify(all.map((c) => [c.spices, c.base.grains.list.length, c.base.grains.mesh.parent === c.group])); });
+  const sprinkled = await pepper();
+
   // To the brim, and back.
   const pieces = () => G(() => window.__game.tray.map((c) => [c.base.done, c.base.filling?.ml ?? 0, c.h, c.x, c.z, !!c.lid].map((v) => (typeof v === 'number' ? +v.toFixed(4) : v)).join()).sort());
   const laid = await pieces();
@@ -75,6 +84,10 @@ if (parts.includes('choices')) {
   ok(pop.off.join() === '裝袋', `a full bag takes no seventh (${JSON.stringify(pop)})`);
   const q = await page.getByRole('menuitem', { name: '裝袋' }).boundingBox(); await page.mouse.click(q.x + 10, q.y + 10); await page.waitForTimeout(200);
   ok((await snap()).bag === 6, 'not even when its button is clicked'); await page.keyboard.press('Escape');
+  ok(await pepper() === sprinkled && /true/.test(sprinkled), `the pepper goes into the bag with its cake (${sprinkled})`);
+  await page.keyboard.press('b'); await page.waitForTimeout(500); await page.keyboard.press('Enter'); await page.waitForTimeout(400);
+  ok(await G(() => window.__game.shop.open) && (await snap()).bag === 6 && (await snap()).state === 'waiting', 'Enter hands nothing over while the shop is open'); await shot('shop-open');
+  await page.keyboard.press('b'); await until(() => window.__dbg.rig.guestK < 1e-3);
   // Clearing the tray asks first; the Enter that answers does not reach the bag.
   await page.keyboard.press('c'); await page.waitForTimeout(300); await page.keyboard.press('Enter'); await page.waitForTimeout(900);
   const kept = await snap(); ok(kept.bag === 6 && kept.state === 'waiting' && await G(() => window.__game.tray.length) === 0, `clearing the tray leaves the bag alone (${JSON.stringify(kept)})`);
@@ -82,6 +95,7 @@ if (parts.includes('choices')) {
   ok(pop.text === '送出 倒回展示台', `the bag offers to be handed over or poured back (${pop.text})`);
   await choose(page, '倒回展示台'); await page.waitForTimeout(300); await still(); await page.waitForTimeout(500);
   const back = await pieces(); ok(back.length === 6 && back.every((p) => laid.includes(p)), `the cakes lie on the tray as they did\n${laid.join('\n')}\n→\n${back.join('\n')}`);
+  ok(await pepper() === sprinkled, 'pepper and all');
   ok(await G(() => window.__game.tray.every((c) => c.group.parent === window.__game.dyn && Math.abs(c.group.scale.x - 1) < 1e-6)), 'at their own size');
   ok((await snap()).bag === 0 && !(await seen('bag-tag')).on, 'and the bag is empty'); await shot('poured-back');
   // A cake from the bag can still go to the board.
