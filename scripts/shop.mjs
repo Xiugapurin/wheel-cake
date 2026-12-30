@@ -292,6 +292,9 @@ if (parts.includes('phone')) {
       for (const b of r) ok(b.x0 >= 0 && b.x1 <= width && b.w >= 40 && b.h >= 40 && (b.listed || (b.y0 >= 0 && b.y0 + b.h <= height)), `${name}, ${label}: ${b.t} is big enough and on the screen (${JSON.stringify(b)})`);
     };
     await fits('colours');
+    const l = await page.locator('#shop .list').boundingBox(), sx = l.x + l.width / 2, sy = l.y + l.height - 30;
+    await send('touchStart', [{ x: sx, y: sy }]); for (let n = 1; n <= 10; n++) { await send('touchMove', [{ x: sx, y: sy - n * 9 }]); await page.waitForTimeout(16); } await send('touchEnd', []); await P.rest(0.4);
+    ok(await G(() => document.querySelector('#shop .list').scrollTop) > 30 && (await state()).coins === 400, `${name}: a finger scrolls the list and buys nothing`);
     await card('paint:grill:mustard').locator('.buy').scrollIntoViewIfNeeded(); await card('paint:grill:mustard').locator('.buy').tap(); await P.rest(0.5); await P.shot(`${name}-colour`);
     ok((await state()).paint.grill === 'mustard' && (await state()).coins === 300, `${name}: a tap buys a colour`);
     await page.locator('#shop .tabs').getByRole('button', { name: '佐料' }).tap(); await P.settle(); await fits('jars');
