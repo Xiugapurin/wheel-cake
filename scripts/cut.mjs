@@ -7,7 +7,7 @@
 // Usage: URL=http://127.0.0.1:5183/?shot=1 node scripts/cut.mjs [outPrefix]   (ONLY=raw,done,... to pick cases; BAKE=1 adds a cake baked through normal play)
 import { chromium } from 'playwright';
 import { cutTexture } from '../src/texture.js';
-import { installMeasure } from './measure.mjs';
+import { installMeasure, choose } from './measure.mjs';
 
 const prefix = process.argv[2] ?? 'shots/cut/cut';
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
@@ -79,7 +79,7 @@ async function cut(label, i) {
   const at = await page.evaluate((i) => { const c = window.__game.tray[i], p = c.group.position; return window.__game.worldScreen(p.x, p.y + c.h * 0.5, p.z); }, i);
   await page.mouse.move(at.x, at.y, { steps: 8 }); await page.waitForTimeout(200);
   check(await cursor() === 'grab', `${label}: grab cursor over the cake on the plate (got ${await cursor()})`);
-  await click(at);
+  await click(at); await choose(page, '放到砧板');
   await waitFor((s) => s.cutting.stage === 'whole', `${label} on the board`);
   await page.waitForTimeout(1300);
   check((await cutting()).viewing, `${label}: cutting view`);
@@ -244,12 +244,12 @@ for (const [label, { o, shells }] of Object.entries(PIECES)) {
   const onPlate = (i) => page.evaluate((i) => { const c = window.__game.tray[i]; return window.__game.worldScreen(c.x, c.y + c.h * 0.5, c.z); }, i);
   const p = await onPlate(i); await page.mouse.move(p.x, p.y, { steps: 8 }); await page.waitForTimeout(250);
   check(await cursor() === 'grab', `${label}: grab hand on the plate`);
-  await click(p); await waitFor((s) => s.cutting.stage === 'whole', `${label} on the board`); await page.waitForTimeout(1300);
+  await click(p); await choose(page, '放到砧板'); await waitFor((s) => s.cutting.stage === 'whole', `${label} on the board`); await page.waitForTimeout(1300);
   // Back to the plate by clicking it, and over again.
   await click(await page.evaluate(() => window.__game.cutting.cakeScreen()));
   await waitFor((s) => s.cutting.stage === 'empty' && s.tray === before, `${label} sent back`); await page.waitForTimeout(900);
   await page.keyboard.press('Escape'); await page.waitForTimeout(1100);
-  await click(await onPlate(before - 1)); await waitFor((s) => s.cutting.stage === 'whole', `${label} on the board again`); await page.waitForTimeout(1300);
+  await click(await onPlate(before - 1)); await choose(page, '放到砧板'); await waitFor((s) => s.cutting.stage === 'whole', `${label} on the board again`); await page.waitForTimeout(1300);
   await close(`piece-${label}-whole`);
   await page.keyboard.press('4'); await waitFor((s) => s.cutting.knife === 'held', `${label}: knife in hand`);
   const c = await page.evaluate(() => window.__game.cutting.cakeScreen()); await page.mouse.move(c.x, c.y, { steps: 10 }); await page.waitForTimeout(600);
@@ -311,7 +311,7 @@ if (want('sound')) {
   check(!missed.length, `all sound files load (${missed})`);
   for (const [crust, done, fillingMl, runs] of [['raw', 0.3, 0, true], ['soft', 0.7, 15, true], ['golden', 1.0, 30, true], ['crusty', 1.35, 64, false], ['charred', 1.7, 100, false]]) {
     const i = await spawn({ done, flavor: 'custard', fillingMl });
-    await click(await page.evaluate((i) => { const c = window.__game.tray[i], p = c.group.position; return window.__game.worldScreen(p.x, p.y + c.h * 0.5, p.z); }, i));
+    await click(await page.evaluate((i) => { const c = window.__game.tray[i], p = c.group.position; return window.__game.worldScreen(p.x, p.y + c.h * 0.5, p.z); }, i)); await choose(page, '放到砧板');
     await waitFor((s) => s.cutting.stage === 'whole', `${crust} cake on the board`);
     await page.waitForTimeout(1000);
     await page.keyboard.press('4');
@@ -354,7 +354,7 @@ if (want('z')) {
   const before = (await snap()).tray;
   const i = await spawn({ done: 1.0, flavor: 'chocolate', fillingMl: 30 });
   const at = await page.evaluate((i) => { const c = window.__game.tray[i], p = c.group.position; return window.__game.worldScreen(p.x, p.y + c.h * 0.5, p.z); }, i);
-  await click(at);
+  await click(at); await choose(page, '放到砧板');
   await waitFor((s) => s.cutting.stage === 'whole', 'whole cake on the board');
   await page.keyboard.press('z');
   await waitFor((s) => s.cutting.stage === 'empty', 'board eaten');
@@ -364,14 +364,15 @@ if (want('z')) {
   // The next cake, clicked while a runny one is still being eaten, comes to a clean board.
   for (const o of [{ done: 0.3, flavor: 'custard', fillingMl: 60 }, { done: 1, fillingMl: 20 }]) await spawn(o);
   const first = (await snap()).tray - 2, onPlate = (i) => page.evaluate((i) => { const c = window.__game.tray[i]; return window.__game.worldScreen(c.x, c.y + c.h * 0.5, c.z); }, i);
-  await click(await onPlate(first)); await waitFor((s) => s.cutting.stage === 'whole', 'runny cake on the board'); await page.waitForTimeout(1300);
+  await click(await onPlate(first)); await choose(page, '放到砧板'); await waitFor((s) => s.cutting.stage === 'whole', 'runny cake on the board'); await page.waitForTimeout(1300);
   await page.keyboard.press('4'); await page.waitForTimeout(300);
   const c = await page.evaluate(() => window.__game.cutting.cakeScreen()); await page.mouse.move(c.x, c.y, { steps: 8 }); await page.waitForTimeout(400); await page.mouse.down(); await page.mouse.up();
   await waitFor((s) => s.cutting.stage === 'cut' && s.cutting.flow.sinceOpen >= 2.5 && s.cutting.flow.boardMl > 1, 'a puddle on the board');
   // Turned toward the display plate, so the other cake can be clicked from here.
   await page.evaluate(() => { const r = window.__dbg.rig; r.goal = { az: 0.2, el: 0.7, dist: 0.8 }; }); await page.waitForTimeout(1500);
   const next = await onPlate((await snap()).tray - 1); await page.mouse.move(next.x, next.y, { steps: 6 }); await page.waitForTimeout(250);
-  await page.keyboard.press('z'); await page.waitForTimeout(80); await page.mouse.down(); await page.mouse.up();
+  await click(next); await page.waitForTimeout(150);
+  await page.keyboard.press('z'); await page.waitForTimeout(80); await choose(page, '放到砧板');
   await waitFor((s) => s.cutting.stage === 'whole', 'the next cake on the board'); await page.waitForTimeout(600);
   const left = await page.evaluate(() => { const o = window.__game.cutting.ooze; return { shown: o.boardMesh.visible, ml: +(o.board.stats.volume * 1e6).toFixed(1) }; });
   console.log(`  next cake while eating a runny one: ${left.shown ? `${left.ml} ml of the old one still on the board` : 'clean board'}`);

@@ -1,9 +1,11 @@
-// Records a ~70 s gameplay video through real mouse/keyboard input: orbit, oil, pour, scoop and
-// fill, close the cakes and plate them with the skewer, then cut one open on the board and eat it.
+// Records a ~85 s gameplay video through real mouse/keyboard input: orbit, oil, pour, scoop and
+// fill, close the cakes and plate them with the skewer, cut one open on the board and eat it, then
+// bag the other two and hand them to the customer.
 // Usage: node scripts/record.mjs [out.mp4]      (URL=... to point at another build)
 // Needs a real display: frames come from a headed Chrome window, because headless Chrome
 // paces rAF irregularly and the video stutters.
 import { chromium } from 'playwright';
+import { choose } from './measure.mjs';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
@@ -69,6 +71,7 @@ const panScreen = (i) => G((i) => { const v = new window.__dbg.THREE.Vector3(); 
 const wheel = async (dy, n) => { for (let k = 0; k < n; k++) { await page.mouse.wheel(0, dy); await pause(60); } };
 
 await page.mouse.move(W * 0.55, H * 0.45);
+await G(() => window.__dbg.setOrder({ kind: 'shiba', lines: [{ flavor: 'redbean', n: 1 }, { flavor: 'taro', n: 1 }], band: 'light' }));
 mark('orbit');
 await orbit(-1.6, 0, 1000);
 await orbit(0, -0.75, 600);
@@ -88,7 +91,7 @@ await page.mouse.up();
 await pause(400);
 
 mark('pour');
-await wheel(-100, 3);
+await wheel(-100, 5);
 await pause(300);
 await page.keyboard.press('2');
 await pause(300);
@@ -122,7 +125,7 @@ await scoop(1, 4, 5);   // custard
 await scoop(2, 3, 6);   // taro
 
 mark('wait for the lids to colour');
-await wheel(-100, 4);
+await wheel(-100, 6);
 await page.mouse.move(W * 0.5, H * 0.3, { steps: 40 });
 await waitFor(async () => (await stat(10)).done >= 0.45, 'lids colour');
 mark('close');
@@ -159,7 +162,7 @@ await pause(700);
 mark('cut');
 // The custard cake was the second one plated.
 const custard = await G(() => { const c = window.__game.tray[window.__game.tray.length - 2], q = c.group.position; return window.__game.worldScreen(q.x, q.y + c.h * 0.5, q.z); });
-await click(custard, 30);
+await click(custard, 30); await pause(500); await choose(page, '放到砧板');
 await page.waitForFunction(() => window.__game.snapshot().cutting.stage === 'whole', null, { timeout: 20000 });
 await pause(1400);
 await click(await G(() => window.__game.cutting.knifeScreen()), 30);
@@ -178,7 +181,17 @@ await page.keyboard.press('z');
 await page.waitForFunction(() => window.__game.snapshot().cutting.stage === 'empty', null, { timeout: 20000 });
 await pause(1200);
 await page.keyboard.press('Escape');
-await pause(2200);
+await pause(1200);
+
+mark('serve');
+for (let k = 0; k < 2; k++) {
+  await click(await G(() => { const c = window.__game.tray[0]; return window.__game.worldScreen(c.x, c.y + c.h * 0.5, c.z); }), 30);
+  await pause(300); await choose(page, '裝袋'); await pause(1300);
+}
+await page.mouse.move(W * 0.5, H * 0.8, { steps: 30 });
+await page.keyboard.press('Enter');
+await page.waitForFunction(() => window.__game.service.state === 'away', null, { timeout: 30000 });
+await pause(600);
 mark('end');
 
 await cdp.send('Page.stopScreencast');

@@ -37,11 +37,12 @@ export const LAYOUT = {
   // Heat lamp hangs over the tray; nothing solid may sit lower than clearY above the tray
   // or between the tray and the grill, because cakes fly across in an arc.
   lamp: { pos: [0.52, 1.38, -0.17], clearY: 1.22 },
-  // Glass sneeze guard along the customer edge of the worktop.
-  guard: { z: -0.41, yTop: 1.18 },
-  // The customer: the way from the street to the glass as [x, z], and where a bag is held, seen from
-  // between the feet. The bag stands open between grill and tray; change is given over the coin tray.
-  customer: { path: [[-4.4, -1.25], [-2.2, -1.25], [-0.6, -1.1], [0.2, -0.66]], hold: [0, 0.925, 0.155] },
+  // Glass sneeze guard along the customer edge; `far` is where its outer side ends, rail included.
+  guard: { z: -0.41, yTop: 1.18, far: -0.426 },
+  // The way of a customer from the street to the glass as [x, z]. A stout one stops short of the
+  // last point (see src/service/customer.js).
+  customer: { path: [[-4.4, -1.25], [-2.2, -1.25], [-0.6, -1.1], [0.2, -0.66]] },
+  // The bag stands open between grill and tray; change is given over the coin tray.
   bag: { at: [0.185, 0.8, -0.15], w: 0.134, d: 0.084, h: 0.138, yaw: -0.1 },
   coins: [0.075, 0.803, -0.315],
   canopy: { underside: 2.12, postX: [-0.9, 0.85], postZ: [-0.425, 0.425] },

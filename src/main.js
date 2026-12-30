@@ -353,7 +353,8 @@ window.__dbg = { scene, camera, rig, renderer, composer, stall, grill, batter, c
 (async () => {
   let hdri = null;
   try { hdri = await loadEnvironment(renderer, scene); } catch (e) { console.warn('environment failed', e); }
-  await Promise.all([texturesReady(), service.first]);
+  await texturesReady();
+  await service.load();
   scene.updateMatrixWorld(true);
   trimShadowCasters(scene);
   bakeLocalEnvironment(hdri);

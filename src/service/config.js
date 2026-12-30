@@ -3,7 +3,7 @@ import { COOK } from '../config.js';
 // Everything about serving customers that is worth tuning.
 export const SERVICE = {
   // Who may come. Kinds the models do not know are skipped, so any part of the list works.
-  guests: ['cat', 'shiba', 'rabbit', 'capybara'],
+  guests: ['cat', 'shiba', 'rabbit', 'capybara', 'penguin', 'pig', 'sheep', 'koala'],
   walk: 1.25,                        // m/s
   wait: { first: 2, next: 3 },       // seconds nobody stands there
   bagHolds: 6,

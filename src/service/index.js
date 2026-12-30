@@ -16,14 +16,14 @@ import { makeOrder, orderSize, lookAt, judge } from './orders.js';
 export class Service {
   constructor({ M, scene, store, prepare, phone }) {
     Object.assign(this, { M, scene, store });
+    this.kinds = KINDS;
     this.state = 'away'; this.t = 0; this.pause = SERVICE.wait.first;
-    this.pace = 1;                   // walks and pauses run this much faster; scripts turn it up
+    this.pace = 1;                   // customers live this much faster; scripts turn it up
     this.served = 0;
     this.order = null; this.next = null; this.result = null;
     this.guest = null; this.kind = null;
     this.animals = new Animals(phone ? 1 : KINDS.length, async (group) => { group.visible = false; scene.add(group); await prepare(group); });
     this.nextKind = this._pickKind();
-    this.first = this.animals.get(this.nextKind);
     this.guests = new Map();         // model -> Customer
     this.bags = [new PaperBag(M), new PaperBag(M)];
     for (const b of this.bags) { b.group.visible = false; scene.add(b.group); }
@@ -31,6 +31,8 @@ export class Service {
     this.ticket = new Ticket(); this.pop = new Popover(); this.tag = new BagTag(); this.verdict = new Verdict();
     this._v = new THREE.Vector3();
   }
+  // Everything the first customer needs, while the game is still loading.
+  load() { return this.animals.now(this.nextKind); }
   attach(game) {
     this.game = game;
     this.sounds = new ServiceSounds(game.sound);
@@ -55,20 +57,22 @@ export class Service {
       return;
     }
     this.next = order;
-    if (order.kind) { this.nextKind = order.kind; this.animals.get(order.kind); }
+    if (order.kind) { this.nextKind = order.kind; this.animals.want(order.kind); }
     if (this.state === 'away') this.pause = 0;
   }
   _come() {
     const model = this.animals.ready.get(this.nextKind);
-    if (!model) { this.animals.get(this.nextKind); return; }
+    // Still being made: they turn up a little later.
+    if (!model) { this.animals.want(this.nextKind); return; }
     this.kind = this.nextKind;
     this.animals.use(this.kind);
     for (const m of this.guests.keys()) if (![...this.animals.ready.values()].includes(m)) this.guests.delete(m);
     if (this.guests.has(model)) { this.guest = this.guests.get(model); this.guest.enter(); } else this.guests.set(model, this.guest = new Customer(model));
-    this.order = this.next ?? makeOrder(flavorsOwned(this.store).map((f) => f.id), this.served);
+    this.order = this.next ?? this.drawOrder();
     this.next = null;
     this._to('coming');
   }
+  drawOrder(served = this.served) { return makeOrder(flavorsOwned(this.store).map((f) => f.id), served); }
   _to(state) { this.state = state; this.t = 0; }
 
   // ---------- the bag ----------
@@ -90,7 +94,11 @@ export class Service {
     g.tray.splice(at, 1);
     g._settleTray();
     this.sounds.rustle();
-    this.bag.take(cake, g.tweens, () => { this.sounds.rustle(); g.clearance = null; });
+    this.bag.take(cake, g.tweens, () => {
+      this.sounds.rustle();
+      // The lower three stay under the rim, which the height map has already.
+      if (this.bag.count > 3) g.clearance = null;
+    });
   }
   pourBack() {
     if (!this.canPour) return;
@@ -113,16 +121,18 @@ export class Service {
     this.result = judge(this.order, bag.cakes.map(lookAt));
     this.bagReady = false;
     this._to('taking');
-    guest.do('reach');
+    guest.do('reach'); guest.reachFor = b;
     this.sounds.rustle();
     const p0 = b.position.clone(), end = new THREE.Vector3(), spin = b.rotation.y;
-    const path = new THREE.CatmullRomCurve3([p0, new THREE.Vector3(p0.x, 1.14, -0.2), new THREE.Vector3(0.2, 1.25, -0.36), new THREE.Vector3(0.2, 1.2, -0.475), end]);
+    // Up, over the rail of the glass with the whole bag above it, and down on the other side.
+    const x = LAYOUT.customer.path.at(-1)[0], { z, yTop } = LAYOUT.guard;
+    const path = new THREE.CatmullRomCurve3([p0, new THREE.Vector3(p0.x, yTop - 0.06, z + 0.23), new THREE.Vector3(x, yTop + 0.04, z + 0.12), new THREE.Vector3(x, yTop + 0.045, z), new THREE.Vector3(x, yTop + 0.015, z - 0.09), new THREE.Vector3(x, yTop - 0.09, z - 0.11), end], false, 'centripetal');
     g.tweens.add(1.25, (k) => {
       guest.hold.getWorldPosition(end); path.updateArcLengths();
       path.getPointAt(k, b.position);
       // The paws close round it and come down with it.
       guest.holding ||= k > 0.74;
-      b.rotation.set(Math.sin(k * Math.PI) * -0.1, spin * (1 - k), Math.sin(k * Math.PI * 2) * 0.05);
+      b.rotation.set(Math.sin(k * Math.PI) * -0.04, spin * (1 - k), Math.sin(k * Math.PI * 2) * 0.05);
     }, () => {
       guest.hold.add(b); b.position.set(0, 0, 0); b.rotation.set(0, 0, 0);
       guest.do('peek');
@@ -185,7 +195,7 @@ export class Service {
 
   // ---------- frame ----------
   update(dt) {
-    const fast = this.state === 'away' || this.state === 'coming' || this.state === 'leaving' ? this.pace : 1;
+    const fast = this.state === 'taking' ? 1 : this.pace;
     this.t += dt * fast;
     for (let left = dt * fast; left > 0 && this.guest; left -= 0.05) this.guest.update(Math.min(0.05, left));
     const g = this.game, guest = this.guest;
@@ -194,11 +204,10 @@ export class Service {
       guest.do('wait'); this._to('waiting');
       this.ticket.show(this.order); this.sounds.hello();
       g.touch?.greet();
+      this.nextKind = this._pickKind(); this.animals.want(this.nextKind);
     } else if (this.state === 'peeking' && this.t > 1.15) this._judge();
     else if (this.state === 'judging' && this.t > 3.6) {
       this._to('leaving'); guest.leave(); this.ticket.hide();
-      this.nextKind = this.next?.kind ?? this._pickKind();
-      this.animals.get(this.nextKind);
     } else if (this.state === 'leaving') {
       if (this.verdict.on && this.t > 1.1) { this.verdict.hide(); g.touch?.guest(false); }
       if (guest.gone) this._goneHome();

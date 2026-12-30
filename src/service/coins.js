@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { LAYOUT } from '../layout.js';
 
-const MAX = 10, R = 0.0135;
+const MAX = 10, R = 0.0135, GLASS = LAYOUT.guard;
 const _o = new THREE.Object3D();
 
 // Change on its way over the glass: from the customer's hand to the coin tray, or back.
@@ -31,7 +31,10 @@ export class Coins {
       const was = c.t; c.t += dt;
       const k = THREE.MathUtils.clamp(c.t / FLY, 0, 1), from = this.pays ? h : c.rest, to = this.pays ? c.rest : h;
       if (was < FLY && c.t >= FLY) this.landed?.();
-      _o.position.lerpVectors(from, to, k); _o.position.y += Math.sin(k * Math.PI) * 0.26;
+      // Thrown high enough to clear the rail of the glass.
+      const over = THREE.MathUtils.clamp((GLASS.z - from.z) / (to.z - from.z), 0.2, 0.8);
+      const high = Math.max(0.2, (GLASS.yTop + 0.06 - THREE.MathUtils.lerp(from.y, to.y, over)) / Math.sin(over * Math.PI));
+      _o.position.lerpVectors(from, to, k); _o.position.y += Math.sin(k * Math.PI) * high;
       const flat = k >= 1 || k <= 0;
       _o.rotation.set(flat ? 0 : c.spin * k * (1 - k) * 4, c.turn, 0);
       // Kept coins melt away on the tray, so it never fills up.
