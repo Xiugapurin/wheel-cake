@@ -114,7 +114,7 @@ if (parts.includes('glass')) {
       for (let i = 0; i < 60; i++) step();
       for (const c of [...g.tray]) s.put(c);
       for (let i = 0; i < 90; i++) step();
-      const row = { kind: s.kind, mood, frames: 0, paw: Infinity, bag: Infinity, coin: Infinity, reach: Infinity };
+      const row = { kind: s.kind, mood, frames: 0, paw: Infinity, bag: Infinity, coin: Infinity, raised: 0, held: 0 };
       const bag = s.bag; s.handOver();
       while (s.state !== 'leaving' || s.t < 1) {
         step(); row.frames++;
@@ -122,19 +122,21 @@ if (parts.includes('glass')) {
         let lo = Infinity, hi = -Infinity;
         each(bag.group, (p) => { if (p.y < TOP) { lo = Math.min(lo, p.z); hi = Math.max(hi, p.z); } });
         if (hi > -Infinity) row.bag = Math.min(row.bag, Math.max(lo - NEAR, FAR - hi));
-        if (s.state === 'taking' && bag.group.position.y > TOP - 0.1) for (const a of s.guest.arms) { a.hand.getWorldPosition(v); const b = bag.group.position; row.reach = Math.min(row.reach, Math.hypot(v.x - b.x, v.y - b.y - 0.07, v.z - b.z)); }
+        const up = s.guest.arms.map((a) => a.hand.getWorldPosition(new T.Vector3()));
+        if (s.state === 'taking') row.raised = Math.max(row.raised, Math.min(...s.guest.arms.map((a, i) => up[i].y - a.o.getWorldPosition(v).y)));
+        if (s.state === 'peeking' && s.t > 1) row.held = Math.max(...up.map((h) => h.distanceTo(bag.group.localToWorld(v.set(0, 0.05, 0)))));
         for (const o = new T.Object3D(), m = s.coins.mesh, i = { n: 0 }; i.n < m.count; i.n++) { m.getMatrixAt(i.n, o.matrix); v.setFromMatrixPosition(o.matrix); if (v.z < NEAR && v.z > FAR && o.matrix.elements[5] !== 0) row.coin = Math.min(row.coin, v.y - TOP); }
       }
       row.said = s.result.mood; rows.push(row);
     }
     return rows;
   });
-  for (const r of rows) console.log(`  ${r.kind.padEnd(9)}${r.mood.padEnd(7)}${r.frames} steps: animal ${(r.paw * 1000).toFixed(0)} mm behind the glass (${r.at}), bag ${(r.bag * 1000).toFixed(0)} mm clear, coins ${(r.coin * 1000).toFixed(0)} mm over it, paws within ${(r.reach * 1000).toFixed(0)} mm of the bag`);
+  for (const r of rows) console.log(`  ${r.kind.padEnd(9)}${r.mood.padEnd(7)}${r.frames} steps: animal ${(r.paw * 1000).toFixed(0)} mm behind the glass (${r.at}), bag ${(r.bag * 1000).toFixed(0)} mm clear, coins ${(r.coin * 1000).toFixed(0)} mm over it, paws raised ${(r.raised * 1000).toFixed(0)} mm over the shoulders, then ${(r.held * 1000).toFixed(0)} mm from the middle of the bag`);
   ok(rows.length === 3 * new Set(rows.map((r) => r.kind)).size && rows.length >= 3, 'everyone came in every mood');
   for (const r of rows) {
     ok(r.said === r.mood, `${r.kind}: ${r.mood} (${r.said})`);
     ok(r.paw > 0 && r.bag > 0 && r.coin > 0.002, `${r.kind}, ${r.mood}: nothing goes through the glass (${JSON.stringify(r)})`);
-    ok(r.reach < 0.16, `${r.kind}: takes the bag with both paws (${r.reach})`);
+    ok(r.raised > 0.05 && r.held < 0.18, `${r.kind}: raises both paws to the bag and holds it between them (${JSON.stringify(r)})`);
   }
   await page.context().close();
 }
@@ -162,8 +164,8 @@ if (parts.includes('sales')) {
   await serve('happy', { lines: [{ flavor: 'redbean', n: 2 }, { flavor: 'custard', n: 1 }], band: 'golden' }, [...cakes('redbean', 2), ...cakes('custard', 1)], { expect: { mood: 'happy', coins: 59, say: ['剛剛好', '+59'] } });
 
   // Between customers the bag can be filled, but there is nobody to take it.
-  await state('leaving'); await spawn(cakes('taro', 2, { done: 1.35 })); await put(2);
-  await G(() => { window.__game.service.pause = 1e9; }); await state('away');
+  await until(() => { const s = window.__game.service; if (s.state !== 'away') return false; s.pause = 1e9; return true; });
+  await spawn(cakes('taro', 2, { done: 1.35 })); await put(2);
   ok(!(await seen('ticket')).on && !/送出/.test(await bar()), 'no order and nothing to hand over between customers');
   await page.keyboard.press('Enter'); await page.waitForTimeout(300); ok((await snap()).bag === 2, 'Enter keeps the bag here');
   await click(await bag()); ok((await seen('pop')).off.join() === '送出', 'and its button is dead'); await page.keyboard.press('Escape');

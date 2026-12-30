@@ -3,7 +3,7 @@ import { SERVICE } from './config.js';
 import { LAYOUT } from '../layout.js';
 
 const { smoothstep, lerp, clamp, damp } = THREE.MathUtils;
-const GLASS = LAYOUT.guard, BAG = LAYOUT.bag;
+const GLASS = LAYOUT.guard, BAG = LAYOUT.bag, WALK = LAYOUT.platform;
 const PATH = new THREE.CatmullRomCurve3(LAYOUT.customer.path.map(([x, z]) => new THREE.Vector3(x, 0, z)));
 const LENGTH = PATH.getLength();
 const STEP = 0.36;                   // metres a pair of short legs covers in one step
@@ -12,6 +12,13 @@ const DEEP = BAG.d * 0.59 + 0.01;    // half the depth of a full bag
 const DOWN = new THREE.Vector3(0, -1, 0);
 const _to = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3(), _pole = new THREE.Vector3(), _q = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _e = new THREE.Euler();
 const turnTo = (from, to) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+// Height of the ground on the way, with the steps up to the walk evened out for a waddling pace.
+const ground = (x) => {
+  let y = 0;
+  for (let k = 0; k < WALK.risers; k++) { const edge = WALK.xMin - k * WALK.tread; y += WALK.y / WALK.risers * smoothstep(x, edge - WALK.tread * 0.75, edge + 0.02); }
+  return y;
+};
 
 // One guest at the stall: walks a model in and out and gives it life. Only the group and the
 // joints move; whatever a model does not have is left out.
@@ -39,6 +46,9 @@ export class Customer {
   // Finds out how far the body sticks out, for where to hold the bag and how close to stand.
   _measure() {
     const g = this.group, v = new THREE.Vector3(), limbs = new Set([...this.arms, ...this.legs, this.head, this.tail].filter(Boolean).map((j) => j.o)), y = (this.head?.o.position.y ?? 1.075) - 0.15;
+    // Models made to stand on the street are let down into the walk, so that their faces are where they belong.
+    this.sunk = (this.head?.o.position.y ?? 0) > 0.9 ? WALK.y : 0;
+    const floor = WALK.y - this.sunk;
     let belly = 0, chest = 0;
     g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.scale.setScalar(1); g.updateWorldMatrix(true, true);
     const walk = (o) => {
@@ -46,7 +56,7 @@ export class Customer {
       const p = o.isMesh && o.geometry.attributes.position;
       for (let i = 0; p && i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
-        if (v.y > LAYOUT.counter.y && v.y < GLASS.yTop) belly = Math.max(belly, v.z);
+        if (v.y + floor > LAYOUT.counter.y && v.y + floor < GLASS.yTop) belly = Math.max(belly, v.z);
         if (v.y > y && v.y < y + BAG.h && Math.abs(v.x) < BAG.w / 2) chest = Math.max(chest, v.z);
       }
       o.children.forEach(walk);
@@ -54,7 +64,7 @@ export class Customer {
     walk(g);
     this.hold.position.set(0, y, chest + DEEP);
     // Those with short arms go up on their toes to get a paw to the rail.
-    this.toes = clamp(GLASS.yTop + 0.03 - Math.min(...this.arms.map((a) => a.o.position.y + a.upper + a.lower)), 0, 0.1);
+    this.toes = clamp(GLASS.yTop + 0.03 - floor - Math.min(...this.arms.map((a) => a.o.position.y + a.upper + a.lower)), 0, 0.1);
     this.short = Math.max(0, PATH.points.at(-1).z + Math.max(belly, chest + 2 * DEEP) + 0.012 - GLASS.far);
   }
   mood(m) { this.model.setMood(m); this.face = m; for (const e of this.eyes) e.scale.y = 1; }
@@ -66,6 +76,7 @@ export class Customer {
   _place() {
     PATH.getPointAt(clamp(this.s / LENGTH, 0, 1), this.group.position);
     this.group.position.z -= this.short * smoothstep(this.s, LENGTH - 1, LENGTH);
+    this.floor = this.group.position.y = ground(this.group.position.x) - this.sunk;
     this.group.rotation.y = this.yaw;
   }
   _walk(dt) {
@@ -105,7 +116,7 @@ export class Customer {
     }
     this.nod = ease(this.nod, nod, 11); this.look = ease(this.look, look, act === 'upset' ? 16 : 4.5); this.tilt = ease(this.tilt, tilt); this.lean = ease(this.lean, lean);
     const breath = Math.sin(time * 1.9) * 0.0035 * (1 - swing);
-    group.position.y = hop + this.tip * this.toes * (1 + 0.12 * Math.sin(t * 9)) + Math.abs(Math.sin(phase)) * 0.022 * swing;
+    group.position.y = this.floor + hop + this.tip * this.toes * (1 + 0.12 * Math.sin(t * 9)) + Math.abs(Math.sin(phase)) * 0.022 * swing;
     group.scale.set(1 - breath * 0.5, 1 + breath, 1 + breath * 0.8);
     group.rotation.set(this.lean, this.yaw + twist, Math.sin(phase) * 0.045 * swing);
     if (this.head) this.head.o.rotation.set(this.head.base.x + this.nod, this.head.base.y + this.look, this.head.base.z + this.tilt - Math.sin(phase) * 0.03 * swing);
@@ -117,17 +128,16 @@ export class Customer {
 
     group.updateWorldMatrix(true, true);
     this.arms.forEach((arm, i) => {
-      const free = i === this.arms.length - 1, to = _to, { at, side } = arm;
+      const last = i === this.arms.length - 1, to = _to, { at, side } = arm;
       arm.o.getWorldPosition(at);
       let aim = null;
-      if (free && act === 'happy' && t >= 1.4) aim = to.set(at.x + side * (0.12 + 0.05 * Math.sin(t * 13)), at.y + 0.23, at.z + 0.05);
-      else if (free && (act === 'happy' || act === 'normal') && t < 1.4 || free && act === 'upset' && t > 0.1) aim = to.set(at.x + side * 0.035, at.y + 0.08 + (act === 'upset' ? 0.02 * Math.sin(t * 10) : 0), at.z + 0.24);
+      if (last && act === 'happy' && t >= 1.4) aim = to.set(at.x + side * (0.12 + 0.05 * Math.sin(t * 13)), at.y + 0.23, at.z + 0.05);
+      else if (!i && (act === 'happy' || act === 'normal') && t < 1.4 || !i && act === 'upset' && t > 0.1) aim = to.set(at.x + side * 0.035, at.y + 0.08 + (act === 'upset' ? 0.02 * Math.sin(t * 10) : 0), at.z + 0.24);
       else if (this.holding || this.reachFor) {
-        // One paw on either side of the bag, as near to it as the glass lets it come.
-        aim = (this.holding ? this.hold : this.reachFor).getWorldPosition(to);
-        aim.y += BAG.h * 0.36;
+        // One paw on either side of the bag, as near to it as the glass lets it come,
+        // toward its back edge, which even short arms get to round a big belly.
+        aim = (this.holding ? this.hold : this.reachFor).localToWorld(to.set(side * (BAG.w / 2 + 0.024), BAG.h * 0.36, -DEEP * 0.6));
         if (!this.holding) aim.y = clamp(aim.y, GLASS.yTop - 0.02, GLASS.yTop + 0.06);
-        aim.x += side * (BAG.w / 2 + 0.024) * (this.holding ? Math.cos(this.yaw) : 1); aim.z -= this.holding ? side * (BAG.w / 2 + 0.024) * Math.sin(this.yaw) : 0;
       }
       if (aim) this._bend(arm, aim);
       else if (walking) { _qa.setFromEuler(_e.set(-0.1 + Math.sin(phase + i * Math.PI + Math.PI) * 0.4 * swing, arm.base.y, side * Math.max(0.12, Math.abs(arm.base.z)))); _qb.setFromEuler(_e.set(-0.75, arm.elbow.base.y, arm.elbow.base.z)); } else { _qa.setFromEuler(arm.base); _qb.setFromEuler(arm.elbow.base); }
@@ -167,7 +177,7 @@ export class Customer {
   }
   // Where coins leave from or arrive.
   handPoint(out) {
-    const hand = this.arms.at(-1)?.hand;
+    const hand = this.arms[0]?.hand;
     this.group.updateWorldMatrix(true, true);
     return hand ? hand.getWorldPosition(out) : this.hold.getWorldPosition(out);
   }
