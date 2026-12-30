@@ -201,7 +201,7 @@ function blob(ctx, x, y, rx, ry, rot, n, rough, rnd, round) {
 // What the knife shows of each kind of loose piece, `rx` by `ry` pixels: how much of the face they
 // cover, and how one is drawn.
 const SLICES = {
-  pearl: { cover: 0.34, draw(ctx, x, y, rx, ry, rnd) {
+  pearl: { cover: 0.25, draw(ctx, x, y, rx, ry, rnd) {
     const r = rx * (0.72 + 0.28 * rnd());
     ctx.fillStyle = wash(ctx, x, y, r, '#5a3018', '#150904'); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
     ctx.strokeStyle = 'rgba(255,226,190,0.4)'; ctx.lineWidth = r * 0.1; ctx.beginPath(); ctx.arc(x, y, r * 0.74, 3.7, 4.9); ctx.stroke();

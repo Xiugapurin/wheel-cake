@@ -40,7 +40,7 @@ export const PIECES = {
   taro: [{ geo: () => rbox(0.75, 2), low: () => rbox(0.75, 1), size: [0.0058, 0.0026, 0.0046], vary: 0.7, sink: 0.42, perPan: 34, perPortion: 1.3 }],
   peanut: [{ geo: () => new THREE.IcosahedronGeometry(1, 0), hard: true, size: [0.0026, 0.002, 0.0024], vary: 0.6, sink: 0.2, perPan: 320, perPortion: 15 }],
   radish: [{ geo: () => rbox(0.5, 1), size: [0.0036, 0.0016, 0.0022], vary: 0.5, sink: 0.25, perPan: 240, perPortion: 12 }],
-  bubbletea: [{ geo: () => new THREE.SphereGeometry(1, 18, 12), low: () => new THREE.SphereGeometry(1, 12, 9), size: [0.0039, 0.0037, 0.0039], vary: 0.16, sink: 0.22, perPan: 110, perPortion: 6.5, tint: '#130804', rough: 0.1, slice: 'pearl' }],
+  bubbletea: [{ geo: () => new THREE.SphereGeometry(1, 18, 12), low: () => new THREE.SphereGeometry(1, 12, 9), size: [0.0039, 0.0037, 0.0039], vary: 0.16, sink: 0.22, perPan: 110, perPortion: 5.2, tint: '#130804', rough: 0.1, slice: 'pearl' }],
   oreo: [
     { geo: () => new THREE.DodecahedronGeometry(1, 0), hard: true, size: [0.0042, 0.0016, 0.0034], vary: 1.1, sink: 0.25, perPan: 80, perPortion: 5, tint: '#0c0807', rough: 0.86, slice: 'shard' },
     { geo: () => new THREE.IcosahedronGeometry(1, 0), hard: true, size: [0.0011, 0.0008, 0.001], vary: 1.2, sink: 0.2, perPan: 420, perPortion: 20, tint: '#110b09', rough: 0.9, slice: 'crumb' },

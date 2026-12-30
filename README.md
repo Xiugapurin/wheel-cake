@@ -69,7 +69,7 @@ Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to
 - `src/game.js`: tools, cup state, interaction
 - `src/batter.js`: batter fluid simulation (GPU height field) and its rendering
 - `src/cake.js`: cake shells built from the simulation, baking shader
-- `src/filling/`: filling. `pile.js` moves and closes heaps, `surface.js` draws the skin round them, `look.js` holds the material and loose pieces, `load.js` is what rides on the spoon, `spills.js` what fell off it
+- `src/filling/`: filling. `pile.js` moves and closes heaps, `surface.js` draws the skin round them, `look.js` holds the material and loose pieces, `load.js` is what rides on the spoon, `spills.js` what fell off it, `morsels.js` the loose pieces and strings of a cut cake
 - `src/cutting.js`: cutting board, knife and the cutting flow
 - `src/cutgeo.js`: splits a cake along the cut plane and draws the cross-section
 - `src/ooze.js`: rheology of fillings and raw batter, viscoplastic film flow on the cut face and board (GPU height field)
