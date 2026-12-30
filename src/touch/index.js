@@ -210,7 +210,7 @@ export class Touch {
     }
     if (at === 'tubs') return g.held ? null : g.tool ? '可以再加一種餡料' : '點一種餡料';
     if (at === 'plate') return g.held ? '點盤子放下' : g.tray.length && !g.tool ? '點紅豆餅，裝袋或切開' : null;
-    if (at === 'guest') return g.service.state !== 'waiting' || g.tool ? null : g.service.bag.count ? '點袋子送出去' : '到盤子把紅豆餅裝袋';
+    if (at === 'guest') return g.service.state !== 'waiting' || g.tool || g.service.bag.count ? null : '到盤子把紅豆餅裝袋';
     if (g.tool === 'oil') return '長按拖曳抹油';
     if (g.tool === 'batter') return '長按倒麵糊，倒在手指上方';
     if (g.tool === 'fill') return '點一格放餡料';
