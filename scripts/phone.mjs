@@ -78,7 +78,9 @@ if (parts.includes('shapes')) {
   for (const bought of [false, true]) for (const [w, h] of [[320, 454], [360, 560], [390, 664], [390, 844], [430, 932], [568, 232], [667, 331], [740, 320], [844, 340], [932, 430], [820, 1180], [1180, 820]]) {
     await page.setViewportSize({ width: w, height: h });
     await P.turnedTo(w, h);
-    if (bought) await G((ids) => { const s = window.__game.store; s.earn(1000); for (const id of ids) s.buy(`flavor:${id}`, 100); }, BUY);
+    if (bought && w === 320) await G((ids) => { const s = window.__game.store; s.earn(1000); for (const id of ids) s.buy(`flavor:${id}`, 100); }, BUY);
+    const coins = bought ? 88888 : 8888;
+    await G((n) => { const s = window.__game.store; s.earn(n - s.coins); }, coins);
     if (bought && w === 320) await ask(['cheesepotato', 'lobster', 'chocolate']);
     const seen = [];
     for (const view of bought ? ['tubs', 'scoop'] : ['tubs', 'grill', 'plate', 'guest', 'board', 'scoop']) {
@@ -98,7 +100,8 @@ if (parts.includes('shapes')) {
           out: Math.max(...pts.map((p) => Math.max(s.left - p.x, p.x - s.right, s.top - p.y, p.y - s.bottom))),
           fill: Math.max((Math.max(...pts.map((p) => p.x)) - Math.min(...pts.map((p) => p.x))) / s.width, (Math.max(...pts.map((p) => p.y)) - Math.min(...pts.map((p) => p.y))) / s.height),
           y: camera.position.y, ceiling: rig.ceiling, turned: rig.turned,
-          buttons: [...document.querySelectorAll('#hud button')].filter((b) => b.offsetParent).map(rect), badge: badge.classList.contains('on') ? rect(badge) : null, slip: rect(document.getElementById('ticket')),
+          buttons: [...document.querySelectorAll('#hud button')].filter((b) => b.offsetParent).map(rect), badge: badge.classList.contains('on') ? rect(badge) : null, slip: rect(document.getElementById('ticket')), lines: [...document.querySelectorAll('#ticket .ln, #ticket .dn')].map(rect),
+          purse: { ...rect(document.getElementById('purse')), t: document.querySelector('#purse b').textContent },
           face: (() => { const h = g.service.guest.headPoint(new T.Vector3()); const p = g.worldScreen(h.x, h.y, h.z); return p.x > s.left && p.x < s.right && p.y > s.top && p.y < s.bottom; })(),
         };
       });
@@ -109,6 +112,9 @@ if (parts.includes('shapes')) {
       ok(!r.turned, `${label}: the view is at rest`);
       for (const b of r.buttons) ok(b.x0 >= 0 && b.y0 >= 0 && b.x1 <= w && b.y1 <= h && b.x1 - b.x0 >= 40 && b.y1 - b.y0 >= 40, `${label}: button ${b.t} is on the screen and big enough (${JSON.stringify(b)})`);
       ok(r.slip.x0 >= 0 && r.slip.x1 <= w && r.slip.y0 >= 0 && r.slip.y1 <= h, `${label}: the order is on the screen (${JSON.stringify(r.slip)})`);
+      ok(r.lines.every((l) => l.x0 >= r.slip.x0 && l.x1 <= r.slip.x1 && l.y0 >= r.slip.y0 && l.y1 <= r.slip.y1), `${label}: all of the order is on its slip (${JSON.stringify([r.slip, ...r.lines])})`);
+      ok(r.purse.t === String(coins), `${label}: the purse shows ${coins} (${r.purse.t})`);
+      ok(Math.max(r.purse.x0 - r.slip.x1, r.slip.x0 - r.purse.x1, r.purse.y0 - r.slip.y1, r.slip.y0 - r.purse.y1) >= 6, `${label}: the order and the purse stand apart (${JSON.stringify([r.slip, r.purse])})`);
       if (view === 'guest') ok(r.face, `${label}: the customer's face is in view`);
       const all = [...r.buttons, { ...r.slip, t: 'the order' }, ...(r.badge ? [r.badge] : [])];
       for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) { const a = all[i], b = all[j]; ok(Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) < 1 || Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) < 1, `${label}: ${a.t} and ${b.t} do not overlap`); }

@@ -60,7 +60,7 @@
   #say .money.out{color:#a02a1c}
   #say .money.none{font-size:14px;font-weight:400;color:#80694c}
   #say .coin{width:17px;height:17px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a8,#e0a52f 60%,#a86f12)}
-  .touch #ticket{left:calc(8px + env(safe-area-inset-left));top:calc(58px + env(safe-area-inset-top));width:auto;max-width:calc(100vw - 166px);height:44px;display:flex;flex-wrap:wrap;align-content:center;align-items:center;gap:1px 9px;padding:0 9px;border-radius:4px;box-shadow:0 3px 10px rgba(0,0,0,.45);transform:translateY(-10px)}
+  .touch #ticket{left:calc(8px + env(safe-area-inset-left));top:calc(58px + env(safe-area-inset-top));width:auto;max-width:calc(100vw - 173px);height:44px;display:flex;flex-wrap:wrap;align-content:center;align-items:center;gap:1px 9px;padding:0 9px;border-radius:4px;box-shadow:0 3px 10px rgba(0,0,0,.45);transform:translateY(-10px)}
   .touch #ticket.on{transform:none}
   .touch #ticket .hd{display:none}
   .touch #ticket .ln{gap:4px;margin:0;font-size:14px}
@@ -71,9 +71,11 @@
   .touch #ticket .sw{margin:0;width:16px}
   .touch #ticket .sw i{display:none}
   .touch #ticket .sw i.on{display:block;outline:0}
-  @media (orientation:portrait) and (max-width:380px){.touch #ticket{gap:1px 6px;padding:0 7px;max-width:calc(100vw - 100px)}.touch #ticket .ln,.touch #ticket .dn b{font-size:12px}.touch #ticket .ln{gap:2px}.touch #ticket .ln i{width:12px;height:12px}.touch #ticket .dn{padding-left:6px}.touch #ticket .sw{width:12px}}
+  /* The widths leave the purse beside it room for five digits. */
+  @media (orientation:portrait) and (max-width:400px){.touch #ticket{gap:1px 7px;padding:0 8px}.touch #ticket .ln,.touch #ticket .dn b{font-size:13px}.touch #ticket .ln{gap:3px}.touch #ticket .ln i{width:14px;height:14px}}
+  @media (orientation:portrait) and (max-width:380px){.touch #ticket{gap:1px 6px;padding:0 7px;max-width:calc(100vw - 124px)}.touch #ticket .ln,.touch #ticket .dn b{font-size:12px}.touch #ticket .ln{gap:2px}.touch #ticket .ln i{width:12px;height:12px}.touch #ticket .dn{padding-left:6px}.touch #ticket .sw{width:12px}}
   @media (orientation:landscape){
-    .touch #ticket{top:calc(110px + env(safe-area-inset-top));width:98px;height:auto;max-width:none;flex-flow:column;align-items:stretch;gap:3px;padding:6px 7px}
+    .touch #ticket{top:calc(110px + env(safe-area-inset-top));width:103px;height:auto;max-width:none;flex-flow:column;align-items:stretch;gap:3px;padding:6px 7px}
     .touch #ticket .ln{font-size:12.5px;gap:4px}
     .touch #ticket .dn{padding:3px 0 0;border-left:0;border-top:1.5px dashed #c9b698}
     .touch #ticket .dn b{font-size:12.5px}
@@ -199,7 +201,7 @@
     #hud .corner{flex-direction:column;justify-content:flex-start;gap:8px;right:auto}
     #hud #purse{top:calc(8px + var(--t));left:calc(60px + var(--l));right:auto}
     #hud #purse .go{display:none}
-    .touch #badge{left:calc(156px + env(safe-area-inset-left));transform:none;top:calc(14px + env(safe-area-inset-top))}
+    .touch #badge{left:calc(168px + env(safe-area-inset-left));transform:none;top:calc(14px + env(safe-area-inset-top))}
   }
 </style>
 </head>
