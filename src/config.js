@@ -32,10 +32,10 @@ export const FLAVORS = [
   { id: 'peanut', name: '花生', color: '#c49a5a', sheen: '#e0c084', rough: 0.75, bump: 'chunky', chunk: 0.7 },
   { id: 'radish', name: '菜脯', color: '#9a6b2e', sheen: '#e0b15a', rough: 0.55, bump: 'chunky', chunk: 0.9 },
   { id: 'chocolate', name: '巧克力', color: '#3a2218', sheen: '#6b3a22', rough: 0.18, bump: 'smooth', chunk: 0.1 },
-  { id: 'bubbletea', name: '珍奶', color: '#c79c78', sheen: '#e8cba6', rough: 0.2, bump: 'smooth', chunk: 0.15, vein: { color: '#8a5530', width: 0.07 }, buy: 'flavor:bubbletea' },
-  { id: 'oreo', name: 'OREO', color: '#f3eee6', sheen: '#ffffff', rough: 0.42, bump: 'smooth', chunk: 0.4, vein: { color: '#b9b0a8', width: 0.06 }, buy: 'flavor:oreo' },
-  { id: 'cheesepotato', name: '起司薯泥', color: '#f1dfa6', sheen: '#fff3c4', rough: 0.6, bump: 'fine', chunk: 0.5, vein: { color: '#ee8a16', width: 0.14 }, buy: 'flavor:cheesepotato' },
-  { id: 'lobster', name: '龍蝦沙拉', color: '#f4cdb6', sheen: '#ffe6d6', rough: 0.25, bump: 'smooth', chunk: 0.55, vein: { color: '#ee9a72', width: 0.05 }, buy: 'flavor:lobster' },
+  { id: 'bubbletea', name: '珍奶', color: '#c79c78', sheen: '#e8cba6', rough: 0.2, bump: 'smooth', chunk: 0.15, vein: { color: '#8a5530', width: 0.045 }, buy: 'flavor:bubbletea' },
+  { id: 'oreo', name: 'OREO', color: '#f3eee6', sheen: '#ffffff', rough: 0.42, bump: 'smooth', chunk: 0.4, vein: { color: '#948e8c', width: 0.028 }, buy: 'flavor:oreo' },
+  { id: 'cheesepotato', name: '起司薯泥', color: '#fae6a6', sheen: '#fff3c4', rough: 0.6, bump: 'fine', chunk: 0.5, vein: { color: '#ee8a10', width: 0.06 }, buy: 'flavor:cheesepotato' },
+  { id: 'lobster', name: '龍蝦沙拉', color: '#f5c0a6', sheen: '#ffe6d6', rough: 0.25, bump: 'smooth', chunk: 0.55, vein: { color: '#ec8a62', width: 0.03 }, buy: 'flavor:lobster' },
 ];
 export const flavorsOwned = (store) => FLAVORS.filter((f) => !f.buy || store.has(f.buy));
 

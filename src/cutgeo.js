@@ -3,7 +3,7 @@ import { FACE, cookedDepth } from './ooze.js';
 import { shellProfile, bakeColor, CAKE_DIM } from './cake.js';
 import { FLAVORS } from './config.js';
 import { makeFbm, mulberry32 } from './core/noise.js';
-import { MIXES, NF, PIECES } from './filling/look.js';
+import { BODY, MIXES, NF, PIECES } from './filling/look.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const MM = 1000;
@@ -186,8 +186,51 @@ function paintShell(ctx, sec, rnd) {
 }
 
 // What a filling looks like cut through (the face stands upright, out of the overhead light, so
-// dark fillings are painted a little lighter than their skin): `mix(u, y)` gives the share of each flavour there.
+// dark fillings are painted a little lighter than their skin): `mix(u, y)` gives the share of each
+// flavour there. Returns where it painted loose pieces, and where a stretchy filling pulls strings.
 const swirl = makeFbm(83, 4, 3, 0.55);
+const wash = (ctx, x, y, r, inner, outer) => { const g = ctx.createRadialGradient(x - r * 0.25, y - r * 0.3, r * 0.1, x, y, r); g.addColorStop(0, inner); g.addColorStop(1, outer); return g; };
+// Traces a closed outline through `n` points round (x, y), each pulled in at random by up to `rough`.
+function blob(ctx, x, y, rx, ry, rot, n, rough, rnd, round) {
+  const c = Math.cos(rot), s = Math.sin(rot), pts = Array.from({ length: n }, (_, i) => { const a = i / n * 2 * Math.PI, k = 1 - rough * rnd(), u = Math.cos(a) * rx * k, v = Math.sin(a) * ry * k; return [x + u * c - v * s, y + u * s + v * c]; });
+  ctx.beginPath();
+  if (!round) pts.forEach((p, i) => (i ? ctx.lineTo(...p) : ctx.moveTo(...p)));
+  else pts.forEach((p, i) => { const q = pts[(i + 1) % n], m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; if (!i) { const o = pts[n - 1]; ctx.moveTo((p[0] + o[0]) / 2, (p[1] + o[1]) / 2); } ctx.quadraticCurveTo(...p, ...m); });
+  ctx.closePath();
+}
+// What the knife shows of each kind of loose piece, `rx` by `ry` pixels: how much of the face they
+// cover, and how one is drawn.
+const SLICES = {
+  pearl: { cover: 0.34, draw(ctx, x, y, rx, ry, rnd) {
+    const r = rx * (0.72 + 0.28 * rnd());
+    ctx.fillStyle = wash(ctx, x, y, r, '#5a3018', '#150904'); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,226,190,0.4)'; ctx.lineWidth = r * 0.1; ctx.beginPath(); ctx.arc(x, y, r * 0.74, 3.7, 4.9); ctx.stroke();
+  } },
+  shard: { cover: 0.3, draw(ctx, x, y, rx, ry, rnd) {
+    const k = 0.6 + 0.6 * rnd();
+    blob(ctx, x, y, rx * k, ry * k * 0.75, rnd() * 3.14, 7, 0.4, rnd, false);
+    ctx.fillStyle = 'rgba(20,14,12,0.35)'; ctx.fill(); ctx.strokeStyle = 'rgba(90,76,68,0.35)'; ctx.lineWidth = PX * 0.7; ctx.lineJoin = 'round'; ctx.stroke();
+    ctx.fillStyle = '#130c0a'; ctx.fill();
+    for (let i = 0; i < 5; i++) { ctx.fillStyle = 'rgba(120,92,76,0.5)'; ctx.fillRect(x + (rnd() - 0.5) * rx * k, y + (rnd() - 0.5) * ry * k * 0.6, 1.5, 1.5); }
+  } },
+  crumb: { cover: 0.1, draw(ctx, x, y, rx, ry, rnd) { blob(ctx, x, y, rx, ry, rnd() * 3.14, 5, 0.5, rnd, false); ctx.fillStyle = '#1c1310'; ctx.fill(); } },
+  meat: { cover: 0.42, draw(ctx, x, y, rx, ry, rnd) {
+    const rot = (rnd() - 0.5) * 1.6, k = 0.75 + 0.4 * rnd();
+    ctx.save();
+    blob(ctx, x, y, rx * k, ry * k, rot, 9, 0.28, rnd, true);
+    ctx.fillStyle = '#fff6ee'; ctx.fill(); ctx.clip();
+    // Fibres across the meat, and the red the shell has left along one side.
+    ctx.translate(x, y); ctx.rotate(rot); ctx.lineCap = 'round';
+    for (let i = -4; i <= 4; i++) { ctx.strokeStyle = 'rgba(236,160,130,0.45)'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(i * rx * 0.24, -ry * 1.2); ctx.quadraticCurveTo(i * rx * 0.24 + rx * 0.14, 0, i * rx * 0.24, ry * 1.2); ctx.stroke(); }
+    for (const [w, c] of [[0.95, 'rgba(240,120,80,0.35)'], [0.6, 'rgba(232,72,28,0.75)'], [0.32, '#d8380f']]) { ctx.strokeStyle = c; ctx.lineWidth = ry * w; ctx.beginPath(); ctx.moveTo(-rx * 1.2, -ry * 0.55); ctx.quadraticCurveTo(0, -ry * 1.15, rx * 1.2, -ry * 0.45); ctx.stroke(); }
+    ctx.restore();
+    ctx.strokeStyle = 'rgba(150,60,30,0.25)'; ctx.lineWidth = 1.2; blob(ctx, x, y, rx * k, ry * k, rot, 9, 0, rnd, true); ctx.stroke();
+  } },
+  cheese: { cover: 0.2, draw(ctx, x, y, rx, ry, rnd) {
+    blob(ctx, x, y, rx, ry * 0.8, (rnd() - 0.5) * 0.9, 8, 0.25, rnd, true); ctx.fillStyle = wash(ctx, x, y, rx, '#ffb43c', '#ea8408'); ctx.fill();
+  } },
+  herb: { cover: 0.02, draw(ctx, x, y, rx, ry, rnd) { ctx.fillStyle = rnd() < 0.5 ? '#3f7d24' : '#6da53a'; ctx.beginPath(); ctx.ellipse(x, y, rx, Math.max(ry, 2.5), rnd() * 3.14, 0, 7); ctx.fill(); } },
+};
 function* paintFilling(ctx, loops, flavors, mix, rnd) {
   const mm = PX, list = Object.keys(flavors).map((id) => FLAVORS.findIndex((f) => f.id === id)), solo = list.length === 1;
   const pts = loops.flat(), us = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
@@ -242,7 +285,9 @@ function* paintFilling(ctx, loops, flavors, mix, rnd) {
   g.addColorStop(0, 'rgba(255,255,255,0.07)'); g.addColorStop(1, 'rgba(0,0,0,0.12)');
   ctx.fillStyle = g; ctx.fillRect(X(u0), Y(y1), (u1 - u0) * MM * PX, (y1 - y0) * MM * PX);
   yield;
-  const area = (u1 - u0) * (y1 - y0) * 1e6;
+  const area = (u1 - u0) * (y1 - y0) * 1e6, slices = [], strings = [], outline = new Path2D();
+  for (const l of loops) { l.forEach((p, i) => (i ? outline.lineTo(X(p[0]), Y(p[1])) : outline.moveTo(X(p[0]), Y(p[1])))); outline.closePath(); }
+  const metres = ([x, y]) => ({ u: (x / PX - FACE.w * MM / 2) / MM, y: (FACE.h * MM - y / PX) / MM });
   for (const f of list) {
     const flavor = FLAVORS[f], { c, dark, light } = tone[f];
     // Only where this flavour is what the knife went through.
@@ -276,10 +321,35 @@ function* paintFilling(ctx, loops, flavors, mix, rnd) {
         ctx.beginPath(); ctx.moveTo(x - len / 2, y); ctx.quadraticCurveTo(x, y + (rnd() - 0.5) * 3 * mm, x + len / 2, y + (rnd() - 0.5) * mm); ctx.stroke();
       }
     }
+    if (flavor.vein) {
+      const { width, color } = flavor.vein, streak = new THREE.Color(color);
+      ctx.lineCap = 'round';
+      for (let k = 0; k < area * width * 0.6; k++) {
+        const at = spot(), len = (3 + rnd() * 10) * mm * (solo ? 1 : 0.5), w = (0.4 + rnd() * 1.5) * mm, bend = (rnd() - 0.5) * 5 * mm, tilt = (rnd() - 0.5) * 3 * mm;
+        if (!at) continue;
+        for (const [fat, a] of [[1.7, 0.22], [1, 0.5], [0.45, 0.6]]) {
+          ctx.strokeStyle = css(streak, a); ctx.lineWidth = w * fat;
+          ctx.beginPath(); ctx.moveTo(at[0] - len / 2, at[1] - tilt); ctx.quadraticCurveTo(at[0], at[1] + bend, at[0] + len / 2, at[1] + tilt); ctx.stroke();
+        }
+      }
+    }
     yield;
+    for (const [kind, { slice, size, vary }] of (PIECES[flavor.id] ?? []).entries()) {
+      if (!slice) continue;
+      const { cover, draw } = SLICES[slice], own = size[0] * size[2] * Math.PI * 1e6, there = [];
+      for (let k = 0; k < area / own * cover * 4 && there.length < area / own * cover; k++) {
+        const at = spot(), grow = 1 + (rnd() - 0.5) * vary, rx = size[0] * grow * MM * mm, ry = Math.max(size[1], size[2] * 0.8) * grow * MM * mm;
+        if (!at || !ctx.isPointInPath(outline, ...at) || there.some((o) => Math.hypot(o[0] - at[0], o[1] - at[1]) < (o[2] + rx) * 0.8)) continue;
+        there.push([...at, rx]); draw(ctx, ...at, rx, ry, rnd);
+        slices.push({ f, kind, grow, ...metres(at) });
+      }
+      yield;
+    }
+    if (BODY[flavor.id].stretch) for (let k = 0; k < Math.min(10, area / 70); k++) { const at = spot(); if (at && ctx.isPointInPath(outline, ...at)) strings.push({ f, ...metres(at) }); }
   }
   ctx.restore();
   clip(); ctx.strokeStyle = 'rgba(30,14,6,0.3)'; ctx.lineWidth = 0.22 * mm; ctx.stroke();
+  return { slices, strings };
 }
 
 // Emitter / wetness map at the film resolution: r = filling, g = raw batter of the
@@ -440,9 +510,10 @@ function* cutWork(cake, rel, tangent, detail) {
       ctx.beginPath(); ctx.moveTo(X(u), Y(y) + (rnd() - 0.5) * 2); ctx.lineTo(X(u + 2 * R / 60), Y(y) + (rnd() - 0.5) * 2); ctx.stroke();
     }
   }
+  let inside = { slices: [], strings: [] };
   if (loops.length) {
     const bins = pile.bins(), back = rel(pile.mesh).clone().invert(), p = new THREE.Vector3();
-    yield* paintFilling(ctx, loops, pile.flavors, (u, y, out) => { p.copy(tangent).multiplyScalar(u).setY(y).applyMatrix4(back); bins.marbled(p.x, p.y, p.z, out); }, rnd);
+    inside = yield* paintFilling(ctx, loops, pile.flavors, (u, y, out) => { p.copy(tangent).multiplyScalar(u).setY(y).applyMatrix4(back); bins.marbled(p.x, p.y, p.z, out); }, rnd);
   }
   // Everything outside the cake is cut away.
   ctx.globalCompositeOperation = 'destination-in';
@@ -482,7 +553,7 @@ function* cutWork(cake, rel, tangent, detail) {
 
   const ys = loops.length ? loops.flat().map((p) => p[1]) : [0, 0];
   return {
-    halves, caps, normal: n, sections, loops, map, mask: mask.tex, emit: mask.emit, areas: mask.areas,
+    halves, caps, normal: n, sections, ...inside, loops, map, mask: mask.tex, emit: mask.emit, areas: mask.areas,
     cavity: { y0: Math.min(...ys), y1: Math.max(...ys) },
     dispose() { for (const d of disposables) d.dispose(); },
   };

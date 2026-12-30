@@ -7,6 +7,7 @@ import { cutCake, capMaterial } from './cutgeo.js';
 import { Shell, Bare, initCakeAssets, CAKE_DIM } from './cake.js';
 import { Pile, blend, getFillingMaterial, splitPortions } from './filling/pile.js';
 import { FLAVOR_INDEX } from './filling/look.js';
+import { Morsels, Strings } from './filling/morsels.js';
 import { enqueue, finishJob } from './core/jobs.js';
 import { texSet } from './core/materials.js';
 import { cutTexture } from './texture.js';
@@ -199,7 +200,8 @@ export class CuttingStation {
     const parts = it.cut ? it.cut.halves : [it.cake.group];
     const s0 = parts.map((p) => p.scale.clone());
     g.sound.eat();
-    g.tweens.add(0.45, (k) => parts.forEach((p, i) => p.scale.copy(s0[i]).multiplyScalar(1 - k)), () => {
+    g.tweens.add(0.45, (k) => { parts.forEach((p, i) => p.scale.copy(s0[i]).multiplyScalar(1 - k)); it.riders?.forEach((r) => r.update(0, 1)); }, () => {
+      it.riders?.forEach((r) => r.dispose());
       if (!this.item) this.ooze.clear();
       if (it.cut) { for (const h of it.cut.halves) h.removeFromParent(); it.cut.dispose(); }
       g.dyn.remove(it.cake.group);
@@ -225,6 +227,7 @@ export class CuttingStation {
     this.knife.userData.smear.visible = false;
     const { cake, cut } = it;
     if (cut) {
+      it.riders.forEach((r) => r.dispose());
       for (const h of cut.halves) h.removeFromParent();
       cut.dispose();
     }
@@ -267,6 +270,7 @@ export class CuttingStation {
         g.sound.cut(texture);
         const cut = it.cut = this._split(it, t);
         this._release(it);
+        it.riders = [new Morsels(cut, this.board, this.ooze, it.info.filling), new Strings(cut, this.board)];
         const [h0, h1] = cut.halves;
         const y0 = top - dent, depth = y0 - 0.0004;
         // Through the cake on a drawing stroke; the blade wedges the halves a hair apart.
@@ -415,6 +419,7 @@ export class CuttingStation {
       }
     }
     this.ooze.update(dt);
+    it?.riders?.forEach((r) => r.update(dt, this.ooze.exposure));
   }
 
   // Keyboard actions for the prompt bar.

@@ -39,9 +39,9 @@ const FILLING = {
   peanut: { mu: 1500, tau: 1400, rho: 1000 },
   radish: { mu: 3000, tau: 3000, rho: 1000 },
   bubbletea: { mu: 11, tau: 16, rho: 1080 },
-  oreo: { mu: 130, tau: 45, rho: 700 },
+  oreo: { mu: 45, tau: 11, rho: 700 },
   cheesepotato: { mu: 500, tau: 520, rho: 1050 },
-  lobster: { mu: 90, tau: 70, rho: 1050 },
+  lobster: { mu: 45, tau: 24, rho: 1050 },
 };
 const BATTER = { mu: 2.5, tau: 0.8, rho: 1050 };
 

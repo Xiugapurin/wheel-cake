@@ -26,24 +26,27 @@ const meat = (x, y, z) => {
 // they are buried deeper); `perPan` pieces lie on a pan and `perPortion` in one portion of a heap.
 // `low` is the shape used in heaps where `geo` has too many triangles, `hard` keeps its edges.
 // A piece looks like the filling it lies in unless it has a `tint` (a colour, or a colour for each
-// point of `geo`) with its own `rough`ness; `slice` names what the knife shows of such a piece.
+// point of `geo`) with its own `rough`ness; `slice` names what the knife shows of such a piece, and `proud` how far
+// (in half heights) it then stands out of the cut face, 0 for one that is cut through.
 export const PIECES = {
   redbean: [{ geo: () => new THREE.SphereGeometry(1, 10, 7), low: () => new THREE.SphereGeometry(1, 8, 6), size: [0.0048, 0.0031, 0.0033], vary: 0.25, sink: 0.3, perPan: 150, perPortion: 7 }],
   taro: [{ geo: () => rbox(0.75, 2), low: () => rbox(0.75, 1), size: [0.0058, 0.0026, 0.0046], vary: 0.7, sink: 0.42, perPan: 34, perPortion: 1.3 }],
   peanut: [{ geo: () => new THREE.IcosahedronGeometry(1, 0), hard: true, size: [0.0026, 0.002, 0.0024], vary: 0.6, sink: 0.2, perPan: 320, perPortion: 15 }],
   radish: [{ geo: () => rbox(0.5, 1), size: [0.0036, 0.0016, 0.0022], vary: 0.5, sink: 0.25, perPan: 240, perPortion: 12 }],
-  bubbletea: [{ geo: () => new THREE.SphereGeometry(1, 18, 12), low: () => new THREE.SphereGeometry(1, 12, 9), size: [0.0039, 0.0037, 0.0039], vary: 0.16, sink: 0.2, perPan: 95, perPortion: 3.2, tint: '#1c0d07', rough: 0.1, slice: 'pearl' }],
+  bubbletea: [{ geo: () => new THREE.SphereGeometry(1, 18, 12), low: () => new THREE.SphereGeometry(1, 12, 9), size: [0.0039, 0.0037, 0.0039], vary: 0.16, sink: 0.22, perPan: 110, perPortion: 6.5, tint: '#130804', rough: 0.1, slice: 'pearl' }],
   oreo: [
-    { geo: () => new THREE.DodecahedronGeometry(1, 0), hard: true, size: [0.0042, 0.0016, 0.0034], vary: 1.1, sink: 0.25, perPan: 75, perPortion: 2.6, tint: '#1a110d', rough: 0.86, slice: 'shard' },
-    { geo: () => new THREE.IcosahedronGeometry(1, 0), hard: true, size: [0.0011, 0.0008, 0.001], vary: 1.2, sink: 0.2, perPan: 330, perPortion: 9, tint: '#251812', rough: 0.9, slice: 'crumb' },
+    { geo: () => new THREE.DodecahedronGeometry(1, 0), hard: true, size: [0.0042, 0.0016, 0.0034], vary: 1.1, sink: 0.25, perPan: 80, perPortion: 5, tint: '#0c0807', rough: 0.86, slice: 'shard' },
+    { geo: () => new THREE.IcosahedronGeometry(1, 0), hard: true, size: [0.0011, 0.0008, 0.001], vary: 1.2, sink: 0.2, perPan: 420, perPortion: 20, tint: '#110b09', rough: 0.9, slice: 'crumb' },
   ],
+  cheesepotato: [{ geo: () => rbox(0.95, 3), low: () => rbox(0.95, 2), size: [0.0056, 0.0021, 0.0042], vary: 1, sink: 0.34, perPan: 30, perPortion: 2, tint: '#f29312', rough: 0.24, slice: 'cheese', proud: 0 }],
   lobster: [
-    { geo: () => lump(16, 11), low: () => lump(11, 8), size: [0.0072, 0.0042, 0.0052], vary: 0.6, sink: 0.26, perPan: 58, perPortion: 2.1, tint: meat, rough: 0.28, slice: 'meat' },
-    { geo: () => new THREE.OctahedronGeometry(1, 0), hard: true, size: [0.0014, 0.0005, 0.0009], vary: 0.8, sink: 0.1, perPan: 60, perPortion: 2, tint: '#4d8a2c', rough: 0.5, slice: 'herb' },
+    { geo: () => lump(16, 11), low: () => lump(11, 8), size: [0.0072, 0.0042, 0.0052], vary: 0.6, sink: 0.26, perPan: 62, perPortion: 4.2, tint: meat, rough: 0.28, slice: 'meat' },
+    { geo: () => new THREE.OctahedronGeometry(1, 0), hard: true, size: [0.0014, 0.0005, 0.0009], vary: 0.8, sink: 0.1, perPan: 70, perPortion: 5, tint: '#4d8a2c', rough: 0.5, slice: 'herb' },
   ],
 };
 
-// Surface relief of a heap (m) and how readily it slumps (0 holds its shape … 1 runs flat).
+// Surface relief of a heap (m) and how readily it slumps (0 holds its shape … 1 runs flat);
+// `stretch` is the look of the strings one pulls when a cake is opened.
 export const BODY = {
   redbean: { crag: 0.0015, fold: 0, slump: 0.25 },
   custard: { crag: 0.0002, fold: 0.0008, slump: 0.75 },
@@ -52,8 +55,8 @@ export const BODY = {
   radish: { crag: 0.0015, fold: 0, slump: 0.15 },
   chocolate: { crag: 0.0001, fold: 0.0005, slump: 0.95 },
   bubbletea: { crag: 0.0002, fold: 0.0006, slump: 0.75 },
-  oreo: { crag: 0.0004, fold: 0.0009, slump: 0.4 },
-  cheesepotato: { crag: 0.0009, fold: 0.0004, slump: 0.2 },
+  oreo: { crag: 0.0004, fold: 0.0009, slump: 0.4, stretch: { color: '#f6f1ea', rough: 0.35 } },
+  cheesepotato: { crag: 0.0013, fold: 0.0003, slump: 0.2, stretch: { color: '#f3a024', rough: 0.25 } },
   lobster: { crag: 0.0007, fold: 0.0003, slump: 0.4 },
 };
 
@@ -181,6 +184,11 @@ export function fillingMaterial(tex) {
         #endif
         vec3 gTri; vec4 gSurf; float gChar;
         vec4 tri(sampler2D t, vec3 p) { return texture2D(t, p.zy) * gTri.x + texture2D(t, p.xz + 0.37) * gTri.y + texture2D(t, p.xy + 0.71) * gTri.z; }
+        // Streaks drawn out along one direction, over about width of the surface.
+        float streak(float width) {
+          vec4 a = tri(uNoise, vec3(vRest.x * 9.0 + vRest.z * 5.0, vRest.y * 26.0, vRest.z * 24.0 - vRest.x * 13.0));
+          return smoothstep(width * 1.7, width * 0.3, abs(a.x - 0.5 + (a.z - 0.5) * 0.35));
+        }
         // Change to the object-space normal asked for by a tangent-space map laid on all three axes.
         vec3 triBump(sampler2D t, vec3 p) {
           vec3 a = texture2D(t, p.zy).xyz * 2.0 - 1.0, b = texture2D(t, p.xz + 0.37).xyz * 2.0 - 1.0, c = texture2D(t, p.xy + 0.71).xyz * 2.0 - 1.0;
@@ -194,11 +202,11 @@ export function fillingMaterial(tex) {
           gTri = pow(abs(normalize(vRestN)), vec3(3.0)); gTri /= gTri.x + gTri.y + gTri.z;
           vec4 n = tri(uNoise, vRest * 24.0);
           vec3 col = vec3(0.0); gSurf = vec4(0.0);
-          float sum = 1e-5, k, share, streak = abs(n.w - 0.5);
+          float sum = 1e-5, k, share, v;
           ${each(NF, (i) => `share = vMix${i >> 2}.${'xyzw'[i & 3]};
           if (share > 0.004) {
             k = share * share * share * exp(21.0 * (${NOISE[i]} - 0.5)); sum += k;
-            ${FLAVORS[i].vein ? `float v = clamp((uVein[${i}].w - streak) * 22.0, 0.0, 1.0);
+            ${FLAVORS[i].vein ? `v = streak(uVein[${i}].w);
             col += mix(uCol[${i}], uVein[${i}].rgb, v) * k; gSurf += mix(uSurf[${i}], vec4(0.22, 0.0, 0.0, 0.6), v) * k;` : `col += uCol[${i}] * k; gSurf += uSurf[${i}] * k;`}
           }`)}
           col /= sum; gSurf /= sum;
