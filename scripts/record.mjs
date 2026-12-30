@@ -125,7 +125,7 @@ await scoop(1, 4, 5);   // custard
 await scoop(2, 3, 6);   // taro
 
 mark('wait for the lids to colour');
-await wheel(-100, 6);
+await wheel(-100, 4);
 await page.mouse.move(W * 0.5, H * 0.3, { steps: 40 });
 await waitFor(async () => (await stat(10)).done >= 0.45, 'lids colour');
 mark('close');
