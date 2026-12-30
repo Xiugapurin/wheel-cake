@@ -32,6 +32,9 @@ export const FLAVORS = [
   { id: 'chocolate', name: '巧克力', color: '#3a2218', sheen: '#6b3a22', rough: 0.18, bump: 'smooth', chunk: 0.1 },
 ];
 
+// The fillings the player can use, given what has been bought.
+export const flavorsOwned = (store) => FLAVORS.filter((f) => !f.buy || store.has(f.buy));
+
 export function holePositions() {
   const { rows, cols, pitchX, pitchZ } = GRILL;
   const out = [];

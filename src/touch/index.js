@@ -46,6 +46,16 @@ export class Touch {
     this.game.rig.show(station);
     this._tidy();
   }
+  // Watches the bag being handed over, and goes back to where the player was once the customer has
+  // had their say; a view chosen in the meantime stays.
+  guest(on) {
+    const rig = this.game.rig;
+    if (on) { this.before = rig.station; this.show('guest'); return; }
+    if (this.before && rig.station === 'guest' && !rig.turned) this.show(this.before);
+    this.before = null;
+  }
+  greet() { this._say('客人來了'); }
+  _say(text) { this.said = { text, till: performance.now() + SAY }; }
   // Away from the grill a tool only stands in the way, unless it is carrying something.
   _tidy() {
     const g = this.game;
@@ -119,7 +129,7 @@ export class Touch {
     this._point(x, y);
     g._updateCursor();
     if (g.mode === 'scoop' && this._overTub()) { g.ndc.set(nx, ny); return; }
-    if (had === 'pick') { const why = g.hover >= 0 && g._pickIntent(g.holes[g.hover]).why; if (why) this.said = { text: why, till: performance.now() + SAY }; }
+    if (had === 'pick') { const why = g.hover >= 0 && g._pickIntent(g.holes[g.hover]).why; if (why) this._say(why); }
     // There is no pointer to show that a cake on the board goes back to the plate when tapped.
     if (c.viewing && c.knifeState === 'rest' && c._overCake(g.ray)) c.pickUpKnife();
     else g._click();
@@ -174,11 +184,12 @@ export class Touch {
         { text: '吃掉', off: busy || !c.item, on: c.item?.stage === 'cut', run: () => this._eat() },
       ];
     }
-    const at = g.rig.station;
+    const at = g.rig.station, s = g.service, give = { text: '送出', on: s.canHand, off: !s.canHand, run: () => s.handOver() };
+    if (at === 'guest') return g.tool ? [down] : s.bag.count ? [give, { text: '倒回', off: !s.canPour, run: () => s.pourBack() }] : [];
     if (at === 'tubs') return g.tool ? [down] : [];
     if (at === 'plate') {
       if (g.tool) return [down];
-      return [...(g.tray.length ? [{ text: '回收', run: () => g._askClearTray() }] : []), ...(c.occupied ? [{ text: '砧板', run: () => c.enter() }] : [])];
+      return [...(g.tray.length ? [{ text: '回收', run: () => g._askClearTray() }] : []), ...(c.occupied ? [{ text: '砧板', run: () => c.enter() }] : []), ...(s.bag.count ? [give] : [])];
     }
     const tool = (id, text) => ({ text, on: g.tool === id, run: () => this._take(id) });
     return [tool('oil', '油刷'), tool('batter', '麵糊'), tool('pick', '鐵籤'), !g.tool && g.messy ? { text: '清理', run: () => g._wipe() } : down];
@@ -198,7 +209,8 @@ export class Touch {
       return c.item?.stage === 'whole' ? '點紅豆餅拿刀子' : null;
     }
     if (at === 'tubs') return g.held ? null : g.tool ? '可以再加一種餡料' : '點一種餡料';
-    if (at === 'plate') return g.held ? '點盤子放下' : g.tray.length && !g.tool ? '點紅豆餅拿來切' : null;
+    if (at === 'plate') return g.held ? '點盤子放下' : g.tray.length && !g.tool ? '點紅豆餅，裝袋或切開' : null;
+    if (at === 'guest') return g.service.state !== 'waiting' || g.tool ? null : g.service.bag.count ? '點袋子送出去' : '到盤子把紅豆餅裝袋';
     if (g.tool === 'oil') return '長按拖曳抹油';
     if (g.tool === 'batter') return '長按倒麵糊，倒在手指上方';
     if (g.tool === 'fill') return '點一格放餡料';
@@ -207,7 +219,7 @@ export class Touch {
   }
   draw() {
     const g = this.game, close = g.mode === 'scoop' || g.cutting.viewing;
-    this.hud.set({ acts: this._acts(), tab: close ? null : g.rig.station, muted: !g.sound.enabled, turned: g.rig.turned });
+    this.hud.set({ acts: this._acts(), tab: close ? null : g.rig.station, muted: !g.sound.enabled, turned: g.rig.turned, called: g.service.state === 'waiting' });
     g.badge.set(this._hint());
   }
 }

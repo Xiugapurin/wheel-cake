@@ -1,0 +1,87 @@
+import { FLAVORS } from '../config.js';
+import { SERVICE } from './config.js';
+import { orderSize } from './orders.js';
+
+const make = (id, tag = 'div') => { const el = document.createElement(tag); el.id = id; document.body.append(el); return el; };
+const flavor = (id) => FLAVORS.find((f) => f.id === id);
+
+// The paper slip with what the customer wants.
+export class Ticket {
+  constructor() { this.el = make('ticket'); this.el.setAttribute('role', 'status'); }
+  show(order) {
+    const row = (l) => `<div class="ln"><i style="background:${flavor(l.flavor).color}"></i><span>${flavor(l.flavor).name}</span><b>×${l.n}</b></div>`;
+    const swatch = ([id, b]) => `<i class="${id === order.band ? 'on' : ''}" style="background:${b.tint}"></i>`;
+    this.el.innerHTML = `<div class="hd"><span>訂單</span><span>共 ${orderSize(order)} 個</span></div>${order.lines.map(row).join('')}
+      <div class="dn"><span>焦度</span><b>${SERVICE.bands[order.band].name}</b></div><div class="sw">${Object.entries(SERVICE.bands).map(swatch).join('')}</div>`;
+    this.el.classList.add('on');
+  }
+  hide() { this.el.classList.remove('on'); }
+}
+
+const MARGIN = 8, STRIP = 96;       // the order lies across the top of an upright phone, down to STRIP
+const topEdge = () => (document.documentElement.classList.contains('touch') && window.innerHeight > window.innerWidth ? STRIP : MARGIN);
+
+// Keeps a floating element beside a point of the window: above it if there is room, else below or,
+// with `side`, to its left at that distance.
+function float(el, { x, y }, gap, side = 0) {
+  const w = el.offsetWidth, h = el.offsetHeight, W = window.innerWidth, H = window.innerHeight, least = topEdge(), above = y - gap - h;
+  const beside = side && (above < least || W > H), left = beside ? x - side - w : x - w / 2, top = beside ? y + side - h / 2 : above < least ? y + gap : above;
+  el.style.transform = `translate(${Math.round(Math.min(W - w - MARGIN, Math.max(MARGIN, left)))}px,${Math.round(Math.min(H - h - MARGIN, Math.max(least, top)))}px)`;
+}
+
+// A few choices at something in the scene: { at() -> screen point or null, items() -> [{ text, off, run }] }.
+// It goes away by itself when `at` has nothing to point at any more.
+export class Popover {
+  constructor() {
+    this.el = make('pop'); this.el.setAttribute('role', 'menu'); this.what = null; this.sig = '';
+    // Keeps the keyboard with the game: a focused button would take the next Enter.
+    this.el.addEventListener('mousedown', (e) => e.preventDefault());
+  }
+  get open() { return !!this.what; }
+  show(what) { this.what = what; this.sig = ''; this.update(); }
+  close() {
+    if (!this.what) return false;
+    this.what = null; this.el.classList.remove('on');
+    return true;
+  }
+  update() {
+    const p = this.what?.at();
+    if (!p) { this.close(); return; }
+    const items = this.what.items(), sig = JSON.stringify(items.map((i) => [i.text, !!i.off]));
+    if (sig !== this.sig) {
+      this.sig = sig;
+      this.el.replaceChildren(...items.map((item, i) => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.textContent = item.text; b.disabled = !!item.off; b.setAttribute('role', 'menuitem');
+        b.addEventListener('click', () => { const run = this.what?.items()[i]?.run; this.close(); run?.(); });
+        return b;
+      }));
+    }
+    this.el.classList.add('on');
+    float(this.el, p, 14);
+  }
+}
+
+// How many cakes the bag holds, on a tag over it.
+export class BagTag {
+  constructor() { this.el = make('bag-tag'); this.n = -1; }
+  update(n, p) {
+    this.el.classList.toggle('on', n > 0 && !!p);
+    if (n !== this.n) { this.n = n; this.el.textContent = `${n}/${SERVICE.bagHolds}`; }
+    if (n > 0 && p) float(this.el, p, 6);
+  }
+}
+
+// What the customer makes of it, next to their head.
+export class Verdict {
+  constructor() { this.el = make('say'); this.el.setAttribute('role', 'status'); this.on = false; }
+  show({ mood, lines }, coins) {
+    this.on = true;
+    const money = coins ? `<div class="money ${coins > 0 ? 'in' : 'out'}"><i class="coin"></i>${coins > 0 ? '+' : '−'}${Math.abs(coins)}</div>` : mood === 'upset' ? '<div class="money none">沒有錢可以賠</div>' : '';
+    this.el.innerHTML = `<p>${lines.join('、')}</p>${money}`;
+    this.el.className = `on ${mood}`;
+  }
+  hide() { this.on = false; this.el.classList.remove('on'); }
+  // `p` is the middle of the head, `half` how far it reaches to every side.
+  update(p, half) { if (this.on) float(this.el, { x: p.x, y: p.y - half }, 10, half + 10); }
+}

@@ -25,6 +25,7 @@ import { GRILL } from './config.js';
 import { jobStats } from './core/jobs.js';
 import { skinStats } from './filling/pile.js';
 import { Store } from './shop/store.js';
+import { Service } from './service/index.js';
 
 const canvas = document.getElementById('c');
 const params = new URLSearchParams(location.search);
@@ -173,7 +174,17 @@ const batter = new Batter(renderer, grill.root);
 batter.setBubbleTexture(initCakeAssets().tex.bubble);
 const cutting = new CuttingStation({ M, scene, renderer });
 const store = new Store();
-const game = new Game({ scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting, store });
+// Shaders depend on what they draw into, so new models are compiled as the composer will draw them.
+const prepare = async (object) => {
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(composer.renderTarget1);
+  const done = renderer.compileAsync(object, camera, scene);
+  renderer.setRenderTarget(was);
+  object.traverse((o) => { if (o.material?.map) renderer.initTexture(o.material.map); });
+  await done.catch(() => {});
+};
+const service = new Service({ M, scene, store, prepare, phone: fingers });
+const game = new Game({ scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting, store, service });
 if (fingers) game.touch = new Touch(game, hud);
 
 // Trade resolution for frame rate: step the pixel ratio down when frames run long
@@ -337,12 +348,12 @@ if (fingers) canvas.addEventListener('webglcontextlost', async () => {
 });
 
 window.__game = game;
-window.__dbg = { scene, camera, rig, renderer, composer, stall, grill, batter, cutting, spawnCake: (o) => spawnCake(game, o), get fps() { return fps; }, get idle() { return idle; }, jobStats, skinStats, THREE };
+window.__dbg = { scene, camera, rig, renderer, composer, stall, grill, batter, cutting, service, setOrder: (o) => service.setOrder(o), spawnCake: (o) => spawnCake(game, o), get fps() { return fps; }, get idle() { return idle; }, jobStats, skinStats, THREE };
 
 (async () => {
   let hdri = null;
   try { hdri = await loadEnvironment(renderer, scene); } catch (e) { console.warn('environment failed', e); }
-  await texturesReady();
+  await Promise.all([texturesReady(), service.first]);
   scene.updateMatrixWorld(true);
   trimShadowCasters(scene);
   bakeLocalEnvironment(hdri);

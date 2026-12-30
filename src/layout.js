@@ -39,6 +39,11 @@ export const LAYOUT = {
   lamp: { pos: [0.52, 1.38, -0.17], clearY: 1.22 },
   // Glass sneeze guard along the customer edge of the worktop.
   guard: { z: -0.41, yTop: 1.18 },
+  // The customer: the way from the street to the glass as [x, z], and where a bag is held, seen from
+  // between the feet. The bag stands open between grill and tray; change is given over the coin tray.
+  customer: { path: [[-4.4, -1.25], [-2.2, -1.25], [-0.6, -1.1], [0.2, -0.66]], hold: [0, 0.925, 0.155] },
+  bag: { at: [0.185, 0.8, -0.15], w: 0.134, d: 0.084, h: 0.138, yaw: -0.1 },
+  coins: [0.075, 0.803, -0.315],
   canopy: { underside: 2.12, postX: [-0.9, 0.85], postZ: [-0.425, 0.425] },
   camera: { ceiling: 2.02 },
 };
