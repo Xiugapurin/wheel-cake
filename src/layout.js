@@ -46,9 +46,9 @@ export const LAYOUT = {
   lamp: { pos: [0.52, 1.38, -0.17], clearY: 1.22 },
   // Glass sneeze guard along the customer edge; `far` is where its outer side ends, rail included.
   guard: { z: -0.41, yTop: 1.18, far: -0.426 },
-  // The way of a customer from the street to the glass as [x, z]. A stout one stops short of the
-  // last point (see src/service/customer.js).
-  customer: { path: [[-4.6, -0.84], [-2.4, -0.84], [-0.7, -0.84], [0.2, -0.66]] },
+  // Where a customer comes along the stall from the street, and where they stand at the glass. A
+  // stout one keeps a little further back (see src/service/customer.js).
+  customer: { x: 0.2, z: -0.64, street: { x: -4.6, z: -0.84 } },
   // Raised wooden walk along the customer side; `y` is its top. Steps of `tread` go down at xMin.
   platform: { y: 0.61, xMin: -1.75, xMax: 1.8, zMin: -1.05, zMax: -0.5, risers: 3, tread: 0.27 },
   // The bag stands open between grill and tray; change is given over the coin tray.

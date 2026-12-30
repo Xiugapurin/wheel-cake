@@ -3,12 +3,13 @@ import { flavorsOwned } from '../config.js';
 import { LAYOUT } from '../layout.js';
 import { SERVICE } from './config.js';
 import { KINDS, Animals } from './animals.js';
-import { Customer } from './customer.js';
 import { PaperBag } from './bag.js';
 import { Coins } from './coins.js';
 import { ServiceSounds } from './sounds.js';
 import { Ticket, Popover, BagTag, Verdict } from './ui.js';
 import { makeOrder, orderSize, lookAt, judge } from './orders.js';
+
+const { smoothstep } = THREE.MathUtils;
 
 // Serving at the glass, one customer after another:
 //   away → coming → waiting → taking (the bag goes over) → peeking → judging → leaving → away
@@ -24,7 +25,6 @@ export class Service {
     this.guest = null; this.kind = null;
     this.animals = new Animals(phone ? 1 : KINDS.length, async (group) => { group.visible = false; scene.add(group); await prepare(group); });
     this.nextKind = this._pickKind();
-    this.guests = new Map();         // model -> Customer
     this.bags = [new PaperBag(M), new PaperBag(M)];
     for (const b of this.bags) { b.group.visible = false; scene.add(b.group); }
     this.coins = new Coins(scene);
@@ -69,8 +69,7 @@ export class Service {
     if (!model) { this.animals.want(this.nextKind); return; }
     this.kind = this.nextKind;
     this.animals.use(this.kind);
-    for (const m of this.guests.keys()) if (![...this.animals.ready.values()].includes(m)) this.guests.delete(m);
-    if (this.guests.has(model)) { this.guest = this.guests.get(model); this.guest.enter(); } else this.guests.set(model, this.guest = new Customer(model));
+    this.guest = model.guest; this.guest.enter();
     this.order = this.next ?? this.drawOrder();
     this.next = null;
     this._to('coming');
@@ -123,16 +122,16 @@ export class Service {
     this._to('taking');
     guest.do('reach'); guest.reachFor = b;
     this.sounds.rustle();
-    const p0 = b.position.clone(), end = new THREE.Vector3(), spin = b.rotation.y;
-    // Up, over the rail of the glass with the whole bag above it, and down on the other side.
-    const x = LAYOUT.customer.path.at(-1)[0], { z, yTop } = LAYOUT.guard;
-    const path = new THREE.CatmullRomCurve3([p0, new THREE.Vector3(p0.x, yTop - 0.06, z + 0.23), new THREE.Vector3(x, yTop + 0.04, z + 0.12), new THREE.Vector3(x, yTop + 0.045, z), new THREE.Vector3(x, yTop + 0.015, z - 0.09), new THREE.Vector3(x, yTop - 0.09, z - 0.11), end], false, 'centripetal');
-    g.tweens.add(1.25, (k) => {
-      guest.hold.getWorldPosition(end); path.updateArcLengths();
+    const p0 = b.position.clone(), end = new THREE.Vector3(), over = new THREE.Vector3(), spin = b.rotation.y;
+    // Up, over the rail of the glass with the whole bag above it, and straight down on the other
+    // side to where the paws are: nobody's arms are long enough to come and get it.
+    const { x } = LAYOUT.customer, { z, yTop } = LAYOUT.guard, down = guest.chute;
+    const path = new THREE.CatmullRomCurve3([p0, new THREE.Vector3(p0.x, yTop - 0.05, z + 0.22), new THREE.Vector3(x, yTop + 0.05, z + 0.1), new THREE.Vector3(x, yTop + 0.055, z), new THREE.Vector3(x, yTop + 0.02, down), over, end], false, 'centripetal');
+    g.tweens.add(1.7, (k) => {
+      guest.hold.getWorldPosition(end); over.set(x, end.y + 0.05, down); path.updateArcLengths();
       path.getPointAt(k, b.position);
-      // The paws close round it and come down with it.
-      guest.holding ||= k > 0.74;
-      b.rotation.set(Math.sin(k * Math.PI) * -0.04, spin * (1 - k), Math.sin(k * Math.PI * 2) * 0.05);
+      guest.holding ||= k > 0.97;
+      b.rotation.set(Math.sin(k * Math.PI) * -0.04 + guest.hold.rotation.x * smoothstep(k, 0.8, 1), spin * (1 - k), Math.sin(k * Math.PI * 2) * 0.05);
     }, () => {
       guest.hold.add(b); b.position.set(0, 0, 0); b.rotation.set(0, 0, 0);
       guest.do('peek');
@@ -220,9 +219,9 @@ export class Service {
     this.pop.update();
     this.tag.update(this.bag.count, close || !this.bagReady || this.pop.open ? null : this._overBag(0.034));
     if (this.verdict.on && this.guest) {
-      const h = this.guest.headPoint(this._v).clone(), edge = h.clone().add(new THREE.Vector3(0.2, 0, 0).applyQuaternion(g.camera.quaternion));
+      const h = this.guest.headPoint(this._v).clone(), edge = h.clone().add(new THREE.Vector3(this.guest.wide, 0, 0).applyQuaternion(g.camera.quaternion));
       const p = g.worldScreen(h.x, h.y, h.z), q = g.worldScreen(edge.x, edge.y, edge.z), half = Math.hypot(q.x - p.x, q.y - p.y);
-      this.verdict.update(p, half);
+      this.verdict.update(p, half, half * this.guest.tall / this.guest.wide);
     }
   }
   snapshot() {

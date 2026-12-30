@@ -4,7 +4,8 @@ import { COOK } from '../config.js';
 export const SERVICE = {
   // Who may come. Kinds the models do not know are skipped, so any part of the list works.
   guests: ['cat', 'shiba', 'rabbit', 'capybara', 'penguin', 'pig', 'sheep', 'koala'],
-  walk: 1.25,                        // m/s
+  walk: 0.9,                         // m/s; faster and such short legs only blur
+  hand: { happy: [0.05, 1.45], normal: [0.05, 1.45], upset: [0.1, 2.4] },   // seconds of an answer in which a paw is held out for the money
   wait: { first: 2, next: 3 },       // seconds nobody stands there
   bagHolds: 6,
   // What is ordered once `served` customers have been; the last line that applies counts.

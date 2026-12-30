@@ -1,152 +1,170 @@
 import * as THREE from 'three';
 import { SERVICE } from './config.js';
 import { LAYOUT } from '../layout.js';
+import { Hull, eachVertex } from './hull.js';
+import { Gait } from './gait.js';
+import { Arm } from './arms.js';
 
-const { smoothstep, lerp, clamp, damp } = THREE.MathUtils;
-const GLASS = LAYOUT.guard, BAG = LAYOUT.bag, WALK = LAYOUT.platform;
-const PATH = new THREE.CatmullRomCurve3(LAYOUT.customer.path.map(([x, z]) => new THREE.Vector3(x, 0, z)));
-const LENGTH = PATH.getLength();
-const STEP = 0.36;                   // metres a pair of short legs covers in one step
-const PAW = 0.068;                   // how far a paw sticks out round the hand joint
-const DEEP = BAG.d * 0.59 + 0.01;    // half the depth of a full bag
-const DOWN = new THREE.Vector3(0, -1, 0);
-const _to = new THREE.Vector3(), _u = new THREE.Vector3(), _f = new THREE.Vector3(), _pole = new THREE.Vector3(), _q = new THREE.Quaternion(), _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _e = new THREE.Euler();
+const { smoothstep, clamp, damp, degToRad } = THREE.MathUtils;
+const GLASS = LAYOUT.guard, BAG = LAYOUT.bag, WALK = LAYOUT.platform, { x: AT, street } = LAYOUT.customer;
+const DEEP = BAG.d * 0.59 + 0.01;    // half the depth of a full bag that swings a little
+const BACK = BAG.d * 0.56;           // from the middle of the bag to the side that lies on the belly
+const FULL = 0.166;                  // up to the top of the cakes that look out of the bag
+const AIR = 0.012;                   // room left at the glass
+const SIGHT = 0.4;                   // how steeply the player looks down over the rail
+const PEEK = 0.15;                   // how far a head bends over the bag
+const SETTLE = 0.55;                 // seconds for stepping back from the glass
+// Degrees an arm held straight out sideways can go up before it meets the head.
+const RAISE = { cat: 126, shiba: 136, rabbit: 132, capybara: 158, penguin: 162, pig: 146, sheep: 174, koala: 124 };
+const _v = new THREE.Vector3(), _goal = new THREE.Vector3(), _e = new THREE.Euler();
 const turnTo = (from, to) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
-// Height of the ground on the way, with the steps up to the walk evened out for a waddling pace.
+// The way along the front of the stall, with its last corner toward the glass or its first one away from it.
+const way = (...parts) => { const p = new THREE.CurvePath(); for (const c of parts) p.add(c); p.arcLengthDivisions = 600; return p; };
+const V = (x, z) => new THREE.Vector3(x, 0, z);
+const wayIn = (z) => { const r = z - street.z; return way(new THREE.LineCurve3(V(street.x, street.z), V(AT - r * 1.5, street.z)), new THREE.CubicBezierCurve3(V(AT - r * 1.5, street.z), V(AT - r * 0.4, street.z), V(AT, street.z + r * 0.2), V(AT, z))); };
+const wayOut = (x, z) => way(new THREE.CubicBezierCurve3(V(x, z), V(x - 0.25, z), V(x - 0.45, street.z), V(x - 0.8, street.z)), new THREE.LineCurve3(V(x - 0.8, street.z), V(street.x, street.z)));
+
+// Steps as high as these legs are long are taken in jumps, one to a tread: [height, in the air].
 const ground = (x) => {
-  let y = 0;
-  for (let k = 0; k < WALK.risers; k++) { const edge = WALK.xMin - k * WALK.tread; y += WALK.y / WALK.risers * smoothstep(x, edge - WALK.tread * 0.75, edge + 0.02); }
-  return y;
+  const { risers: n, tread, xMin, y } = WALK, up = (x - (xMin - (n - 1) * tread - 0.2)) / tread;
+  if (up <= 0) return [0, false];
+  if (up >= n) return [y, false];
+  const k = up % 1;
+  return [(Math.floor(up) + k) * y / n + 0.54 * k * (1 - k), true];
 };
 
 // One guest at the stall: walks a model in and out and gives it life. Only the group and the
-// joints move; whatever a model does not have is left out.
+// joints move; ears, tail and face may be missing.
 export class Customer {
   constructor(model) {
     this.model = model;
     const p = model.parts, joint = (o) => o && { o, base: o.rotation.clone() };
-    this.head = joint(p.head); this.tail = joint(p.tail);
-    this.ears = (p.ears ?? []).map(joint); this.legs = (p.legs ?? []).map(joint);
-    this.arms = (p.arms ?? []).map((o) => ({ ...joint(o), elbow: joint(o.userData.elbow), hand: o.userData.hand, side: Math.sign(o.position.x) || 1, upper: o.userData.elbow.position.length(), lower: o.userData.hand.position.length(), at: new THREE.Vector3() }));
-    this.eyes = p.face?.eyes ?? [];
     this.group = model.group;
+    this.group.position.set(0, 0, 0); this.group.rotation.set(0, 0, 0); this.group.scale.setScalar(1);
+    this.head = joint(p.head); this.tail = joint(p.tail);
+    this.ears = (p.ears ?? []).map(joint); this.legs = p.legs.map(joint);
+    this.eyes = p.face?.eyes ?? [];
     this.hold = new THREE.Group(); this.hold.name = 'hold';
-    this._measure();
-    this.group.add(this.hold);
-    this.enter();
+    this.raise = degToRad((RAISE[model.id] ?? 120) - 8);
   }
   enter() {
-    Object.assign(this, { act: 'walk', way: 1, s: 0, stride: 0, speed: 0, time: 0, since: 0, back: 0, tip: 0, lean: 0, nod: 0, look: 0, tilt: 0, blink: 1.5, glance: 3, glanceTo: 0, holding: false, reachFor: null, yaw: Math.PI / 2 });
-    for (const a of this.arms) { a.o.rotation.copy(a.base); a.elbow.o.rotation.copy(a.elbow.base); }
+    Object.assign(this, { act: 'walk', way: 1, path: wayIn(this.stand), s: 0, speed: 0, time: 0, since: 0, back: 0, lean: 0, nod: 0, look: 0, tilt: 0, dip: 0, blink: 1.5, glance: 3, glanceTo: 0, holding: false, reachFor: null, yaw: Math.PI / 2 });
+    this.length = this.path.getLength();
+    for (const a of this.arms) a.paw.copy(a.idle);
     this.group.visible = true;
     this.mood('wait');
     this._place();
+    this.gait.stand(this.group.position.x, this.group.position.z, this.yaw);
   }
-  // Finds out how far the body sticks out, for where to hold the bag and how close to stand.
-  _measure() {
-    const g = this.group, v = new THREE.Vector3(), limbs = new Set([...this.arms, ...this.legs, this.head, this.tail].filter(Boolean).map((j) => j.o)), y = (this.head?.o.position.y ?? 1.075) - 0.15;
-    // Models made to stand on the street are let down into the walk, so that their faces are where they belong.
-    this.sunk = (this.head?.o.position.y ?? 0) > 0.9 ? WALK.y : 0;
-    const floor = WALK.y - this.sunk;
-    let belly = 0, chest = 0;
-    g.position.set(0, 0, 0); g.rotation.set(0, 0, 0); g.scale.setScalar(1); g.updateWorldMatrix(true, true);
-    const walk = (o) => {
-      if (limbs.has(o)) return;
-      const p = o.isMesh && o.geometry.attributes.position;
-      for (let i = 0; p && i < p.count; i++) {
-        v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
-        if (v.y + floor > LAYOUT.counter.y && v.y + floor < GLASS.yTop) belly = Math.max(belly, v.z);
-        if (v.y > y && v.y < y + BAG.h && Math.abs(v.x) < BAG.w / 2) chest = Math.max(chest, v.z);
-      }
-      o.children.forEach(walk);
-    };
-    walk(g);
-    this.hold.position.set(0, y, chest + DEEP);
-    // Those with short arms go up on their toes to get a paw to the rail.
-    this.toes = clamp(GLASS.yTop + 0.03 - floor - Math.min(...this.arms.map((a) => a.o.position.y + a.upper + a.lower)), 0, 0.1);
-    this.short = Math.max(0, PATH.points.at(-1).z + Math.max(belly, chest + 2 * DEEP) + 0.012 - GLASS.far);
+  // Finds out how far belly and face stick out: for where to stand, where to hold the bag and how
+  // far to step back while it comes down between them and the glass. Has to run before anything
+  // else, while the model still stands as it was made.
+  *measure() {
+    const g = this.group, p = this.model.parts, limbs = new Set([...p.arms, ...p.legs, p.head, p.tail]), body = [], head = [], features = [];
+    eachVertex(g, g, (v) => body.push(v.clone()), limbs);
+    yield;
+    // Ears and whiskers give way to a paw; the skull does not.
+    this.wide = 0; let top = 0;
+    eachVertex(p.head, p.head, (v) => { this.wide = Math.max(this.wide, Math.abs(v.x)); top = Math.max(top, v.y); });
+    eachVertex(p.head, p.head, (v, o) => { features.push(v.clone()); if (o.material.map) head.push(v.clone()); }, new Set(p.ears));
+    this.body = yield* new Hull().from(body); this.skull = yield* new Hull().from(head); this.tall = top - this.skull.middle.y;
+    this.arms = p.arms.map((o) => new Arm(o, g, this.body, { o: p.head, hull: this.skull }));
+    yield;
+    this.gait = new Gait(g, this.legs);
+    yield;
+    const chin = p.head.position.y + this.skull.middle.y - this.skull.size.y / 2, low = chin - FULL - 0.02;
+    const front = (from, to) => body.reduce((z, v) => (Math.abs(v.x) < BAG.w / 2 && v.y > from && v.y < to ? Math.max(z, v.z) : z), 0);
+    // It leans on the belly.
+    const slant = clamp(Math.atan((front(low + 0.09, low + BAG.h) - front(low, low + 0.05)) / 0.1), -0.2, 0.06), sin = Math.sin(slant), cos = Math.cos(slant);
+    let z = 0; for (const v of body) if (Math.abs(v.x) < BAG.w / 2 && v.y > low && v.y < low + BAG.h) z = Math.max(z, v.z + (BACK - (v.y - low) * sin) / cos);
+    this.hold.position.set(0, low, z - 0.004); this.hold.rotation.x = slant; g.add(this.hold);
+    this.low = low;
+    // Short arms take the bag nearer to its back, and press it into the belly if even that is too far.
+    const lacks = () => Math.max(...this.arms.map((a) => a.lacks(this._grip(a, this.hold, 0, _goal))));
+    this.gripAt = 0;
+    while (this.gripAt > -BACK * 0.75 && lacks() > 0) this.gripAt -= 0.002;
+    this.hold.position.z -= Math.min(0.012, lacks());
+    const belly = body.reduce((m, v) => Math.max(m, v.z), 0);
+    // The front of the head bent forward, as far as it is behind the glass, and bent back.
+    const under = GLASS.yTop - WALK.y - p.head.position.y; let near = belly, face = belly;
+    for (const v of features) {
+      _v.copy(v).applyEuler(_e.set(0.06, 0, 0)); if (_v.y < under) near = Math.max(near, _v.z + p.head.position.z);
+      if (Math.abs(v.x) < BAG.w / 2 + 0.01) face = Math.max(face, _v.copy(v).applyEuler(_e.set(-0.2, 0, 0)).z + p.head.position.z);
+    }
+    // From where the player stands the mouth has to show over the rail: the lower it is, the further back.
+    const clear = (mouth, nod) => { let z = 0; if (mouth) eachVertex(mouth, p.head, (v) => { v.applyEuler(_e.set(nod, 0, 0)).add(p.head.position); z = Math.min(z, GLASS.z - v.z - (GLASS.yTop + 0.03 - WALK.y - v.y) / SIGHT); }); return z; };
+    const { wait, happy } = p.face?.mouths ?? {};
+    this.stand = Math.min(LAYOUT.customer.z, GLASS.far - AIR - near, clear(wait, 0.045));
+    this.aside = this.stand - Math.min(GLASS.far - AIR - 2 * DEEP - 0.008 - face, GLASS.far - AIR - DEEP - this.hold.position.z, clear(happy, PEEK));
   }
   mood(m) { this.model.setMood(m); this.face = m; for (const e of this.eyes) e.scale.y = 1; }
   do(act) { this.act = act; this.since = 0; }
-  leave() { this.do('walk'); this.way = -1; this.speed = 0; }
-  get arrived() { return this.way > 0 && this.s >= LENGTH && Math.abs(this.yaw) < 0.06; }
-  get gone() { return this.way < 0 && this.s <= 0; }
+  leave() {
+    const { x, z } = this.group.position;
+    this.do('walk'); this.way = -1; this.speed = 0; this.s = 0; this.back = 0;
+    this.path = wayOut(x, z); this.length = this.path.getLength();
+  }
+  get arrived() { return this.way > 0 && this.s >= this.length && Math.abs(this.yaw) < 0.03; }
+  get gone() { return this.way < 0 && this.s >= this.length; }
+  // The middle of the bag's way down between the glass and the face.
+  get chute() { return GLASS.far - AIR - DEEP; }
 
   _place() {
-    PATH.getPointAt(clamp(this.s / LENGTH, 0, 1), this.group.position);
-    this.group.position.z -= this.short * smoothstep(this.s, LENGTH - 1, LENGTH);
-    this.floor = this.group.position.y = ground(this.group.position.x) - this.sunk;
-    this.group.rotation.y = this.yaw;
+    const p = this.path.getPointAt(clamp(this.s / this.length, 0, 1), _v);
+    const [y, air] = ground(p.x);
+    this.air = air; this.floor = y;
+    this.group.position.set(p.x, y, p.z - this.back);
+    this.group.rotation.set(0, this.yaw, 0);
   }
   _walk(dt) {
-    const k = clamp(this.s / LENGTH, 0, 1), t = PATH.getTangentAt(k), left = this.way > 0 ? LENGTH - this.s : LENGTH;
-    const to = left < 0.02 ? 0 : Math.atan2(t.x * this.way, t.z * this.way), near = smoothstep(left, 0, 0.35);
-    this.yaw = damp(this.yaw, lerp(0, turnTo(this.yaw, to), this.way > 0 ? near : 1), 7, dt);
-    const go = left < 0.004 ? 0 : SERVICE.walk * Math.min(1, 0.22 + left / 0.7) * Math.max(0.12, Math.cos(turnTo(this.yaw, to) - this.yaw));
+    const t = this.path.getTangentAt(clamp(this.s / this.length, 0, 1), _v), left = this.length - this.s, to = turnTo(this.yaw, Math.atan2(t.x, t.z)), off = to - this.yaw;
+    this.yaw += clamp(off * 9, -4.5, 4.5) * dt;
+    const stop = this.way > 0 ? Math.min(1, 0.12 + left / 0.45) : 1, go = left < 0.003 && this.way > 0 ? 0 : SERVICE.walk * stop * Math.max(0, 1 - Math.abs(off) / 0.7);
     this.speed = damp(this.speed, go, 9, dt);
-    this.s = this.way > 0 ? Math.min(LENGTH, this.s + this.speed * dt) : this.s - this.speed * dt;
-    if (LENGTH - this.s < 0.003 && this.way > 0) this.s = LENGTH;
-    this.stride += this.speed * dt / STEP;
+    this.s = Math.min(this.length, this.s + this.speed * dt);
+    if (this.way > 0 && this.length - this.s < 0.003) this.s = this.length;
   }
 
   update(dt) {
     this.time += dt; this.since += dt;
-    const { act, time, since: t, group } = this, walking = act === 'walk';
-    if (walking) this._walk(dt);
+    const { act, time, since: t, group } = this, walking = act === 'walk', ease = (v, to, r = 8) => damp(v, to, r, dt);
+    if (walking) this._walk(dt); else if (act === 'reach') this.back = this.aside * smoothstep(t, 0.05, 0.05 + SETTLE);
     this._place();
-    const swing = walking ? Math.min(1, this.speed / 0.7) : 0, phase = this.stride * Math.PI, ease = (v, to, r = 8) => damp(v, to, r, dt);
+    this.gait.walk(group.position.x, group.position.z, this.yaw, dt, this.air);
+    const swing = walking ? Math.min(1, this.speed / 0.6) : 0, sway = this.gait.sway;
 
-    // Steps aside from the glass while something is passed over it.
-    this.tip = ease(this.tip, act === 'reach' && !this.holding ? 1 : 0, 9);
-    this.back = ease(this.back, act === 'reach' || act === 'peek' ? 1 : 0, 6);
-    group.position.z -= this.back * 0.05;
     let hop = 0, nod = 0, look = 0, tilt = 0, lean = 0, twist = 0;
     if (act === 'happy') {
-      const n = t / 0.42; hop = n < 3 ? Math.abs(Math.sin(n * Math.PI)) * 0.055 * (1 - n * 0.2) : 0;
-      tilt = 0.09 * Math.sin(t * 5.2) * smoothstep(t, 0, 0.3); nod = -0.06;
+      const n = t / 0.4; hop = n < 3 ? Math.abs(Math.sin(n * Math.PI)) * 0.032 * (1 - n * 0.2) : 0;
+      tilt = 0.07 * Math.sin(t * 5.2) * smoothstep(t, 0, 0.3); nod = -0.04;
     } else if (act === 'normal') {
-      nod = 0.16 * Math.max(0, Math.sin(Math.min(t, 1.3) / 1.3 * Math.PI * 2)); tilt = 0.05 * smoothstep(t, 0.2, 0.7);
+      nod = 0.13 * Math.max(0, Math.sin(Math.min(t, 1.3) / 1.3 * Math.PI * 2)); tilt = 0.05 * smoothstep(t, 0.2, 0.7);
     } else if (act === 'upset') {
       look = 0.3 * Math.sin(t * 9) * (1 - smoothstep(t, 0.9, 1.4)); lean = -0.02 * smoothstep(t, 0, 0.4);
       twist = 0.05 * Math.sin(t * 9) * (1 - smoothstep(t, 0.9, 1.4));
-    } else if (act === 'peek') { nod = 0.4 * smoothstep(t, 0, 0.3) + 0.04 * Math.sin(t * 14) * smoothstep(t, 0.4, 0.6); } else if (act === 'reach') { nod = -0.2; } else if (act === 'wait') {
+    } else if (act === 'peek') { nod = PEEK * smoothstep(t, 0, 0.3) + 0.03 * Math.sin(t * 14) * smoothstep(t, 0.4, 0.6); } else if (act === 'reach') { nod = this.holding ? 0.05 : -0.2; } else if (act === 'wait') {
       if ((this.glance -= dt) < 0) { this.glance = 2.5 + Math.random() * 3.5; this.glanceTo = Math.random() < 0.5 ? 0 : (Math.random() - 0.5) * 0.55; }
       look = this.glanceTo; tilt = 0.022 * Math.sin(time * 0.9); nod = 0.03 + 0.015 * Math.sin(time * 1.7);
     }
     this.nod = ease(this.nod, nod, 11); this.look = ease(this.look, look, act === 'upset' ? 16 : 4.5); this.tilt = ease(this.tilt, tilt); this.lean = ease(this.lean, lean);
     const breath = Math.sin(time * 1.9) * 0.0035 * (1 - swing);
-    group.position.y = this.floor + hop + this.tip * this.toes * (1 + 0.12 * Math.sin(t * 9)) + Math.abs(Math.sin(phase)) * 0.022 * swing;
+    group.position.y = this.floor + hop + Math.abs(sway) * 0.008;
     group.scale.set(1 - breath * 0.5, 1 + breath, 1 + breath * 0.8);
-    group.rotation.set(this.lean, this.yaw + twist, Math.sin(phase) * 0.045 * swing);
-    if (this.head) this.head.o.rotation.set(this.head.base.x + this.nod, this.head.base.y + this.look, this.head.base.z + this.tilt - Math.sin(phase) * 0.03 * swing);
+    group.rotation.set(this.lean, this.yaw + twist, sway * 0.055);
+    this.head.o.rotation.set(this.head.base.x + this.nod, this.head.base.y + this.look, this.head.base.z + this.tilt - sway * 0.035);
+    // What is held sinks a little under its own weight when it is let go of.
+    this.dip = ease(this.dip, act === 'peek' && t < 0.18 ? 0.014 : 0, 12);
+    this.hold.position.y = this.low - this.dip;
 
     const flick = Math.max(0, Math.sin(time * 1.13) - 0.965) * 9 * Math.sin(time * 38), perk = act === 'upset' ? 0.4 * smoothstep(t, 0, 0.3) : 0;
-    this.ears.forEach(({ o, base }, i) => { o.rotation.set(base.x - perk + (i ? flick * 0.6 : 0) - hop * 4, base.y, base.z * (1 + perk * 0.5) + Math.sin(phase * 2) * 0.03 * swing); });
+    this.ears.forEach(({ o, base }, i) => { o.rotation.set(base.x - perk + (i ? flick * 0.6 : 0) - hop * 4, base.y, base.z * (1 + perk * 0.5) + Math.abs(sway) * 0.04); });
     if (this.tail) { const w = act === 'happy' ? 13 : act === 'upset' ? 3 : 2.4; this.wag = (this.wag ?? 0) + w * dt; this.tail.o.rotation.set(this.tail.base.x, this.tail.base.y + Math.sin(this.wag) * (act === 'happy' ? 0.4 : 0.16), this.tail.base.z); }
-    this.legs.forEach(({ o, base }, i) => { const stamp = act === 'upset' && i ? Math.max(0, Math.sin(t * 11)) * 0.22 * (1 - smoothstep(t, 0.7, 1.1)) : 0; o.rotation.set(base.x + Math.sin(phase + i * Math.PI) * 0.55 * swing - stamp, base.y, base.z); });
+    const stamp = act === 'upset' ? Math.max(0, Math.sin(t * 11)) * 0.03 * (1 - smoothstep(t, 0.7, 1.1)) : 0;
+    this.gait.pose(this.floor + hop, this.yaw, [0, stamp]);
 
     group.updateWorldMatrix(true, true);
-    this.arms.forEach((arm, i) => {
-      const last = i === this.arms.length - 1, to = _to, { at, side } = arm;
-      arm.o.getWorldPosition(at);
-      let aim = null;
-      if (last && act === 'happy' && t >= 1.4) aim = to.set(at.x + side * (0.12 + 0.05 * Math.sin(t * 13)), at.y + 0.23, at.z + 0.05);
-      else if (!i && (act === 'happy' || act === 'normal') && t < 1.4 || !i && act === 'upset' && t > 0.1) aim = to.set(at.x + side * 0.035, at.y + 0.08 + (act === 'upset' ? 0.02 * Math.sin(t * 10) : 0), at.z + 0.24);
-      else if (this.holding || this.reachFor) {
-        // One paw on either side of the bag, as near to it as the glass lets it come,
-        // toward its back edge, which even short arms get to round a big belly.
-        aim = (this.holding ? this.hold : this.reachFor).localToWorld(to.set(side * (BAG.w / 2 + 0.024), BAG.h * 0.36, -DEEP * 0.6));
-        if (!this.holding) aim.y = clamp(aim.y, GLASS.yTop - 0.02, GLASS.yTop + 0.06);
-      }
-      if (aim) this._bend(arm, aim);
-      else if (walking) { _qa.setFromEuler(_e.set(-0.1 + Math.sin(phase + i * Math.PI + Math.PI) * 0.4 * swing, arm.base.y, side * Math.max(0.12, Math.abs(arm.base.z)))); _qb.setFromEuler(_e.set(-0.75, arm.elbow.base.y, arm.elbow.base.z)); } else { _qa.setFromEuler(arm.base); _qb.setFromEuler(arm.elbow.base); }
-      const k = 1 - Math.exp(-dt * (aim ? 11 : 9));
-      arm.o.quaternion.slerp(_qa, k); arm.elbow.o.quaternion.slerp(_qb, k);
-      // Between two poses the paw swings in an arc of its own, which the glass may cut off.
-      arm.o.updateWorldMatrix(false, true); arm.hand.getWorldPosition(to);
-      if (to.y < GLASS.yTop + PAW && to.z > GLASS.far - PAW) { this._bend(arm, to); arm.o.quaternion.copy(_qa); arm.elbow.o.quaternion.copy(_qb); }
-    });
+    for (const arm of this.arms) this._arm(arm, dt, swing);
 
     if (this.face !== 'happy' && (this.blink -= dt) < 0.16) {
       const k = Math.abs(this.blink / 0.08 - 1);
@@ -156,31 +174,37 @@ export class Customer {
     // Standing and breathing need not keep the whole picture awake (see casterHash in main.js).
     group.userData.ambientMotion = act === 'wait';
   }
-  // Shoulder and elbow turns, into _qa and _qb, that bring the hand of `arm` to a point in the
-  // world, or as near as it can get without a paw going into the glass.
-  _bend(arm, to) {
-    const { upper, lower, at } = arm, u = _u, f = _f;
-    if (to.y < GLASS.yTop + PAW) to.z = Math.min(to.z, GLASS.far - PAW);
-    u.subVectors(to, at);
-    const far = clamp(u.length(), Math.abs(upper - lower) + 0.01, (upper + lower) * 0.985);
-    u.normalize(); f.copy(u).multiplyScalar(far);
-    // The elbow gives way downward and to its own side.
-    const along = (upper * upper - lower * lower + far * far) / (2 * far), off = Math.sqrt(Math.max(0, upper * upper - along * along));
-    _pole.set(arm.side * 0.7, -1, -0.2).addScaledVector(u, -_pole.dot(u)).normalize();
-    u.multiplyScalar(along).addScaledVector(_pole, off);
-    f.sub(u).normalize(); u.normalize();
-    const parent = arm.o.parent.getWorldQuaternion(_q).invert();
-    u.applyQuaternion(parent); f.applyQuaternion(parent);
-    _qa.setFromUnitVectors(DOWN, u);
-    f.applyQuaternion(_q.copy(_qa).invert());
-    _qb.setFromUnitVectors(DOWN, f);
+
+  // The side of a bag where a paw takes it, `off` away from the paper.
+  _grip(arm, bag, off, out) {
+    bag.localToWorld(out.set(arm.side * (BAG.w * 0.515 + arm.half - 0.003 + off), BAG.h * 0.42, this.gripAt));
+    return this.group.worldToLocal(out);
   }
-  // Where coins leave from or arrive.
+  _arm(arm, dt, swing) {
+    const { act, since: t } = this, pays = arm.side < 0, goal = _goal;
+    let rate = 12;
+    if (pays && this.handing) { arm.out(2, 0.65, goal); goal.y += act === 'upset' ? 0.008 * Math.sin(t * 9) : 0; rate = 9; }
+    else if (!pays && act === 'happy' && t > 1.5 && t < 3.1) { arm.out(this.raise - 0.2 + 0.32 * Math.sin(t * 13), 0, goal); }
+    else if (this.holding) { this._grip(arm, this.hold, 0, goal); rate = 20; }
+    else if (this.reachFor) {
+      // Paws held open where the bag is going to be, closing as it gets there.
+      const far = this.reachFor.getWorldPosition(_v).distanceTo(this.hold.getWorldPosition(goal));
+      this._grip(arm, this.hold, 0.008 + 0.03 * smoothstep(far, 0.02, 0.09), goal); goal.y += 0.02 * smoothstep(far, 0.02, 0.2);
+      rate = 9;
+    } else {
+      goal.copy(arm.idle);
+      if (swing) { const a = this.gait.sway * arm.side * 0.45 * swing; goal.sub(arm.rest).applyAxisAngle(_v.set(1, 0, 0), a - 0.12 * swing).add(arm.rest); }
+    }
+    arm.move(goal, rate, dt);
+  }
+  // Whether the paw that deals with the money is held out.
+  get handing() { const k = SERVICE.hand[this.act]; return !!k && this.since > k[0] && this.since < k[1]; }
+  // On top of the open paw, where coins leave from or arrive.
   handPoint(out) {
-    const hand = this.arms[0]?.hand;
     this.group.updateWorldMatrix(true, true);
-    return hand ? hand.getWorldPosition(out) : this.hold.getWorldPosition(out);
+    return this.arms[0].top(out);
   }
-  // The middle of the head, for what is said.
-  headPoint(out) { this.group.updateWorldMatrix(true, true); return this.head ? this.head.o.localToWorld(out.set(0, 0.16, 0)) : out.copy(this.group.position).setY(1.23); }
+  // The middle of the head, for what is said; `wide` is how far it reaches to either side, ears
+  // included, and `tall` how far up.
+  headPoint(out) { this.group.updateWorldMatrix(true, true); return this.head.o.localToWorld(out.copy(this.skull.middle)); }
 }

@@ -182,3 +182,57 @@ export const choose = async (page, text) => {
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 });
   await page.mouse.down(); await page.waitForTimeout(40); await page.mouse.up();
 };
+
+// Serves every animal in every mood without drawing, from standing at the glass to walking off, and
+// returns for each how the worst moment looked in the view as it is, in px: `head` from the edge of
+// the picture (or of what the buttons leave free on a phone) to the whole head with ears and hat,
+// `rail` from the face to the top rail of the glass, `slip` and `say` from the face to the order and
+// to what the customer says.
+export const heads = (page) => page.evaluate(async () => {
+  const d = window.__dbg, g = window.__game, s = d.service, T = d.THREE, v = new T.Vector3(), cam = d.camera, rows = [];
+  const step = () => { g.tweens.update(1 / 30); s.update(1 / 30); }, run = (f) => { for (let i = 0; i < 3000 && !f(); i++) step(); if (!f()) throw new Error(`stuck at ${s.state}`); };
+  g._updateFilling = () => {}; s.pace = 1;
+  if (s.state === 'coming') run(() => s.state === 'waiting');
+  if (s.state === 'waiting') { s.guest.leave(); s.state = 'leaving'; s.t = 0; }
+  const box = (roots) => {
+    const b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+    for (const root of roots) root.traverseVisible((o) => { const p = o.isMesh && o.geometry.attributes.position; for (let i = 0; p && i < p.count; i += 2) { o.getVertexPosition(i, v).applyMatrix4(o.matrixWorld).project(cam); const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight; b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y); } });
+    return b;
+  };
+  const apart = (a, id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return e.classList.contains('on') ? Math.max(a.x0 - r.right, r.left - a.x1, a.y0 - r.bottom, r.top - a.y1) : Infinity; };
+  const free = d.rig.stage?.getBoundingClientRect() ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  for (const kind of s.kinds) for (const mood of ['happy', 'normal', 'upset']) {
+    await new Promise((r) => setTimeout(r));
+    if (!s.animals.ready.has(kind)) await s.animals.now(kind);
+    g.store.earn(200 - g.store.coins); s.pause = 1e9;
+    run(() => s.state === 'away'); s.setOrder({ kind, lines: [{ flavor: 'redbean', n: 5 }], band: 'golden' }); run(() => s.state === 'waiting');
+    const row = { kind, mood, head: Infinity, rail: Infinity, slip: Infinity, say: Infinity }, p = s.guest.model.parts;
+    const least = (k, x) => { if (x < row[k]) { row[k] = x; row[`${k}At`] = `${s.state} ${s.t.toFixed(2)}`; } };
+    const look = () => {
+      s.draw(); s.guest.group.updateMatrixWorld(true); cam.updateMatrixWorld();
+      const h = box([p.head]), f = box([...p.face.eyes, ...Object.values(p.face.mouths)]);
+      least('head', Math.min(h.x0 - free.left, free.right - h.x1, h.y0 - free.top, free.bottom - h.y1));
+      least('rail', g.worldScreen(s.guest.group.position.x, 1.186, -0.418).y - f.y1);
+      least('slip', apart(f, 'ticket')); least('say', apart(f, 'say'));
+    };
+    for (let i = 0; i < 150; i++) { step(); look(); }
+    for (let k = 0; k < 5; k++) d.spawnCake({ flavor: mood === 'upset' ? 'taro' : 'redbean', fillingMl: 50, done: mood === 'normal' ? 1.8 : 1 });
+    run(() => g.tray.every((c) => !c.moving)); for (const c of [...g.tray]) s.put(c); run(() => s.canHand);
+    const show = g.touch?.guest; if (show) g.touch.guest = () => {};
+    s.handOver();
+    while (s.state !== 'leaving') { step(); if (s.state !== 'leaving') look(); }
+    if (show) g.touch.guest = show;
+    row.said = s.result.mood; rows.push(row);
+  }
+  return rows;
+});
+export const checkHeads = (rows, where, ok) => {
+  const low = (k) => rows.reduce((a, b) => (b[k] < a[k] ? b : a)), say = (k) => { const r = low(k); return `${r[k].toFixed(0)} px (${r.kind}, ${r[`${k}At`]} s)`; };
+  console.log(`${where}: ${rows.length} customers, heads at least ${say('head')} inside the view, faces ${say('rail')} over the rail, ${say('slip')} from the order and ${say('say')} from what they say`);
+  for (const r of rows) {
+    const who = `${where}: ${r.kind}, ${r.mood}`, all = JSON.stringify(r);
+    ok(r.said === r.mood && r.head > 0, `${who}: the whole head is in view ${all}`);
+    ok(r.rail > 0, `${who}: the rail is clear of the face ${all}`);
+    ok(r.slip > 0 && r.say > 0, `${who}: nothing covers the face ${all}`);
+  }
+};

@@ -2,10 +2,11 @@
 // button fits screens of many shapes.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import { heads, checkHeads } from './measure.mjs';
 
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
 const prefix = process.argv[2] ?? 'shots/phone';
-const parts = (process.env.ONLY ?? 'shapes,upright,sideways').split(',');
+const parts = (process.env.ONLY ?? 'shapes,heads,upright,sideways').split(',');
 const LIFT = 62;
 const BUY = ['bubbletea', 'oreo', 'cheesepotato', 'lobster'];
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -124,6 +125,14 @@ if (parts.includes('shapes')) {
     }
     console.log(`${w}x${h}${bought ? ', everything bought' : ''}: ${seen.join('  ')}`);
   }
+  await P.ctx.close();
+}
+
+// ---- every animal whole behind the 客人 tab ----
+if (parts.includes('heads')) for (const [w, h] of [[390, 844], [390, 664], [844, 340]]) {
+  const P = await open(w, h);
+  await P.press('客人');
+  checkHeads(await heads(P.page), `${w}x${h}`, ok);
   await P.ctx.close();
 }
 
@@ -301,8 +310,8 @@ for (const [name, w, h] of [['upright', 390, 664], ['sideways', 844, 340]]) {
   ok((await box('bag-tag')).text === '3/6', `${name}: three in the bag`);
   await press('客人'); await shot('customer');
   const onBag = () => G(() => { const v = new window.__dbg.THREE.Vector3(); window.__game.service.bag.hit.getWorldPosition(v); return window.__game.worldScreen(v.x, v.y + 0.04, v.z); });
-  // Held sideways the bag stands behind the tabs in this view, but the button is there either way.
-  if (h > w) { await tap(await onBag()); await P.choose('倒回展示台'); } else await press('倒回');
+  // The bag stands behind the tabs in this view; there is a button for it, and at the plate it can be tapped.
+  if (h > w) { await press('盤子'); await tap(await onBag()); await P.choose('倒回展示台'); } else await press('倒回');
   await P.until(() => window.__game.tray.length === 3 && window.__game.tray.every((c) => !c.moving));
   ok(await G(() => window.__game.service.bag.count === 0), `${name}: and poured back`);
   await press('盤子');

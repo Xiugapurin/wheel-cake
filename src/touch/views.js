@@ -19,8 +19,9 @@ export const STATIONS = {
   tubs: tubs([]),
   grill: area(...GRILL.center, GRILL.plateW, GRILL.plateD, 58),
   plate: area((left + right) / 2, T.center[1], T.center[2], right - left, T.d, 58),
-  // Upright: from the counter to over the ears of whoever stands behind the glass.
-  guest: { ...area(0.2, 1.13, -0.5, 0.46, 0.68, 22), tall: true },
+  // Upright: from the counter to over the ears of the tallest behind the glass, also when they
+  // step back and jump for joy.
+  guest: { ...area(0.2, 1.185, -0.68, 0.52, 0.77, 22), tall: true },
 };
 
 // Moves between fixed stations instead of orbiting the stall. Each view is fitted into `stage`,
