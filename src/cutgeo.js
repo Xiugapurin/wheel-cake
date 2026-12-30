@@ -3,14 +3,14 @@ import { FACE, cookedDepth } from './ooze.js';
 import { shellProfile, bakeColor, CAKE_DIM } from './cake.js';
 import { FLAVORS } from './config.js';
 import { makeFbm, mulberry32 } from './core/noise.js';
-import { NF } from './filling/look.js';
+import { MIXES, NF, PIECES } from './filling/look.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const MM = 1000;
 const PX = 8;                                   // cross-section texture resolution, pixels per mm
 const TW = Math.round(FACE.w * MM * PX), TH = Math.round(FACE.h * MM * PX);
 
-const CARRIED = ['position', 'normal', 'uv', 'aBrown', 'aRest', 'aRestN', 'aMix0', 'aMix1'];
+const CARRIED = ['position', 'normal', 'uv', 'aBrown', 'aRest', 'aRestN', 'aTint', ...Array.from({ length: MIXES }, (_, k) => 'aMix' + k)];
 class Grow {
   constructor(Type, n) { this.a = new Type(n); this.n = 0; }
   room(k) { if (this.n + k > this.a.length) { const b = new this.a.constructor(Math.max(this.a.length * 2, this.n + k)); b.set(this.a); this.a = b; } }

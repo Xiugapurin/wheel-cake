@@ -6,7 +6,8 @@ import { FLAVORS } from '../config.js';
 import { worldUV, canvasTex } from '../core/materials.js';
 import { makeFbm, mulberry32 } from '../core/noise.js';
 import { initCakeAssets } from '../cake.js';
-import { PIECES } from '../filling/look.js';
+import { PIECES, dress } from '../filling/look.js';
+import { getFillingMaterial } from '../filling/pile.js';
 
 const HAND = '"Hannotate TC","HanziPen TC","Kaiti TC","BiauKai","DFKai-SB",serif';
 const SANS = '"PingFang TC","Heiti TC","Noto Sans TC",sans-serif';
@@ -153,26 +154,49 @@ function fillSurface(i, f, hx, hz, r) {
   return { geo: g, height, rnd };
 }
 
-function fillChunks(f, surf, hx, hz, mat) {
-  const piece = PIECES[f.id];
-  if (!piece) return null;
-  const spec = { n: piece.perPan, s: piece.size, v: piece.vary, sink: piece.sink };
-  const { rnd, height } = surf;
-  const im = new THREE.InstancedMesh(piece.geo(), mat, spec.n);
-  const o = new THREE.Object3D(), col = new THREE.Color();
-  for (let k = 0; k < spec.n; k++) {
-    const x = (rnd() * 2 - 1) * (hx - 0.012), z = (rnd() * 2 - 1) * (hz - 0.012);
-    const sc = 1 + (rnd() - 0.5) * spec.v;
-    o.position.set(x, height(x, z) + spec.s[1] * sc * (1 - 2 * spec.sink), z);
-    o.rotation.set((rnd() - 0.5) * 0.9, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.9);
-    o.scale.set(spec.s[0] * sc, spec.s[1] * sc, spec.s[2] * sc);
-    o.updateMatrix();
-    im.setMatrixAt(k, o.matrix);
-    const l = 0.72 + rnd() * 0.62;
-    im.setColorAt(k, col.setRGB(l, l * (0.94 + rnd() * 0.1), l * (0.9 + rnd() * 0.12)));
-  }
-  im.castShadow = im.receiveShadow = true;
-  return im;
+// The loose pieces on a pan, one instanced mesh per kind.
+function fillChunks(f, i, surf, hx, hz, mat) {
+  const { rnd, height } = surf, o = new THREE.Object3D(), col = new THREE.Color();
+  return (PIECES[f.id] ?? []).map((spec) => {
+    const n = spec.perPan, s = spec.size, g = spec.geo();
+    if (!mat) { dress(g, i, spec); g.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(n).fill(1), 1)); }
+    const im = new THREE.InstancedMesh(g, mat ?? getFillingMaterial(), n);
+    for (let k = 0; k < n; k++) {
+      const x = (rnd() * 2 - 1) * (hx - 0.012), z = (rnd() * 2 - 1) * (hz - 0.012);
+      const sc = 1 + (rnd() - 0.5) * spec.vary;
+      o.position.set(x, height(x, z) + s[1] * sc * (1 - 2 * spec.sink), z);
+      o.rotation.set((rnd() - 0.5) * 0.9, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.9);
+      o.scale.set(s[0] * sc, s[1] * sc, s[2] * sc);
+      o.updateMatrix();
+      im.setMatrixAt(k, o.matrix);
+      if (!mat) continue;
+      const l = 0.72 + rnd() * 0.62;
+      im.setColorAt(k, col.setRGB(l, l * (0.94 + rnd() * 0.1), l * (0.9 + rnd() * 0.12)));
+    }
+    im.castShadow = im.receiveShadow = true;
+    const rest = im.userData.rest = im.instanceMatrix.array.slice();
+    im.userData.base = Float32Array.from({ length: n }, (_, k) => height(rest[k * 16 + 12], rest[k * 16 + 14]));
+    return im;
+  });
+}
+
+// The upright sides of a sheet-metal box, w by d and h high, standing on y = 0. `gaps` are the
+// places [x, z] where something `wide` runs in or out along the foot, up to `high`.
+function skirt(w, d, r, h, gaps, wide, high) {
+  const pts = roundedRect(new THREE.Shape(), w, d, r).getSpacedPoints(360), pos = [], uv = [], idx = [];
+  const wall = (y0, y1, open) => {
+    for (let k = 0; k + 1 < pts.length; k++) {
+      const p = pts[k], q = pts[k + 1], mx = (p.x + q.x) / 2, mz = (p.y + q.y) / 2, v = pos.length / 3;
+      if (open && gaps.some(([x, z]) => Math.abs(mx - x) < 0.01 && Math.abs(mz - z) < wide / 2)) continue;
+      pos.push(p.x, y0, p.y, q.x, y0, q.y, q.x, y1, q.y, p.x, y1, p.y); uv.push(0, 0, 1, 0, 1, 1, 0, 1);
+      idx.push(v, v + 2, v + 1, v, v + 3, v + 2);
+    }
+  };
+  wall(0, high, true); wall(high, h, false);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
 }
 
 function tagTexture(name) {
@@ -180,7 +204,7 @@ function tagTexture(name) {
     c.fillStyle = '#fbfaf4'; c.fillRect(0, 0, w, h);
     c.strokeStyle = '#c8232a'; c.lineWidth = 9; c.strokeRect(9, 9, w - 18, h - 18);
     c.fillStyle = '#1a1614'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = `700 ${name.length > 2 ? 72 : 100}px ${HAND}`;
+    c.font = `700 ${name.length > 3 ? (/^\w/.test(name) ? 78 : 54) : name.length > 2 ? 72 : 100}px ${HAND}`;
     c.fillText(name, w / 2, h / 2 + 6);
   });
 }
@@ -400,17 +424,21 @@ export function buildCart(ctx) {
   // ---------- filling station ----------
   const P = LAYOUT.pans;
   const A = initCakeAssets();
-  const xs = P.centers.map((c) => c[0]), zs = P.centers.map((c) => c[1]);
+  const spots = (bought) => P.centers.filter((_, i) => !!FLAVORS[i].buy === bought), six = spots(false), more = spots(true);
+  const xs = six.map((c) => c[0]), zs = six.map((c) => c[1]);
   const rx0 = Math.min(...xs) - P.w / 2 - 0.012, rx1 = Math.max(...xs) + P.w / 2 + 0.012;
   const rz0 = Math.min(...zs) - P.d / 2 - 0.012, rz1 = Math.max(...zs) + P.d / 2 + 0.012;
   const rcx = (rx0 + rx1) / 2, rcz = (rz0 + rz1) / 2, rW = rx1 - rx0, rD = rz1 - rz0;
   const yPlate = P.rimY - 0.0012;
-  {
-    const sh = roundedRect(new THREE.Shape(), rW, rD, 0.008);
-    for (const [px, pz] of P.centers) sh.holes.push(roundedRect(new THREE.Path(), P.w - 0.02, P.d - 0.02, 0.016, px - rcx, -(pz - rcz), true));
+  const wellPlate = (centers, cx, cz, w, d) => {
+    const sh = roundedRect(new THREE.Shape(), w, d, 0.008);
+    for (const [px, pz] of centers) sh.holes.push(roundedRect(new THREE.Path(), P.w - 0.02, P.d - 0.02, 0.016, px - cx, -(pz - cz), true));
     const g = new THREE.ExtrudeGeometry(sh, { depth: 0.0015, bevelEnabled: false, curveSegments: 8 });
     g.rotateX(-Math.PI / 2);
-    B.add(mats.sheet, xf(g, [rcx, yPlate - 0.0015, rcz]));
+    return xf(g, [cx, yPlate - 0.0015, cz]);
+  };
+  {
+    B.add(mats.sheet, wellPlate(six, rcx, rcz, rW, rD));
     B.add(mats.sheet, xf(loftRR(rW, rD, 0.008, [[0.0015, 0], [0.0003, 0.0012], [0, 0.004], [0, yPlate - yTop - 0.002], [0.0004, yPlate - yTop - 0.0006], [0.002, yPlate - yTop]], 6), [rcx, yTop, rcz]));
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) rivets.push([rcx + sx * (rW / 2 - 0.03), yTop + 0.012, rz1, 0, 0, 1], [rcx + sx * (rW / 2), yTop + 0.012, rcz + sz * (rD / 2 - 0.04), sx, 0, 0]);
   }
@@ -429,18 +457,14 @@ export function buildCart(ctx) {
     pan.castShadow = pan.receiveShadow = true;
     root.add(pan);
     const hx = P.w / 2 - 0.0138, hz = P.d / 2 - 0.0138;
-    const surf = fillSurface(i, f, hx, hz, 0.011);
-    const fill = new THREE.Mesh(surf.geo, A.fillMats[f.id]);
+    const surf = fillSurface(i, f, hx, hz, 0.011), mat = A.fillMats[f.id];
+    const fill = new THREE.Mesh(mat ? surf.geo : dress(surf.geo, i), mat ?? getFillingMaterial());
     fill.receiveShadow = true;
     root.add(fill);
-    const chunks = fillChunks(f, surf, hx, hz, A.fillMats[f.id]);
-    if (chunks) root.add(chunks);
-    if (chunks) {
-      const rest = chunks.userData.rest = chunks.instanceMatrix.array.slice();
-      chunks.userData.base = Float32Array.from({ length: chunks.count }, (_, k) => surf.height(rest[k * 16 + 12], rest[k * 16 + 14]));
-    }
+    const chunks = fillChunks(f, i, surf, hx, hz, mat);
+    if (chunks.length) root.add(...chunks);
     const level = Float32Array.from({ length: surf.geo.attributes.position.count }, (_, v) => surf.geo.attributes.position.getY(v));
-    root.userData.scoop = { fill, chunks, hx, hz, nx: 60, nz: 66, level, dug: false, flavor: f.id };
+    root.userData.scoop = { fill, chunks, hx, hz, nx: 60, nz: 66, level, dug: false, flavor: f.id, tight: !!f.buy };
 
     const tag = new THREE.Group();
     tag.position.set((i % 2 ? 1 : -1) * 0.036, 0, -P.d / 2 + 0.005);
@@ -463,6 +487,42 @@ export function buildCart(ctx) {
     group.add(root);
     pans.push(root);
   });
+
+  // The column for bought flavours: it stands there once there is the first of them, and a well
+  // without a pan has a lid on. The gas hose goes in and out along its foot, between two pans.
+  const extra = new THREE.Group(), lids = [];
+  extra.name = 'more-tubs';
+  group.add(extra);
+  {
+    const E = new Batch(), x0 = rx1 + 0.0005, x1 = more[0][0] + P.w / 2 + 0.007, z0 = Math.min(...more.map((c) => c[1])) - P.d / 2 - 0.012, z1 = rz1;
+    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, H = LAYOUT.hose, wide = 0.023, high = 0.021;
+    E.add(mats.sheet, wellPlate(more, cx, cz, w, d));
+    E.add(mats.sheet, xf(skirt(w, d, 0.006, yPlate - yTop, [[-w / 2, H.zIn - cz], [w / 2, H.zOut - cz]], wide, high), [cx, yTop, cz]));
+    for (const [x, z] of [[x0, H.zIn], [x1, H.zOut]]) {
+      for (const s of [-1, 1]) E.add(mats.black, xf(rbox(0.003, high, 0.002, 0.0008, 1), [x, yTop + high / 2, z + s * wide / 2]));
+      E.add(mats.black, xf(rbox(0.003, 0.002, wide + 0.002, 0.0008, 1), [x, yTop + high, z]));
+    }
+    for (const sx of [-1, 1]) E.add(mats.dark, xf(new THREE.SphereGeometry(0.0042, 10, 6), [cx + sx * (w / 2 - 0.02), yTop + 0.012, z1], [0, 0, 0], [1, 1, 0.45]));
+    E.build(extra);
+    const cap = Math.min(P.w, P.d) / 2 - 0.004;
+    const lid = mergeGeometries([
+      loftRR(P.w - 0.003, P.d - 0.004, 0.02, [[0.0012, 0], [0, 0.0008], [0, 0.0022], [0.0012, 0.003], [0.0085, 0.0034], [0.0115, 0.0068], [0.0135, 0.0078], [0.05, 0.0084], [cap, 0.0086]], 8),
+      xf(new THREE.TorusGeometry(0.019, 0.0032, 10, 24, Math.PI), [0, 0.0078, 0], [0, 0, 0], [1, 0.8, 1]),
+    ].map((g) => worldUV(g, 1)));
+    more.forEach(([x, z], k) => {
+      const m = new THREE.Mesh(lid, panMat);
+      m.position.set(x, yPlate, z); m.castShadow = m.receiveShadow = true;
+      m.userData.pan = FLAVORS.findIndex((f) => f.buy) + k;
+      extra.add(m); lids.push(m);
+    });
+  }
+  // Puts out the pans of the flavours in `owned`, a list of entries of FLAVORS.
+  const stock = (owned) => {
+    pans.forEach((p, i) => { p.visible = owned.includes(FLAVORS[i]); });
+    for (const l of lids) l.visible = !pans[l.userData.pan].visible;
+    extra.visible = owned.some((f) => f.buy);
+  };
+  stock(FLAVORS.filter((f) => !f.buy));
 
   // ---------- finished-cake rack ----------
   const TR = LAYOUT.tray, [tx, ty, tz] = TR.center;
@@ -588,18 +648,9 @@ export function buildCart(ctx) {
   }
 
   // ---------- worktop dressing ----------
-  // Kraft bags, lying flat behind the grill.
+  // Kraft bags stood upright in a wire holder behind the grill.
   {
-    const bx = -0.385, bz = -0.255;
-    B.add(mats.kraft, xf(rbox(0.125, 0.04, 0.185, 0.003, 2), [bx, yTop + 0.02, bz], [0, 0.06, 0]));
-    for (let k = 0; k < 9; k++) {
-      const y = yTop + 0.0405 + k * 0.0016;
-      B.add(k % 2 ? mats.kraft : mats.kraftDark, xf(rbox(0.125, 0.0014, 0.185, 0.0005, 1), [bx + (rnd() - 0.5) * 0.008, y, bz + (rnd() - 0.5) * 0.01], [0, 0.06 + (rnd() - 0.5) * 0.14, 0]));
-    }
-    const topY = yTop + 0.0405 + 9 * 0.0016;
-    B.add(mats.kraftDark, xf(rbox(0.125, 0.0012, 0.02, 0.0004, 1), [bx + 0.003, topY, bz + 0.082], [0, 0.1, 0]));
-    // A few bags stood upright in a wire holder.
-    const hx = -0.385, hz = -0.105;
+    const hx = -0.28, hz = -0.3;
     for (let k = 0; k < 6; k++) B.add(k % 2 ? mats.kraft : mats.kraftDark, xf(rbox(0.12, 0.175, 0.0016, 0.0006, 1), [hx + (rnd() - 0.5) * 0.004, yTop + 0.092 + (rnd() - 0.5) * 0.004, hz - 0.012 + k * 0.0042], [-0.16 + (rnd() - 0.5) * 0.02, 0, (rnd() - 0.5) * 0.02]));
     const wirePts = [
       [-0.066, 0.003, -0.03], [-0.066, 0.003, 0.02], [-0.066, 0.075, 0.02], [0.066, 0.075, 0.02], [0.066, 0.003, 0.02], [0.066, 0.003, -0.03],
@@ -632,7 +683,7 @@ export function buildCart(ctx) {
       c.fillStyle = '#fff'; c.font = `700 34px ${SANS}`; c.textAlign = 'center'; c.fillText('柔韌面紙', w / 2, h * 0.93);
     });
     const tm = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
-    const bx = -0.6, bz = -0.275, bh = 0.075;
+    const bx = -0.6, bz = -0.284, bh = 0.075;
     const box = new THREE.Mesh(rbox(0.115, bh, 0.225, 0.003, 2), tm);
     box.position.set(bx, yTop + bh / 2, bz);
     box.castShadow = box.receiveShadow = true;
@@ -656,7 +707,7 @@ export function buildCart(ctx) {
   {
     const tex = priceTexture();
     const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 });
-    const bw = 0.17, bh = 0.118, a = 0.24, px = -0.14, pz = -0.315;
+    const bw = 0.17, bh = 0.118, a = 0.24, px = -0.118, pz = -0.315;
     for (const s of [-1, 1]) {
       const board = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 0.002), [mats.card, mats.card, mats.card, mats.card, face, mats.card]);
       board.rotation.order = 'YXZ';
@@ -670,7 +721,7 @@ export function buildCart(ctx) {
   // Squeeze bottle.
   {
     const V = (pts) => pts.map(([r, y]) => new THREE.Vector2(r, y));
-    const bx = 0.075, bz = -0.135;
+    const bx = -0.02, bz = -0.2;
     const body = M.plastic(0xe6d9a2, 0.38);
     body.transparent = true; body.opacity = 0.85;
     B.add(body, xf(new THREE.LatheGeometry(V([[0, 0], [0.024, 0], [0.028, 0.003], [0.029, 0.012], [0.0282, 0.05], [0.029, 0.09], [0.0285, 0.128], [0.024, 0.142], [0.017, 0.15], [0.016, 0.158]]), 36), [bx, yTop, bz]));
@@ -794,5 +845,5 @@ export function buildCart(ctx) {
     group.add(im);
   }
 
-  return { group, pans, update() {} };
+  return { group, pans, stock, update() {} };
 }

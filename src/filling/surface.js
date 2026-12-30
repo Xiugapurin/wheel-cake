@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FLAVORS } from '../config.js';
-import { BODY, NF, noise3, pieceMesh } from './look.js';
+import { BODY, CHAR, LUM, MIXES, NF, newMix, noise3, pieceMesh } from './look.js';
 import { mulberry32 } from '../core/noise.js';
 
 // Draws one continuous skin around a set of portions. Each portion adds a soft bump to a
@@ -75,14 +75,14 @@ export class Bins {
 
 // Loose pieces of a portion, each in a fixed direction from its middle. A portion that is still
 // growing gets them one after the other, and each grows in turn: `grown` is how far it has.
-function piecesOf(p, spec) {
+function piecesOf(p, kinds) {
   const full = p.full ?? p.v;
   if (!p.pieces) {
-    const rnd = mulberry32(p.seed * 7919 + 13), n = Math.floor(spec.perPortion * Math.cbrt(full / 2.5) ** 2 + rnd());
-    p.pieces = Array.from({ length: n }, () => {
+    const rnd = mulberry32(p.seed * 7919 + 13);
+    p.pieces = kinds.flatMap((mesh) => Array.from({ length: Math.floor(mesh.spec.perPortion * Math.cbrt(full / 2.5) ** 2 + rnd()) }, () => {
       const u = rnd() * 2 - 1, a = rnd() * Math.PI * 2, s = Math.sqrt(1 - u * u);
-      return { x: s * Math.cos(a), y: u, z: s * Math.sin(a), yaw: rnd() * Math.PI * 2, lean: (rnd() - 0.5) * 0.9, tip: (rnd() - 0.5) * 0.9, k: 1 + (rnd() - 0.5) * spec.vary, lum: 0.72 + rnd() * 0.62, grown: 1 };
-    });
+      return { x: s * Math.cos(a), y: u, z: s * Math.sin(a), yaw: rnd() * Math.PI * 2, lean: (rnd() - 0.5) * 0.9, tip: (rnd() - 0.5) * 0.9, mesh, k: 1 + (rnd() - 0.5) * mesh.spec.vary, lum: 0.72 + rnd() * 0.62, grown: 1 };
+    }));
   }
   const reached = p.v / full * (p.pieces.length + 1);
   p.pieces.forEach((c, i) => { c.grown = Math.min(1, Math.max(0, reached - i)); });
@@ -181,7 +181,6 @@ export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould =
 
   const bins = new Bins(parts, rx, q), mix = new Float32Array(NF);
   const plain = parts.every((p) => p.f === parts[0].f), near = new Uint16Array(nv);
-  const M0 = [], M1 = [];                         // grown below once the pieces are counted
   const share = new Float32Array(plain ? 0 : nv * NF);
   for (let v = 0; v < nv; v++) {
     near[v] = Math.max(0, bins.marbled(P[v * 3], P[v * 3 + 1], P[v * 3 + 2], mix));
@@ -216,9 +215,10 @@ export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould =
   const placed = [];
   let pv = 0, pi = 0;
   for (let n = 0; n < parts.length; n++) {
-    const p = parts[n], mesh = pieceMesh(p.f);
-    if (!mesh) continue;
-    for (const c of piecesOf(p, mesh.spec)) {
+    const p = parts[n], kinds = pieceMesh(p.f);
+    if (!kinds.length) continue;
+    for (const c of piecesOf(p, kinds)) {
+      const { mesh } = c;
       if (c.grown < 0.3) continue;
       const ax = c.x * p.r * rx, ay = c.y * p.r * rx * q, az = c.z * p.r * rx;
       let s0 = 0.35, f = at(p.x + ax * s0, p.y + ay * s0, p.z + az * s0), s = 0;
@@ -228,29 +228,27 @@ export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould =
       const x = p.x + ax * s, y = p.y + ay * s, z = p.z + az * s;
       if (buried?.(x, y, z, Math.max(...mesh.spec.size) * c.k)) continue;
       const e = cell, gx = at(x - e, y, z) - at(x + e, y, z), gy = at(x, y - e, z) - at(x, y + e, z), gz = at(x, y, z - e) - at(x, y, z + e), l = Math.hypot(gx, gy, gz) || 1;
-      placed.push({ mesh, c, n, x, y, z, nx: gx / l, ny: gy / l, nz: gz / l });
+      placed.push({ c, n, x, y, z, nx: gx / l, ny: gy / l, nz: gz / l });
       pv += mesh.pos.length / 3; pi += mesh.idx.length;
     }
   }
   yield;
 
   const total = nv + pv, pos = new Float32Array(total * 3), nr = new Float32Array(total * 3), rn = new Int8Array(total * 4), idx = new Uint32Array(ni + pi), owner = new Uint16Array(total);
-  const m0 = new Uint8Array(total * 4), m1 = new Uint8Array(total * 4);
+  const m = newMix(total), last = m[MIXES - 1], tint = placed.some(({ c }) => c.mesh.tint) ? new Uint8Array(total * 4).fill(255) : null;
   pos.set(P.subarray(0, nv * 3)); nr.set(nor.subarray(0, nv * 3)); idx.set(I.subarray(0, ni)); owner.set(near);
   for (let v = 0; v < nv; v++) {
-    if (plain) { if (f0 < 4) m0[v * 4 + f0] = 255; else m1[v * 4 + f0 - 4] = 255; } else {
-      for (let f = 0; f < 4; f++) m0[v * 4 + f] = share[v * NF + f] * 255;
-      for (let f = 4; f < NF; f++) m1[v * 4 + f - 4] = share[v * NF + f] * 255;
-    }
-    m1[v * 4 + 2] = 127; m1[v * 4 + 3] = parts[near[v]].char * 255;
+    if (plain) m[f0 >> 2][v * 4 + (f0 & 3)] = 255;
+    else for (let f = 0; f < NF; f++) m[f >> 2][v * 4 + (f & 3)] = share[v * NF + f] * 255;
+    last[v * 4 + LUM] = 127; last[v * 4 + CHAR] = parts[near[v]].char * 255;
   }
   let v0 = nv, i0 = ni;
   const T = new THREE.Vector3(), B = new THREE.Vector3(), U = new THREE.Vector3(), up = new THREE.Vector3();
-  for (const { mesh, c, n, x, y, z, nx: ux, ny: uy, nz: uz } of placed) {
+  for (const { c, n, x, y, z, nx: ux, ny: uy, nz: uz } of placed) {
     // A frame standing on the skin, turned and tipped a little so no two lie alike.
     up.set(ux, uy, uz); T.set(Math.cos(c.yaw), 0.3, Math.sin(c.yaw)); B.crossVectors(T, up).normalize(); T.crossVectors(up, B);
     U.copy(up).addScaledVector(T, c.lean).addScaledVector(B, c.tip).normalize(); B.crossVectors(T, U).normalize(); T.crossVectors(U, B);
-    const [sx, sy, sz] = mesh.spec.size, k = c.k * c.grown, a = sx * k, b2 = sy * k, d = sz * k, lift = b2 * (1 - 2 * Math.min(0.9, mesh.spec.sink + 0.28 + 0.2 * (c.k - 1))), f = parts[n].f, vn = mesh.pos.length / 3;
+    const { mesh } = c, [sx, sy, sz] = mesh.spec.size, k = c.k * c.grown, a = sx * k, b2 = sy * k, d = sz * k, lift = b2 * (1 - 2 * Math.min(0.9, mesh.spec.sink + 0.28 + 0.2 * (c.k - 1))), f = parts[n].f, vn = mesh.pos.length / 3;
     const by = walls?.filter(({ n: w, d: at }) => x * w.x + y * w.y + z * w.z - at < 2 * Math.max(a, b2, d));
     for (let v = 0; v < vn; v++) {
       const px = mesh.pos[v * 3] * a, py = mesh.pos[v * 3 + 1] * b2 + lift, pz = mesh.pos[v * 3 + 2] * d, o = v0 + v;
@@ -262,9 +260,10 @@ export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould =
         if (gap < 0) { pos[o * 3] -= w.x * gap; pos[o * 3 + 1] -= w.y * gap; pos[o * 3 + 2] -= w.z * gap; }
       }
       nr[o * 3] = T.x * qx + U.x * qy + B.x * qz; nr[o * 3 + 1] = T.y * qx + U.y * qy + B.y * qz; nr[o * 3 + 2] = T.z * qx + U.z * qy + B.z * qz;
-      if (f < 4) m0[o * 4 + f] = 255; else m1[o * 4 + f - 4] = 255;
-      m1[o * 4 + 2] = c.lum * 127; m1[o * 4 + 3] = parts[n].char * 255; owner[o] = n;
+      m[f >> 2][o * 4 + (f & 3)] = 255;
+      last[o * 4 + LUM] = c.lum * 127; last[o * 4 + CHAR] = parts[n].char * 255; owner[o] = n;
     }
+    if (mesh.tint) tint.set(mesh.tint, v0 * 4);
     for (const t of mesh.idx) idx[i0++] = t + v0;
     v0 += vn;
   }
@@ -277,7 +276,8 @@ export function* extractSurface(parts, { cell, q = 1, floor = -Infinity, mould =
   const g = new THREE.BufferGeometry(), attr = (a, n, norm) => new THREE.BufferAttribute(a, n, norm);
   g.setAttribute('position', attr(pos, 3)); g.setAttribute('normal', attr(nr, 3));
   g.setAttribute('aRest', attr(pos.slice(), 3)); g.setAttribute('aRestN', attr(rn, 4, true));
-  g.setAttribute('aMix0', attr(m0, 4, true)); g.setAttribute('aMix1', attr(m1, 4, true));
+  m.forEach((a, k) => g.setAttribute('aMix' + k, attr(a, 4, true)));
+  if (tint) g.setAttribute('aTint', attr(tint, 4, true));
   g.setIndex(attr(idx, 1));
   // Counts up across rebuilds: the renderer tells a changed shadow caster by this number.
   g.attributes.position.version = ++builds;

@@ -13,15 +13,20 @@ export const LAYOUT = {
     xMin: gx - GRILL.bodyW / 2, xMax: gx + GRILL.bodyW / 2,
     zMin: gz - GRILL.bodyD / 2, zMax: gz + GRILL.bodyD / 2 + 0.06, // sloped control panel sticks out toward the vendor
   },
-  // Six 1/6-size food pans (index = flavour index), two columns by three rows, left of the grill.
+  // 1/6-size food pans (index = flavour index) left of the grill: two columns by three rows, and
+  // beside them one more column for the flavours that have to be bought.
   pans: {
     w: 0.158, d: 0.172, h: 0.1, rimY: 0.9,
     centers: [
       [-0.79, -0.05], [-0.62, -0.05],
       [-0.79, 0.13], [-0.62, 0.13],
       [-0.79, 0.31], [-0.62, 0.31],
+      [-0.44, -0.23], [-0.44, -0.05], [-0.44, 0.13], [-0.44, 0.31],
     ],
   },
+  // Where the gas hose crosses the worktop on its way to the grill: behind the six pans, and out
+  // between the first two of the column beside them.
+  hose: { zIn: -0.1605, zOut: -0.14 },
   // Counter-top spots where the hand tools rest (the game builds the tools themselves).
   rests: {
     batter: [0.555, 0.8, 0.305],

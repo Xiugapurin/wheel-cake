@@ -21,7 +21,7 @@ import { Batter } from './batter.js';
 import { CuttingStation, spawnCake } from './cutting.js';
 import { initCakeAssets } from './cake.js';
 import { LAYOUT } from './layout.js';
-import { GRILL } from './config.js';
+import { GRILL, flavorsOwned } from './config.js';
 import { jobStats } from './core/jobs.js';
 import { skinStats } from './filling/pile.js';
 import { Store } from './shop/store.js';
@@ -175,6 +175,14 @@ const cutting = new CuttingStation({ M, scene, renderer });
 const store = new Store();
 const game = new Game({ scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting, store });
 if (fingers) game.touch = new Touch(game, hud);
+const stock = () => {
+  const owned = flavorsOwned(store);
+  stall.stock(owned);
+  if (fingers) rig.setTubs(owned);
+  game.clearance = null;
+};
+stock();
+store.on(({ bought }) => { if (bought?.startsWith('flavor:')) stock(); });
 
 // Trade resolution for frame rate: step the pixel ratio down when frames run long
 // and back up when there is headroom.

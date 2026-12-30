@@ -26,7 +26,7 @@ await page.evaluate(() => {
   const own = new Set(); S.holder.traverse((o) => own.add(o));
   const moving = new Set(); for (const o of [g.dyn, g.stream, ...g.drops.meshes]) o.traverse((c) => moving.add(c));
   for (const t of Object.values(g.tools)) t.holder.traverse((o) => moving.add(o));
-  const soft = new Set(); for (const p of g.pans) { soft.add(p.userData.scoop.fill); if (p.userData.scoop.chunks) soft.add(p.userData.scoop.chunks); }
+  const soft = new Set(); for (const p of g.pans) { soft.add(p.userData.scoop.fill); for (const c of p.userData.scoop.chunks) soft.add(c); }
   // Static triangles near the worktop, bucketed on a 6 cm grid so each ray only meets a few.
   const box = new T.Box3(new T.Vector3(-1.3, 0.74, -0.9), new T.Vector3(1.3, 1.5, 1.0)), CELL = 0.06;
   const buckets = new Map(), names = [];

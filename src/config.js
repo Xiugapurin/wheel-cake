@@ -23,6 +23,8 @@ export const COOK = {
   pourSeconds: 1.3,      // hold time to fill a hole
 };
 
+// The index of a flavour is the index of its tub. `vein` runs through a filling in streaks of its
+// own colour, `width` the share of the surface they take up; `buy` is the shop item that unlocks it.
 export const FLAVORS = [
   { id: 'redbean', name: '紅豆', color: '#4f2320', sheen: '#7a2e28', rough: 0.42, bump: 'chunky', chunk: 1.0 },
   { id: 'custard', name: '奶油', color: '#f2d77a', sheen: '#fff0a8', rough: 0.22, bump: 'smooth', chunk: 0.15 },
@@ -30,7 +32,12 @@ export const FLAVORS = [
   { id: 'peanut', name: '花生', color: '#c49a5a', sheen: '#e0c084', rough: 0.75, bump: 'chunky', chunk: 0.7 },
   { id: 'radish', name: '菜脯', color: '#9a6b2e', sheen: '#e0b15a', rough: 0.55, bump: 'chunky', chunk: 0.9 },
   { id: 'chocolate', name: '巧克力', color: '#3a2218', sheen: '#6b3a22', rough: 0.18, bump: 'smooth', chunk: 0.1 },
+  { id: 'bubbletea', name: '珍奶', color: '#c79c78', sheen: '#e8cba6', rough: 0.2, bump: 'smooth', chunk: 0.15, vein: { color: '#8a5530', width: 0.07 }, buy: 'flavor:bubbletea' },
+  { id: 'oreo', name: 'OREO', color: '#f3eee6', sheen: '#ffffff', rough: 0.42, bump: 'smooth', chunk: 0.4, vein: { color: '#b9b0a8', width: 0.06 }, buy: 'flavor:oreo' },
+  { id: 'cheesepotato', name: '起司薯泥', color: '#f1dfa6', sheen: '#fff3c4', rough: 0.6, bump: 'fine', chunk: 0.5, vein: { color: '#ee8a16', width: 0.14 }, buy: 'flavor:cheesepotato' },
+  { id: 'lobster', name: '龍蝦沙拉', color: '#f4cdb6', sheen: '#ffe6d6', rough: 0.25, bump: 'smooth', chunk: 0.55, vein: { color: '#ee9a72', width: 0.05 }, buy: 'flavor:lobster' },
 ];
+export const flavorsOwned = (store) => FLAVORS.filter((f) => !f.buy || store.has(f.buy));
 
 export function holePositions() {
   const { rows, cols, pitchX, pitchZ } = GRILL;

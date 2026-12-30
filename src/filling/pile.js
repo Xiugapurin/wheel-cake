@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FLAVORS, GRILL } from '../config.js';
-import { BODY, FLAVOR_INDEX, noise3 } from './look.js';
+import { BODY, CHAR, FLAVOR_INDEX, MIXES, noise3 } from './look.js';
 import { extractSurface, Bins } from './surface.js';
 import { enqueue, drop, finishJob, runThrough } from '../core/jobs.js';
 
@@ -339,9 +339,9 @@ export class Pile {
   }
   // Writes the portions' browning into the skin that is already there.
   tint() {
-    const a = this.mesh?.geometry.attributes.aMix1;
+    const a = this.mesh?.geometry.attributes['aMix' + (MIXES - 1)];
     if (!a) return;
-    for (let v = 0; v < this.owner.length; v++) a.array[v * 4 + 3] = (this.parts[this.owner[v]]?.char ?? 0) * 255;
+    for (let v = 0; v < this.owner.length; v++) a.array[v * 4 + CHAR] = (this.parts[this.owner[v]]?.char ?? 0) * 255;
     a.needsUpdate = true;
   }
 

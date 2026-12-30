@@ -244,7 +244,8 @@ export function initCakeAssets() {
   if (shared) return shared;
   const tex = buildTextures();
   const fillMats = {};
-  FLAVORS.forEach((f) => {
+  // Only the pans of the fillings that need no more than one colour; see `dress` for the others.
+  FLAVORS.filter((f) => !f.buy).forEach((f) => {
     const nm = f.bump === 'chunky' ? tex.chunkyNormal : f.bump === 'fine' ? tex.fineNormal : null;
     fillMats[f.id] = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(f.color), roughness: f.rough, metalness: 0,

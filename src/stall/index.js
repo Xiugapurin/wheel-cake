@@ -13,6 +13,7 @@ export function buildStall(ctx) {
   return {
     group,
     pans: cart.pans ?? [],
+    stock: cart.stock,
     bulbs: canopy.bulbs ?? [],
     update(dt, t, camera) { for (const p of parts) p.update?.(dt, t, camera); },
   };

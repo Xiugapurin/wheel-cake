@@ -127,7 +127,7 @@ export class Game {
     if (this.ray.intersectObject(this.trayHit, false)[0]) out.tray = true;
     const rh = this.ray.intersectObjects(this.proxies.filter((m) => m.userData.tool !== this.tool && m.userData.tool !== 'fill'), false)[0];
     if (rh) out.tool = rh.object.userData.tool;
-    const ph = this.ray.intersectObjects(this.pans, true)[0];
+    const ph = this.ray.intersectObjects(this.pans.filter((p) => p.visible), true)[0];
     if (ph) { let o = ph.object; while (o && o.userData.pan === undefined) o = o.parent; out.pan = o ? o.userData.pan : -1; }
     return out;
   }
@@ -361,6 +361,7 @@ export class Game {
     const { p, pos, vel } = d;
     if (this._rollOff(d)) return (d.rolled = (d.rolled ?? 0) + 1) > 300 ? pos.y : -1;
     for (const root of this.pans) {
+      if (!root.visible) continue;
       const s = root.userData.scoop, o = root.position, x = pos.x - o.x, z = pos.z - o.z;
       if (Math.abs(x) > LAYOUT.pans.w / 2 || Math.abs(z) > LAYOUT.pans.d / 2) continue;
       if (Math.abs(x) > s.hx || Math.abs(z) > s.hz) {
@@ -746,7 +747,7 @@ export class Game {
   _bakeClearance() {
     const c = LAYOUT.counter, cp = LAYOUT.canopy;
     const hide = [this.dyn, this.stream, this.steam.points, ...Object.values(this.tools).map((t) => t.holder)];
-    for (const p of this.pans) hide.push(p.userData.scoop.fill, p.userData.scoop.chunks);
+    for (const p of this.pans) hide.push(p.userData.scoop.fill, ...p.userData.scoop.chunks);
     const columns = [];
     for (const x of cp.postX) for (const z of cp.postZ) columns.push([x, z, 0.03]);
     this.clearance = new HeightMap(this.batter.renderer, this.scene, {

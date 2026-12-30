@@ -9,6 +9,7 @@ const P = LAYOUT.pans;
 const FLOOR = -0.088;        // filling is never dug below this (pan-local), so the pan floor stays covered
 const RIDGE_TOP = -0.005;
 const HAND = 0.9;            // the hand sits this far round to the right of the camera (rad)
+const TIGHT = 0.3;           // … less far over a tub that has the grill standing on its right
 const PITCH_MAX = 1.25;
 const WALL_GAP = 0.004;
 const BINS = 18;             // 3 × 3 patches of the bowl, two layers deep, where dug filling is gathered
@@ -40,7 +41,7 @@ export function dropInto(s, x, z, ml) {
   pos.needsUpdate = true; s.fill.geometry.computeVertexNormals(); s.dug = true;
 }
 
-const STEEP = { custard: 0.75, chocolate: 0.6 };   // rise over run a dug wall holds before it caves in; a paste holds more
+const STEEP = { custard: 0.75, chocolate: 0.6, bubbletea: 0.75, oreo: 1.1, lobster: 1.1 };   // rise over run a dug wall holds before it caves in; a paste holds more
 function slump(s, max) {
   const a = s.fill.geometry.attributes.position.array, w = s.nx + 1, dx = 2 * s.hx / s.nx * max, dz = 2 * s.hz / s.nz * max;
   let moved = false;
@@ -51,9 +52,11 @@ function slump(s, max) {
 
 // Loose pieces go down with the filling they lie on, and come up with it again.
 function settlePieces(s) {
-  const a = s.chunks.instanceMatrix.array, { rest: r, base } = s.chunks.userData;
-  for (let k = 0; k < s.chunks.count; k++) { const o = k * 16; a[o + 13] = r[o + 13] + Math.min(0, surfaceY(s, a[o + 12], a[o + 14]) - base[k]); }
-  s.chunks.instanceMatrix.needsUpdate = true;
+  for (const c of s.chunks) {
+    const a = c.instanceMatrix.array, { rest: r, base } = c.userData;
+    for (let k = 0; k < c.count; k++) { const o = k * 16; a[o + 13] = r[o + 13] + Math.min(0, surfaceY(s, a[o + 12], a[o + 14]) - base[k]); }
+    c.instanceMatrix.needsUpdate = true;
+  }
 }
 
 // Lets a dug pan cave in where it was left too steep and, unless someone is still `digging`,
@@ -64,7 +67,7 @@ export function healPan(s, dt, digging = false) {
   for (let k = 0, n = Math.max(1, Math.round(dt * 90)); k < n; k++) caved = slump(s, STEEP[s.flavor] ?? 1.5) || caved;
   if (digging) {
     if (caved || s.cut) { s.fill.geometry.attributes.position.needsUpdate = true; s.fill.geometry.computeVertexNormals(); }
-    if (caved && s.chunks) settlePieces(s);
+    if (caved) settlePieces(s);
     s.cut = false;
     return;
   }
@@ -75,8 +78,7 @@ export function healPan(s, dt, digging = false) {
     if (d > 1e-5 || d < -1e-5) { pos.setY(v, y + clamp(d, -step, step)); left++; }
   }
   pos.needsUpdate = true; s.fill.geometry.computeVertexNormals();
-  const c = s.chunks;
-  if (c) {
+  for (const c of s.chunks) {
     const a = c.instanceMatrix.array, r = c.userData.rest;
     for (let k = 0; k < c.count; k++) {
       const o = k * 16, x = r[o + 12], z = r[o + 14], want = Math.hypot(r[o], r[o + 1], r[o + 2]), have = Math.hypot(a[o], a[o + 1], a[o + 2]);
@@ -87,8 +89,8 @@ export function healPan(s, dt, digging = false) {
       const f = Math.min(1, have / want + dt * 1.5);
       for (let e = 0; e < 11; e++) a[o + e] = r[o + e] * f;
     }
-    settlePieces(s);
   }
+  settlePieces(s);
   if (!left) s.dug = false;
 }
 
@@ -155,7 +157,7 @@ export class SpoonRig {
     const S = SPOON, k = 1 - Math.exp(-dt * 16), ka = 1 - Math.exp(-dt * 11);
     const rest = this.tool.rest, rim = P.rimY, c = this.c, T = this._t;
     const scoop = o.mode === 'scoop' && !!o.aim;
-    const yaw0 = this.cam.cur.az + HAND - Math.PI / 2;
+    const yaw0 = this.cam.cur.az + (scoop && o.pan.userData.scoop.tight ? TIGHT : HAND) - Math.PI / 2;
     let yawT = yaw0, pitchT = 0, rollT = 0, s = null, lx = 0, lz = 0;
     const origin = this._o;
 
@@ -388,7 +390,7 @@ export class SpoonRig {
         const up = removed * (1 - share) / (lift * cell);
         for (let k = 0; k < ring.length; k += 2) { const was = pos.getY(ring[k]); if (was < RIDGE_TOP) pos.setY(ring[k], Math.min(RIDGE_TOP, was + Math.min(0.002, up * ring[k + 1]))); }
       }
-      if (s.chunks) this._takeChunks(s.chunks, x, y, z, X, N, Z);
+      for (const c of s.chunks) this._takeChunks(c, x, y, z, X, N, Z);
     }
     // The neck parts the filling where it runs below the surface behind the bowl.
     const cs = Math.cos(S.shankAngle), sn = Math.sin(S.shankAngle);

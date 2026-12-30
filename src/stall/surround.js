@@ -629,12 +629,12 @@ function buildCylinder(M, near, group, labels) {
   // worktop between the filling station and the grill to the barb.
   const S = toWorld(rx + 0.068, ryy, 0), d = V3(1, 0, 0).transformDirection(base);
   const at = (k, y) => S.clone().addScaledVector(d, k).setY(y);
-  const gz = G.center[2], hr = 0.0075, yT = C.y + hr + 0.0008, xe = C.xMin - 0.021, zc = -0.179, xg = G.xMin - 0.021;
+  const gz = G.center[2], hr = 0.0075, yT = C.y + hr + 0.0008, xe = C.xMin - 0.021, zc = LAYOUT.hose.zIn, zo = LAYOUT.hose.zOut, xg = G.xMin - 0.021;
   const pts = [
     at(-0.012, ryy), at(0.05, ryy - 0.002), at(0.1, ryy - 0.03), at(0.135, ryy - 0.1), at(0.15, 0.55), at(0.16, 0.3), at(0.19, 0.09), at(0.26, 0.018),
     V3(-1.19, hr, -0.38), V3(-1.27, hr, -0.56), V3(-1.2, hr, -0.74), V3(-1.03, hr, -0.71), V3(-0.95, hr, -0.52), V3(xe - 0.012, hr + 0.004, -0.36),
     V3(xe - 0.004, 0.06, -0.245), V3(xe, 0.2, zc - 0.012), V3(xe, 0.5, zc), V3(xe, 0.74, zc), V3(xe + 0.004, C.y - 0.006, zc), V3(C.xMin - 0.003, yT + 0.008, zc), V3(C.xMin + 0.03, yT, zc),
-    V3(-0.75, yT, zc + 0.003), V3(-0.6, yT, zc - 0.003), V3(xg - 0.04, yT, zc + 0.001), V3(xg - 0.012, yT, zc + 0.012), V3(xg, yT, zc + 0.04),
+    V3(-0.75, yT, zc - 0.001), V3(-0.6, yT, zc), V3(-0.53, yT, zc), V3(-0.49, yT, zo - 0.003), V3(-0.44, yT, zo), V3(xg - 0.03, yT, zo), V3(xg - 0.008, yT, zo + 0.012), V3(xg, yT, zo + 0.04),
     V3(xg, yT, -0.05), V3(xg, yT + 0.002, 0.03), V3(xg - 0.001, 0.84, 0.085), V3(xg - 0.006, 0.895, 0.112), V3(xg - 0.012, 0.922, 0.128), V3(xg - 0.008, 0.93, gz - 0.002), V3(G.xMin - 0.008, 0.93, gz),
   ];
   const hoseMat = M.rubber.clone(); hoseMat.map = null; hoseMat.color.set(0xc8411a); hoseMat.roughness = 0.55; hoseMat.normalScale?.set(0.5, 0.5);

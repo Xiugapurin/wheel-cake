@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CameraRig } from '../core/camera.js';
 import { LAYOUT } from '../layout.js';
-import { GRILL } from '../config.js';
+import { FLAVORS, GRILL } from '../config.js';
 
 const DEG = Math.PI / 180;
 const FOV = 42;
@@ -11,11 +11,15 @@ const PAD = 0.012;                 // worktop shown past the edge of what is fra
 const TAGS = 0.06;                 // the name tags stand up this far behind the last row of tubs, as seen from the front
 
 const P = LAYOUT.pans, T = LAYOUT.tray;
-const range = (k) => { const v = P.centers.map((c) => c[k]), lo = Math.min(...v), hi = Math.max(...v); return [(lo + hi) / 2, hi - lo]; };
-const [px, pw] = range(0), [pz, pd] = range(1);
 const area = (x, y, z, w, d, el) => ({ at: new THREE.Vector3(x, y, z), w, d, el });
+// All the tubs there are: the whole extra column once one flavour of it has been bought.
+const tubs = (more) => {
+  const c = P.centers.filter((_, i) => more || !FLAVORS[i].buy);
+  const [[px, pw], [pz, pd]] = [0, 1].map((k) => { const v = c.map((p) => p[k]), lo = Math.min(...v), hi = Math.max(...v); return [(lo + hi) / 2, hi - lo]; });
+  return area(px, P.rimY, pz - TAGS / 2, pw + P.w, pd + P.d + TAGS, 62);
+};
 export const STATIONS = {
-  tubs: area(px, P.rimY, pz - TAGS / 2, pw + P.w, pd + P.d + TAGS, 62),
+  tubs: tubs(false),
   grill: area(...GRILL.center, GRILL.plateW, GRILL.plateD, 58),
   plate: area(...T.center, T.w, T.d, 58),
 };
@@ -33,6 +37,11 @@ export class StationRig extends CameraRig {
     this.update(0);
   }
 
+  setTubs(owned) {
+    const was = STATIONS.tubs;
+    STATIONS.tubs = tubs(owned.some((f) => f.buy));
+    if (this.framed === was) this.show('tubs');
+  }
   show(name) { this.station = name; this._frame(STATIONS[name]); }
   focus(target, dist, elDeg, az, size) { this._frame({ at: target, ...size, el: elDeg }); }
   unfocus(next = this.station) { this.show(next); }

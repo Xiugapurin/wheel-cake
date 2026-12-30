@@ -30,6 +30,7 @@ const AIR_FALL = 0.05;
 // cake is baked just right. These are order-of-magnitude figures, not measurements: pastry cream
 // 10–100 Pa·s with a yield of tens of Pa, ganache about half that, bean and taro pastes are
 // stiff Bingham pastes with yields near 1 kPa, and the two chopped fillings do not flow at all.
+// Marshmallow is far more viscous than it is stiff, so it creeps where a mash stands.
 const FILLING = {
   custard: { mu: 10, tau: 16, rho: 1100 },
   chocolate: { mu: 14, tau: 15, rho: 1200 },
@@ -37,6 +38,10 @@ const FILLING = {
   taro: { mu: 600, tau: 650, rho: 1150 },
   peanut: { mu: 1500, tau: 1400, rho: 1000 },
   radish: { mu: 3000, tau: 3000, rho: 1000 },
+  bubbletea: { mu: 11, tau: 16, rho: 1080 },
+  oreo: { mu: 130, tau: 45, rho: 700 },
+  cheesepotato: { mu: 500, tau: 520, rho: 1050 },
+  lobster: { mu: 90, tau: 70, rho: 1050 },
 };
 const BATTER = { mu: 2.5, tau: 0.8, rho: 1050 };
 

@@ -67,7 +67,7 @@ export const installEnter = (page, S) => page.evaluate((S) => {
     fresh(pan, keep = false) {
       const s = g.pans[pan].userData.scoop, p = s.fill.geometry.attributes.position;
       for (let v = 0; v < p.count; v++) p.setY(v, s.level[v]);
-      p.needsUpdate = true; if (s.chunks) { s.chunks.instanceMatrix.array.set(s.chunks.userData.rest); s.chunks.instanceMatrix.needsUpdate = true; }
+      p.needsUpdate = true; for (const c of s.chunks) { c.instanceMatrix.array.set(c.userData.rest); c.instanceMatrix.needsUpdate = true; }
       if (!keep) g.spoon.empty();
     },
     start() {
