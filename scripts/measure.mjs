@@ -173,3 +173,12 @@ export const installTrack = (page) => page.evaluate(() => {
     stop() { this.off(); const o = {}; for (const [k, x] of Object.entries(this.worst)) o[k] = +x.toFixed(2); return o; },
   };
 });
+
+// Clicks one of the choices that a click on the display tray or the bag offers.
+export const choose = async (page, text) => {
+  const item = page.getByRole('menuitem', { name: text, exact: true });
+  await item.waitFor({ state: 'visible', timeout: 5000 });
+  const b = await item.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 4 });
+  await page.mouse.down(); await page.waitForTimeout(40); await page.mouse.up();
+};

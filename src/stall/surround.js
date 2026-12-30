@@ -749,7 +749,7 @@ function buildProps(M, near, group, labels) {
 
   // Flattened cartons tied with raffia.
   const cb = [pbr('cardboard', { repeat: 1.6, color: 0xc9a777, roughness: 0.92 }), pbr('cardboard', { repeat: 1.6, color: 0xa98a60, roughness: 0.95 })];
-  const sx = 1.62, sz = -0.42, sr = rng(12);
+  const sx = 1.8, sz = -0.06, sr = rng(12);
   near.push(xf(sx, 0, sz, 0, -0.35, 0));
   let y = 0;
   for (let k = 0; k < 9; k++) {
@@ -810,6 +810,55 @@ function buildProps(M, near, group, labels) {
   near.add(galv, lathe([[0.0125, 0], [0.014, 0.004], [0.014, 0.07], [0.0125, 0.072]], 12), xf(0.028, 0.1, 0, 0, 0, 0.0835));
   near.add(galv, rbox(0.05, 0.004, 0.05, 0.0015), xf(0.03, 0.118, 0));
   near.pop();
+}
+
+// ---------------------------------------------------------------- the customers' walk
+// Planks on a frame of posts and rails, open underneath: the gas hose runs through there.
+function buildPlatform(M, near) {
+  const P = LAYOUT.platform, r = rng(57), wood = M.wood.clone(), post = M.wood.clone(), steel = M.steelUsed.clone();
+  wood.vertexColors = true; wood.roughness = 0.95; post.color.set(0x5d4a38); post.roughness = 0.9; steel.color.set(0x77746f);
+  const T = 0.026, across = 5, gap = 0.007, deep = P.zMax - P.zMin, w = (deep - gap * (across - 1)) / across, mid = (P.zMin + P.zMax) / 2;
+  // Feet have worn the stain off along the middle; the edges and board ends stay dark.
+  const board = (x0, x1, y, z, wide, edgeZ) => {
+    const tone = 0.7 + r() * 0.3, warm = r() * 0.06, g = new RoundedBoxGeometry(x1 - x0, T, wide, 2, 0.004), n = Math.max(2, Math.round((x1 - x0) / 0.06));
+    const cut = new THREE.BoxGeometry(x1 - x0 - 0.008, 0.0004, wide - 0.008, n, 1, 3);
+    const col = (x, yy, zz) => {
+      const worn = 1 - Math.min(1, Math.abs(zz - mid) / (deep * 0.5)) ** 2, end = Math.min(1, Math.min(x - x0, x1 - x) / 0.09), spot = 0.5 + 0.5 * Math.sin(x * 9.1 + zz * 31) * Math.sin(x * 3.7 - zz * 17);
+      const k = tone * (0.36 + 0.34 * worn * (0.55 + 0.45 * spot)) * (0.8 + 0.2 * end) * (edgeZ ? 0.9 : 1);
+      return new THREE.Color(k * (0.98 + warm), k * 0.92, k * (0.84 - warm));
+    };
+    const at = xf((x0 + x1) / 2, y - T / 2 + (r() - 0.5) * 0.003, z, (r() - 0.5) * 0.006, (r() - 0.5) * 0.002, 0);
+    near.add(wood, g, at, { wuv: 1, color: col });
+    near.add(wood, cut, at.clone().multiply(xf(0, T / 2 + 0.0002, 0)), { wuv: 1, color: col });
+    for (const x of [x0 + 0.03, x1 - 0.03]) for (const s of [-1, 1]) near.add(steel, cyl(0.0042, 0.0042, 0.0012, 8), xf(x, y + 0.0016, z + s * wide * 0.28));
+  };
+  const joists = [P.xMin + 0.05, -0.95, 0.02, 0.9, P.xMax - 0.05];
+  for (let k = 0; k < across; k++) {
+    // Joints sit on joists, never two side by side.
+    const cuts = k % 2 ? [P.xMin, joists[2], P.xMax] : [P.xMin, joists[1], joists[3], P.xMax];
+    for (let i = 0; i + 1 < cuts.length; i++) board(cuts[i] + 0.0015, cuts[i + 1] - 0.0015, P.y, P.zMin + w / 2 + k * (w + gap), w, k === 0 || k === across - 1);
+  }
+  const y0 = P.y - T, rail = 0.085;
+  for (const z of [P.zMin + 0.035, P.zMax - 0.035]) {
+    near.add(post, rbox(P.xMax - P.xMin - 0.02, rail, 0.036, 0.004), xf((P.xMin + P.xMax) / 2, y0 - rail / 2, z), { wuv: 1 });
+    near.add(post, rbox(P.xMax - P.xMin - 0.1, 0.06, 0.026, 0.004), xf((P.xMin + P.xMax) / 2, 0.15, z), { wuv: 1 });
+    for (const x of joists) {
+      near.add(post, rbox(0.07, y0 - rail, 0.07, 0.004), xf(x, (y0 - rail) / 2, z), { wuv: 1 });
+      for (const s of [-1, 1]) near.add(steel, cyl(0.007, 0.007, 0.006, 6), xf(x + s * 0.016, y0 - rail / 2 + s * 0.02, z + (z < mid ? -0.02 : 0.02), Math.PI / 2));
+    }
+  }
+  for (const x of joists) near.add(post, rbox(0.045, 0.07, deep - 0.11, 0.004), xf(x, y0 - 0.037, mid), { wuv: 1 });
+  // Steps at the end the customers come from.
+  const rise = P.y / P.risers;
+  for (let k = 1; k < P.risers; k++) {
+    const x1 = P.xMin - (k - 1) * P.tread, x0 = x1 - P.tread, y = P.y - k * rise, half = (deep - 0.03) / 2;
+    for (const s of [-1, 1]) {
+      const long = P.tread - 0.004, wide = half - 0.004;
+      board(x0, x0 + long + 0.012, y, mid + s * half / 2, wide, false);
+      near.add(post, rbox(P.tread - 0.01, y - T, 0.032, 0.004), xf((x0 + x1) / 2 + 0.005, (y - T) / 2, mid + s * (half - 0.02)), { wuv: 1 });
+    }
+    near.add(post, rbox(0.022, y - T, 2 * half - 0.05, 0.004), xf(x0 + 0.022, (y - T) / 2, mid), { wuv: 1 });
+  }
 }
 
 // ---------------------------------------------------------------- scooters
@@ -1363,6 +1412,7 @@ export function buildSurround(ctx) {
   buildCylinder(M, near, group, labels);
   buildProps(M, near, group, labels);
   buildScooters(M, near, labels);
+  buildPlatform(M, near);
   near.build(group);
   const { neonMat } = buildBackground(M, group, U, labels);
 

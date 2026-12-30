@@ -13,10 +13,14 @@ const TAGS = 0.06;                 // the name tags stand up this far behind the
 const P = LAYOUT.pans, T = LAYOUT.tray;
 const area = (x, y, z, w, d, el) => ({ at: new THREE.Vector3(x, y, z), w, d, el });
 const tubs = (owned) => { const t = tubsArea(owned); return area(t.x, P.rimY, t.z - TAGS / 2, t.w, t.d + TAGS, 62); };
+// The bag stands to the left of the tray and belongs in the same view.
+const B = LAYOUT.bag, left = B.at[0] - B.w / 2, right = T.center[0] + T.w / 2;
 export const STATIONS = {
   tubs: tubs([]),
   grill: area(...GRILL.center, GRILL.plateW, GRILL.plateD, 58),
-  plate: area(...T.center, T.w, T.d, 58),
+  plate: area((left + right) / 2, T.center[1], T.center[2], right - left, T.d, 58),
+  // Upright: from the counter to over the ears of whoever stands behind the glass.
+  guest: { ...area(0.2, 1.13, -0.5, 0.46, 0.68, 22), tall: true },
 };
 
 // Moves between fixed stations instead of orbiting the stall. Each view is fitted into `stage`,
@@ -67,13 +71,14 @@ export class StationRig extends CameraRig {
       cam.up.set(0, c, -s); cam.lookAt(to); cam.updateMatrixWorld();
       let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
       for (const i of [-1, 1]) for (const j of [-1, 1]) {
-        p.set(v.at.x + i * (v.w / 2 + PAD), v.at.y, v.at.z + j * (v.d / 2 + PAD)).project(cam);
+        p.set(v.at.x + i * (v.w / 2 + PAD), v.at.y - (v.tall ? j * v.d / 2 : 0), v.at.z + (v.tall ? 0 : j * (v.d / 2 + PAD))).project(cam);
         const x = (p.x + 1) / 2 * W, y = (1 - p.y) / 2 * H;
         x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
       }
       const perPx = 2 * dist * Math.tan(cam.fov / 2 * DEG) / H;
       to.x += ((x0 + x1) / 2 - (free.left + free.right) / 2) * perPx;
-      to.z += ((y0 + y1) / 2 - (free.top + free.bottom) / 2) * perPx / s;
+      const off = ((y0 + y1) / 2 - (free.top + free.bottom) / 2) * perPx;
+      if (v.tall) to.y -= off / c; else to.z += off / s;
       dist *= Math.max((x1 - x0) / free.width, (y1 - y0) / free.height);
     }
     this.focusTarget = to;

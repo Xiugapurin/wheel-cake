@@ -2,6 +2,7 @@
 // every state and the scoop badge, using real keyboard and mouse input.
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import { choose } from './measure.mjs';
 
 const prefix = process.argv[2] ?? 'shots/ui';
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
@@ -163,7 +164,7 @@ ok(crowd.spots.length > 3, 'the plate is crowded enough to tell');
   const spot = crowd.spots[crowd.spots.length >> 1];
   await expectCursor('a low piece behind a heap', spot, 'grab');
   await G((i) => { window.__wanted = window.__game.tray[i]; }, spot.i);
-  await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); await page.waitForTimeout(1400);
+  await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); await page.waitForTimeout(300); await choose(page, '放到砧板'); await page.waitForTimeout(1400);
   ok(await G(() => window.__game.cutting.item?.cake === window.__wanted), 'clicking a low piece behind a heap brings that piece to the board');
   await page.screenshot({ path: `${prefix}-picked-behind-a-heap.png` });
 }
@@ -188,7 +189,7 @@ await G(() => { window.__game.cutting.clear(); window.__game.clearTray(); }); aw
 // ---- filling that falls on finished cakes ----
 {
   await G(() => { for (let k = 0; k < 8; k++) window.__dbg.spawnCake({ flavor: 'custard', fillingMl: 60 }); }); await page.waitForTimeout(1300);
-  await click(await G(() => { const c = window.__game.tray[7]; return window.__game.worldScreen(c.x, c.y + c.h * 0.5, c.z); })); await page.waitForTimeout(900); await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
+  await click(await G(() => { const c = window.__game.tray[7]; return window.__game.worldScreen(c.x, c.y + c.h * 0.5, c.z); })); await choose(page, '放到砧板'); await page.waitForTimeout(1600); await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
   // Far more on the spoon than it can hold, held right over a cake.
   const pour = async (p) => { await page.mouse.move(p.x, p.y, { steps: 6 }); await G(() => { const g = window.__game; if (g.tool !== 'fill') g.selectTool('fill'); g.spoon.stock('chocolate', 390); }); await page.waitForTimeout(2600); };
   const resting = () => G(() => {

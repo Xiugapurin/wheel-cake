@@ -1,0 +1,36 @@
+import { COOK } from '../config.js';
+
+// Everything about serving customers that is worth tuning.
+export const SERVICE = {
+  // Who may come. Kinds the models do not know are skipped, so any part of the list works.
+  guests: ['cat', 'shiba', 'rabbit', 'capybara', 'penguin', 'pig', 'sheep', 'koala'],
+  walk: 1.25,                        // m/s
+  wait: { first: 2, next: 3 },       // seconds nobody stands there
+  bagHolds: 6,
+  // What is ordered once `served` customers have been; the last line that applies counts.
+  orders: [
+    { served: 0, cakes: [1, 2], flavors: 1, bands: ['golden'] },
+    { served: 2, cakes: [1, 3], flavors: 2, bands: ['light', 'golden', 'dark'] },
+    { served: 5, cakes: [2, 4], flavors: 3, bands: ['light', 'golden', 'dark'] },
+    { served: 9, cakes: [1, 6], flavors: 3, bands: ['light', 'golden', 'dark'] },
+  ],
+  // Doneness on the game's own scale. `tint` is the top crust as it comes out on the screen under
+  // the lamp at 0.7, 1.0 and 1.35.
+  bands: {
+    light: { name: '淺焦', from: 0.45, to: 0.85, tint: '#fab251' },
+    golden: { name: '金黃', from: 0.85, to: 1.17, tint: '#de7433' },
+    dark: { name: '深焦', from: 1.17, to: 1.6, tint: '#94512a' },
+  },
+  judge: {
+    // The wrong flavour alone has to end below `half`, and a burnt cake below `full`.
+    flavor: 0.51, doneness: 0.31, amount: 0.18,
+    pure: 0.92,                      // share of the wanted filling that counts as all of it
+    fade: 0.4,                       // doneness outside the band at which nothing is left
+    raw: 0.4, burnt: COOK.burntAt,
+    ml: [4, 25, 170, 340],           // too little | enough .. enough | far too much
+    much: 0.35,                      // what a cake with far too much filling keeps for its amount
+    open: 0.25,                      // a piece that is not a closed cake
+    extra: 3,                        // points off for each cake too many
+  },
+  pay: { tip: 90, full: 70, half: 50, tipRate: 0.3, claim: 0.5 },
+};

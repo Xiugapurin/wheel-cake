@@ -1,0 +1,231 @@
+import * as THREE from 'three';
+import { flavorsOwned } from '../config.js';
+import { LAYOUT } from '../layout.js';
+import { SERVICE } from './config.js';
+import { KINDS, Animals } from './animals.js';
+import { Customer } from './customer.js';
+import { PaperBag } from './bag.js';
+import { Coins } from './coins.js';
+import { ServiceSounds } from './sounds.js';
+import { Ticket, Popover, BagTag, Verdict } from './ui.js';
+import { makeOrder, orderSize, lookAt, judge } from './orders.js';
+
+// Serving at the glass, one customer after another:
+//   away → coming → waiting → taking (the bag goes over) → peeking → judging → leaving → away
+// Nothing here runs out of time; `waiting` lasts until the player hands a bag over.
+export class Service {
+  constructor({ M, scene, store, prepare, phone }) {
+    Object.assign(this, { M, scene, store });
+    this.kinds = KINDS;
+    this.state = 'away'; this.t = 0; this.pause = SERVICE.wait.first;
+    this.pace = 1;                   // customers live this much faster; scripts turn it up
+    this.served = 0;
+    this.order = null; this.next = null; this.result = null;
+    this.guest = null; this.kind = null;
+    this.animals = new Animals(phone ? 1 : KINDS.length, async (group) => { group.visible = false; scene.add(group); await prepare(group); });
+    this.nextKind = this._pickKind();
+    this.guests = new Map();         // model -> Customer
+    this.bags = [new PaperBag(M), new PaperBag(M)];
+    for (const b of this.bags) { b.group.visible = false; scene.add(b.group); }
+    this.coins = new Coins(scene);
+    this.ticket = new Ticket(); this.pop = new Popover(); this.tag = new BagTag(); this.verdict = new Verdict();
+    this._v = new THREE.Vector3();
+  }
+  // Everything the first customer needs, while the game is still loading.
+  load() { return this.animals.now(this.nextKind); }
+  attach(game) {
+    this.game = game;
+    this.sounds = new ServiceSounds(game.sound);
+    this.bag = this.bags[0]; this.bag.group.visible = true;
+    this.bagReady = false;
+    // Every later bag stands just where this one does, so the height map is right for all of them.
+    this.bag.unfold(game.tweens, () => { this.bagReady = true; game.clearance = null; });
+    game.addHoverProbe((ray) => (!game.tool && game.mode === 'grill' && this.bag.count && this._bagHit(ray) !== null ? true : null));
+  }
+  // Cakes that look out over the rim, as an upright cylinder (see Game._standing).
+  get standing() { const { at: [x, y, z], w } = LAYOUT.bag; return this.bagReady && this.bag.count > 3 ? [{ x, z, r: w / 2, top: y + this.bag.top }] : []; }
+  // What moves about and must not end up in the height map of the stall.
+  get movable() { return [...this.bags.filter((b) => b !== this.bag).map((b) => b.group), ...[...this.animals.ready.values()].map((m) => m.group), this.coins.mesh]; }
+
+  // ---------- who comes, and for what ----------
+  _pickKind() {
+    const others = KINDS.filter((k) => k !== this.kind), from = others.length ? others : KINDS;
+    return from[Math.floor(Math.random() * from.length)];
+  }
+  // Fixes the next order, or changes the one being waited for: { lines: [{ flavor, n }], band, kind? }.
+  setOrder(order) {
+    if (this.state === 'coming' || this.state === 'waiting') {
+      this.order = order;
+      if (this.state === 'waiting') this.ticket.show(order);
+      return;
+    }
+    this.next = order;
+    if (order.kind) { this.nextKind = order.kind; this.animals.want(order.kind); }
+    if (this.state === 'away') this.pause = 0;
+  }
+  _come() {
+    const model = this.animals.ready.get(this.nextKind);
+    // Still being made: they turn up a little later.
+    if (!model) { this.animals.want(this.nextKind); return; }
+    this.kind = this.nextKind;
+    this.animals.use(this.kind);
+    for (const m of this.guests.keys()) if (![...this.animals.ready.values()].includes(m)) this.guests.delete(m);
+    if (this.guests.has(model)) { this.guest = this.guests.get(model); this.guest.enter(); } else this.guests.set(model, this.guest = new Customer(model));
+    this.order = this.next ?? this.drawOrder();
+    this.next = null;
+    this._to('coming');
+  }
+  drawOrder(served = this.served) { return makeOrder(flavorsOwned(this.store).map((f) => f.id), served); }
+  _to(state) { this.state = state; this.t = 0; }
+
+  // ---------- the bag ----------
+  _bagHit(ray) { return this.bagReady ? ray.intersectObject(this.bag.hit, false)[0]?.distance ?? null : null; }
+  _at(x, y, z) {
+    if (this.game.away) return null;
+    const p = this._v.set(x, y, z).project(this.game.camera);
+    return Math.abs(p.x) > 1 || Math.abs(p.y) > 1 || p.z > 1 ? null : this.game.worldScreen(x, y, z);
+  }
+  _overBag(up = 0.03) { const [x, y, z] = LAYOUT.bag.at; return this._at(x, y + LAYOUT.bag.h + up, z); }
+  get canBag() { return this.bagReady && !this.bag.isFull; }
+  get canHand() { return this.state === 'waiting' && this.bagReady && this.bag.count > 0 && this.bag.still; }
+  get canPour() { return this.bagReady && this.bag.count > 0 && this.bag.still; }
+  // Whether the hands are free for the bag, as with every other key.
+  get _free() { return this.game._freeView() && !this.game.confirm.open && !this.game.away; }
+
+  put(cake) {
+    const g = this.game, at = g.tray.indexOf(cake);
+    if (!this.canBag || at < 0 || cake.moving) return;
+    g.tray.splice(at, 1);
+    g._settleTray();
+    this.sounds.rustle();
+    this.bag.take(cake, g.tweens, () => this.sounds.rustle());
+  }
+  pourBack() {
+    if (!this.canPour) return;
+    const g = this.game;
+    this.sounds.rustle();
+    for (const c of this.bag.empty(g.dyn)) {
+      // Back where it lay, unless something else lies there now.
+      const { x, y, z } = c;
+      g._fly(c, Math.abs((g._supportAt(c, x, z) ?? Infinity) - y) < 1e-4 ? { x, y, z } : null);
+      const s = c.group.scale.x;
+      g.tweens.add(0.5, (k) => c.group.scale.setScalar(s + (1 - s) * k));
+    }
+    const full = this.bag.full, bag = this.bag;
+    g.tweens.add(0.35, (k) => bag.shape(full * (1 - k)));
+  }
+  handOver() {
+    if (!this.canHand) return;
+    const g = this.game, bag = this.bag, b = bag.group, guest = this.guest;
+    this.pop.close();
+    this.result = judge(this.order, bag.cakes.map(lookAt));
+    this.bagReady = false;
+    this._to('taking');
+    guest.do('reach'); guest.reachFor = b;
+    this.sounds.rustle();
+    const p0 = b.position.clone(), end = new THREE.Vector3(), spin = b.rotation.y;
+    // Up, over the rail of the glass with the whole bag above it, and down on the other side.
+    const x = LAYOUT.customer.path.at(-1)[0], { z, yTop } = LAYOUT.guard;
+    const path = new THREE.CatmullRomCurve3([p0, new THREE.Vector3(p0.x, yTop - 0.06, z + 0.23), new THREE.Vector3(x, yTop + 0.04, z + 0.12), new THREE.Vector3(x, yTop + 0.045, z), new THREE.Vector3(x, yTop + 0.015, z - 0.09), new THREE.Vector3(x, yTop - 0.09, z - 0.11), end], false, 'centripetal');
+    g.tweens.add(1.25, (k) => {
+      guest.hold.getWorldPosition(end); path.updateArcLengths();
+      path.getPointAt(k, b.position);
+      // The paws close round it and come down with it.
+      guest.holding ||= k > 0.74;
+      b.rotation.set(Math.sin(k * Math.PI) * -0.04, spin * (1 - k), Math.sin(k * Math.PI * 2) * 0.05);
+    }, () => {
+      guest.hold.add(b); b.position.set(0, 0, 0); b.rotation.set(0, 0, 0);
+      guest.do('peek');
+      this.sounds.rustle();
+      this._to('peeking');
+      this._newBag();
+    });
+    g.touch?.guest(true);
+  }
+  _newBag() {
+    const g = this.game;
+    this.given = this.bag;
+    this.bag = this.bags.find((b) => b !== this.given);
+    this.bag.group.visible = true;
+    this.bag.unfold(g.tweens, () => { this.bagReady = true; });
+  }
+  _judge() {
+    const { result: r, guest, store } = this;
+    // What a purse cannot pay is let go.
+    r.paid = store.earn(r.coins);
+    this.served++;
+    guest.mood(r.mood); guest.do(r.mood);
+    this.verdict.show(r, r.paid);
+    this.sounds.verdict(r.mood);
+    if (r.paid) this.coins.fly(r.paid, (v) => guest.handPoint(v), () => this.sounds.coin());
+    this._to('judging');
+  }
+  _goneHome() {
+    const bag = this.given;
+    if (bag) {
+      for (const c of bag.empty(this.game.dyn)) { this.game.dyn.remove(c.group); c.base.dispose(); c.lid?.dispose(); }
+      this.scene.add(bag.group); bag.group.visible = false; bag.shape(0);
+      this.given = null;
+    }
+    this.guest.group.visible = false; this.guest = null;
+    this.order = null;
+    this.pause = this.next ? 0 : SERVICE.wait.next;
+    this._to('away');
+  }
+
+  // ---------- choosing ----------
+  // A click with an empty hand, on what Game._pickScene() found. True when it was used.
+  click(p) {
+    const g = this.game, bag = this.bag.count && p.hole < 0 ? this._bagHit(g.ray) : null;
+    if (bag !== null && !(p.trayItem && p.trayItem.group.position.distanceTo(g.camera.position) < bag)) {
+      this.pop.show({ at: () => (this.canPour || this.bag.count ? this._bagAt() : null), items: () => [{ text: '送出', off: !this.canHand, run: () => this.handOver() }, { text: '倒回展示台', off: !this.canPour, run: () => this.pourBack() }] });
+      return true;
+    }
+    const c = p.trayItem;
+    if (!c) return false;
+    this.pop.show({
+      at: () => (!g.tool && g.mode === 'grill' && g.tray.includes(c) && !c.moving ? this._at(c.x, c.y + c.h, c.z) : null),
+      items: () => [{ text: '裝袋', off: !this.canBag, run: () => this.put(c) }, { text: '放到砧板', off: g.cutting.busy, run: () => g.cutting.take(c) }],
+    });
+    return true;
+  }
+  _bagAt() { const g = this.game; return this.bagReady && !g.tool && g.mode === 'grill' ? this._overBag(0) : null; }
+  enter() { if (this._free) this.handOver(); }
+  prompts() { return this.canHand && this._free ? [{ keys: ['Enter'], text: '送出' }] : []; }
+
+  // ---------- frame ----------
+  update(dt) {
+    const fast = this.state === 'taking' ? 1 : this.pace;
+    this.t += dt * fast;
+    for (let left = dt * fast; left > 0 && this.guest; left -= 0.05) this.guest.update(Math.min(0.05, left));
+    const g = this.game, guest = this.guest;
+    if (this.state === 'away' && this.t >= this.pause) this._come();
+    else if (this.state === 'coming' && guest.arrived) {
+      guest.do('wait'); this._to('waiting');
+      this.ticket.show(this.order); this.sounds.hello();
+      g.touch?.greet();
+      this.nextKind = this._pickKind(); this.animals.want(this.nextKind);
+    } else if (this.state === 'peeking' && this.t > 1.15) this._judge();
+    else if (this.state === 'judging' && this.t > 3.6) {
+      this._to('leaving'); guest.leave(); this.ticket.hide();
+    } else if (this.state === 'leaving') {
+      if (this.verdict.on && this.t > 1.1) { this.verdict.hide(); g.touch?.guest(false); }
+      if (guest.gone) this._goneHome();
+    }
+    this.coins.update(dt * fast);
+  }
+  // After the camera has been placed: what floats over the scene.
+  draw() {
+    const g = this.game, close = g.mode === 'scoop' || g.cutting.viewing;
+    this.pop.update();
+    this.tag.update(this.bag.count, close || !this.bagReady || this.pop.open ? null : this._overBag(0.034));
+    if (this.verdict.on && this.guest) {
+      const h = this.guest.headPoint(this._v).clone(), edge = h.clone().add(new THREE.Vector3(0.2, 0, 0).applyQuaternion(g.camera.quaternion));
+      const p = g.worldScreen(h.x, h.y, h.z), q = g.worldScreen(edge.x, edge.y, edge.z), half = Math.hypot(q.x - p.x, q.y - p.y);
+      this.verdict.update(p, half);
+    }
+  }
+  snapshot() {
+    return { state: this.state, kind: this.kind, order: this.order, size: this.order ? orderSize(this.order) : 0, bag: this.bag.count, bagReady: this.bagReady && this.bag.still, served: this.served, result: this.result && { ...this.result }, coins: this.store.coins };
+  }
+}

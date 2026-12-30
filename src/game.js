@@ -18,8 +18,8 @@ const TOOL_KEYS = { 1: 'oil', 2: 'batter', 3: 'pick' };
 const POUR_RATE = 380;          // mm of batter per second at the centre of the stream
 
 export class Game {
-  constructor({ M, scene, camera, rig, dom, grill, toolset, steam, sound, tweens, pans, batter, cutting, store }) {
-    Object.assign(this, { scene, camera, rig, dom, grill, steam, sound, tweens, batter, cutting, store });
+  constructor({ M, scene, camera, rig, dom, grill, toolset, steam, sound, tweens, pans, batter, cutting, store, service }) {
+    Object.assign(this, { scene, camera, rig, dom, grill, steam, sound, tweens, batter, cutting, store, service });
     this.tools = toolset.tools;
     this.proxies = toolset.proxies;
     this.pans = pans ?? [];
@@ -65,6 +65,7 @@ export class Game {
     this.spices = new Spices(this, M);
     this._bind();
     cutting.attach(this);
+    service.attach(this);
   }
 
   // ---------- setup ----------
@@ -94,7 +95,8 @@ export class Game {
       if (e.repeat) return;
       const k = e.key.toLowerCase();
       if (TOOL_KEYS[k] && this.mode === 'grill') this.selectTool(this.tool === TOOL_KEYS[k] ? null : TOOL_KEYS[k]);
-      if (k === 'escape' && !this.cutting.escape()) { if (this.mode === 'scoop') this._exitScoop(true); else this.selectTool(null); }
+      if (k === 'escape' && !this.service.pop.close() && !this.cutting.escape()) { if (this.mode === 'scoop') this._exitScoop(true); else this.selectTool(null); }
+      if (k === 'enter') this.service.enter();
       if (k === 'x' && !this.tool) this._wipe();
       if (k === 'c' && this._freeView() && this.tray.length) this._askClearTray();
       if (k === '4' && !this.tool && this.mode === 'grill') this.cutting.pickUpKnife();
@@ -191,13 +193,14 @@ export class Game {
   _dig() { this.scraping = true; this.leave = 0; this.sound.plop(); }
   // Does what a single click does here; `ray` is already set. True when the click was used.
   _click() {
+    if (this.service.pop.close()) return true;
     if (this.mode === 'scoop') { this._exitScoop(false); return true; }
     if (this.cutting.knifeState === 'busy') return false;
     if (this.cutting.pointerDown(this.ray)) return true;
     const p = this._pickScene();
     if (this._use(p)) return true;
-    if (p.trayItem && !this.tool) this.cutting.take(p.trayItem);
-    else if (p.pan >= 0 && !this.held) this._enterScoop(p.pan);
+    if (!this.tool && this.service.click(p)) return true;
+    if (p.pan >= 0 && !this.held) this._enterScoop(p.pan);
     else if (p.tool) this.selectTool(p.tool);
     else return false;
     return true;
@@ -664,8 +667,8 @@ export class Game {
     const s = this.held.shell; this.held = null;
     this._fly(this._asCake(s, s.isShell && !s.filling));
   }
-  _fly(cake) {
-    let spot = this.tray.length < 60 ? this._place(cake) : null;
+  _fly(cake, at = null) {
+    let spot = this.tray.length < 60 ? at ?? this._place(cake) : null;
     while (!spot || spot.y - LAYOUT.tray.center[1] > 0.16) {
       if (!this.tray.length) break;
       this._retire(this.tray[0]);
@@ -745,8 +748,10 @@ export class Game {
     this.spices.update(dt);
     this._updateFilling(dt);
     this.cutting.update(dt);
+    this.service.update(dt);
     this.sound.oozeFlow = this.cutting.ooze.flow;
     this.sound.update();
+    this.service.draw();
     if (this.touch) this.touch.draw(); else this._prompts();
     this._syncCursor();
   }
@@ -754,7 +759,7 @@ export class Game {
   // Everything fixed on the stall, as a height map the spoon is kept above.
   _bakeClearance() {
     const c = LAYOUT.counter, cp = LAYOUT.canopy;
-    const hide = [this.dyn, this.stream, this.steam.points, ...Object.values(this.tools).filter((t) => !t.standing).map((t) => t.holder)];
+    const hide = [this.dyn, ...this.service.movable, this.stream, this.steam.points, ...Object.values(this.tools).filter((t) => !t.standing).map((t) => t.holder)];
     for (const p of this.pans) hide.push(p.userData.scoop.fill, ...p.userData.scoop.chunks);
     const columns = [];
     for (const x of cp.postX) for (const z of cp.postZ) columns.push([x, z, 0.03]);
@@ -886,7 +891,7 @@ export class Game {
   // Every cake and heap on the grill and the display plate, as an upright cylinder; with `spills`
   // also the filling that lies on the grill plate itself.
   _standing(spills = false) {
-    const out = this.tray.map((c) => ({ x: c.x, z: c.z, r: c.r, top: c.y + c.h }));
+    const out = [...this.tray.map((c) => ({ x: c.x, z: c.z, r: c.r, top: c.y + c.h })), ...this.service.standing];
     for (const h of this.holes) {
       if (spills && h.spill) out.push({ x: h.pos.x, z: h.pos.z, r: h.spill.reach, top: this.plateY + h.spill.top });
       const s = h.shell, pile = s ? s.filling : h.filling;
@@ -919,6 +924,7 @@ export class Game {
     if (this.cutting.knifeState !== 'busy' && this.tool === 'fill') P.push({ keys: ['Esc'], text: carrying ? '倒掉' : '放下' });
     else if (this.cutting.knifeState !== 'busy' && this.tool) P.push({ keys: ['Esc'], text: this.held ? '放回' : '放下' });
     if (this.tool && !scoop && !carrying) P.push({ keys: ['1', '2', '3'], text: '換工具' });
+    P.push(...this.service.prompts());
     if (this._freeView()) {
       P.push({ keys: ['1'], text: '油刷' }, { keys: ['2'], text: '麵糊' }, { keys: ['3'], text: '鐵籤' });
       if (this.tray.length) P.push({ keys: ['C'], text: '回收紅豆餅' });

@@ -639,7 +639,8 @@ export function buildCart(ctx) {
       rivets.push([x + 0.003, yTop + 0.06, G.z + 0.012, 1, 0, 0]);
     }
     const glass = M.glass.clone();
-    glass.color.set(0xeef7f3);
+    // The bulbs light up the tint itself: a pale one veils whoever stands behind it in grey.
+    glass.color.set(0x4a514e);
     for (let k = 0; k < 2; k++) {
       const a = posts[k] + 0.007, b = posts[k + 1] - 0.007;
       const g = rbox(b - a, gh - 0.016, 0.005, 0.001, 1);
@@ -735,7 +736,7 @@ export function buildCart(ctx) {
   }
   // Coin tray with change.
   {
-    const bx = 0.075, bz = -0.315;
+    const [bx, , bz] = LAYOUT.coins;
     B.add(M.plastic(0x2f7d5b, 0.4), xf(loftRR(0.15, 0.105, 0.02, [
       [0.07, 0], [0.012, 0], [0.006, 0.002], [0.0015, 0.012], [0, 0.0135], [0.0012, 0.0148], [0.003, 0.0142], [0.0075, 0.004], [0.013, 0.0022], [0.052, 0.0022],
     ], 8), [bx, yTop, bz], [0, -0.08, 0]));

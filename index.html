@@ -33,13 +33,62 @@
   #confirm button:hover,#confirm button:focus-visible{background:rgba(255,255,255,.14);outline:none}
   #confirm button.ok{border-color:rgba(233,184,114,.9)}
   #confirm kbd{font:inherit;font-size:12.5px;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid rgba(255,255,255,.85);border-radius:6px;background:rgba(0,0,0,.28);text-shadow:none}
+  #ticket{position:fixed;left:28px;top:28px;width:186px;box-sizing:border-box;padding:14px 16px 16px;z-index:5;pointer-events:none;background:#f6ecd6;color:#3b2614;border-radius:4px;box-shadow:0 8px 26px rgba(0,0,0,.45);transform:translateY(-24px) rotate(-3deg);opacity:0;transition:transform .35s cubic-bezier(.2,.9,.3,1.2),opacity .25s}
+  #ticket.on{opacity:1;transform:rotate(-1.2deg)}
+  #ticket .hd{display:flex;justify-content:space-between;font-size:13px;letter-spacing:.1em;color:#80694c;border-bottom:1.5px dashed #c9b698;padding-bottom:7px;margin-bottom:9px}
+  #ticket .ln{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:19px;white-space:nowrap}
+  #ticket .ln i{flex:none;width:22px;height:22px;border-radius:50%;border:3px solid #cf9348;box-sizing:border-box}
+  #ticket .ln span{flex:1}
+  #ticket .dn{display:flex;align-items:baseline;gap:10px;margin-top:12px;font-size:14px;color:#6d5b45}
+  #ticket .dn b{font-size:18px;color:#3b2614}
+  #ticket .sw{display:flex;gap:6px;margin-top:7px}
+  #ticket .sw i{flex:1;height:11px;border-radius:3px;opacity:.4}
+  #ticket .sw i.on{opacity:1;outline:2.5px solid #3b2614;outline-offset:1.5px}
+  #pop,#say,#bag-tag{position:fixed;left:0;top:0;visibility:hidden}
+  #pop.on,#say.on,#bag-tag.on{visibility:visible}
+  #pop{z-index:6;display:flex;gap:6px;padding:6px;border:1.5px solid rgba(255,255,255,.5);border-radius:999px;background:rgba(15,11,8,.82)}
+  #pop button{font:inherit;font-size:15px;letter-spacing:.06em;color:inherit;padding:7px 16px;border:0;border-radius:999px;background:rgba(255,255,255,.12);cursor:pointer;white-space:nowrap}
+  #pop button:first-child{background:#e9b872;color:#241507}
+  #pop button:hover:not(:disabled){filter:brightness(1.18)}
+  #pop button:disabled{background:rgba(255,255,255,.08);color:rgba(244,234,216,.4);cursor:default}
+  #bag-tag{z-index:3;pointer-events:none;padding:2px 9px;border-radius:999px;background:#f6ecd6;color:#3b2614;font-size:14px;font-weight:600;letter-spacing:.04em;box-shadow:0 2px 8px rgba(0,0,0,.45)}
+  #say{z-index:5;pointer-events:none;max-width:210px;padding:10px 16px;border-radius:16px;background:#fbf5e6;color:#3b2614;text-align:center;box-shadow:0 6px 20px rgba(0,0,0,.4);opacity:0;transition:opacity .25s}
+  #say.on{opacity:1}
+  #say p{margin:0;font-size:18px;letter-spacing:.04em}
+  #say.upset p{color:#a02a1c}
+  #say .money{display:flex;align-items:center;justify-content:center;gap:7px;margin-top:4px;font-size:21px;font-weight:700;color:#8a5a08}
+  #say .money.out{color:#a02a1c}
+  #say .money.none{font-size:14px;font-weight:400;color:#80694c}
+  #say .coin{width:17px;height:17px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffe9a8,#e0a52f 60%,#a86f12)}
+  .touch #ticket{left:calc(8px + env(safe-area-inset-left));top:calc(58px + env(safe-area-inset-top));width:auto;max-width:calc(100vw - 166px);height:44px;display:flex;flex-wrap:wrap;align-content:center;align-items:center;gap:1px 9px;padding:0 9px;border-radius:4px;box-shadow:0 3px 10px rgba(0,0,0,.45);transform:translateY(-10px)}
+  .touch #ticket.on{transform:none}
+  .touch #ticket .hd{display:none}
+  .touch #ticket .ln{gap:4px;margin:0;font-size:14px}
+  .touch #ticket .ln i{width:15px;height:15px;border-width:2px}
+  .touch #ticket .dn{gap:0;margin:0;padding-left:8px;border-left:1.5px dashed #c9b698;white-space:nowrap}
+  .touch #ticket .dn span{display:none}
+  .touch #ticket .dn b{font-size:14px}
+  .touch #ticket .sw{margin:0;width:16px}
+  .touch #ticket .sw i{display:none}
+  .touch #ticket .sw i.on{display:block;outline:0}
+  @media (orientation:portrait) and (max-width:380px){.touch #ticket{gap:1px 6px;padding:0 7px;max-width:calc(100vw - 100px)}.touch #ticket .ln,.touch #ticket .dn b{font-size:12px}.touch #ticket .ln{gap:2px}.touch #ticket .ln i{width:12px;height:12px}.touch #ticket .dn{padding-left:6px}.touch #ticket .sw{width:12px}}
+  @media (orientation:landscape){
+    .touch #ticket{top:calc(110px + env(safe-area-inset-top));width:98px;height:auto;max-width:none;flex-flow:column;align-items:stretch;gap:3px;padding:6px 7px}
+    .touch #ticket .ln{font-size:12.5px;gap:4px}
+    .touch #ticket .dn{padding:3px 0 0;border-left:0;border-top:1.5px dashed #c9b698}
+    .touch #ticket .dn b{font-size:12.5px}
+    .touch #ticket .sw{position:absolute;right:8px;bottom:9px;width:38px}
+  }
+  .touch #pop{padding:7px;gap:8px}
+  .touch #pop button{font-size:16px;min-height:44px;padding:0 18px}
+  .touch #say{max-width:230px;padding:8px 14px}
   #purse{position:fixed;top:20px;right:24px;z-index:5;display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 8px 0 10px;border:1.5px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(0,0,0,.34);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font:inherit;font-size:16px;color:inherit;letter-spacing:.04em;cursor:pointer;text-shadow:0 1px 3px rgba(0,0,0,.9)}
   #purse:hover,#purse:focus-visible{background:rgba(70,50,28,.6);outline:none}
   #purse b,#shop b{font-weight:600;font-variant-numeric:tabular-nums;display:inline-block}
   .coin{width:22px;height:22px;flex:none}
   #purse .go{display:inline-flex;align-items:center;gap:8px;margin-left:4px;padding-left:12px;border-left:1px solid rgba(255,255,255,.3)}
   #purse kbd,#shop kbd{font:inherit;font-size:12.5px;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid rgba(255,255,255,.85);border-radius:6px;background:rgba(0,0,0,.28);text-shadow:none}
-  .shopping #purse,.shopping #prompts,.shopping #badge,.shopping #hud{visibility:hidden}
+  .shopping #ticket,.shopping #pop,.shopping #say,.shopping #bag-tag,.shopping #purse,.shopping #prompts,.shopping #badge,.shopping #hud{visibility:hidden}
   #shop{position:fixed;inset:0;z-index:7;visibility:hidden;transition:visibility 0s .25s}
   #shop.on{visibility:visible;transition:none}
   #shop .sheet{position:absolute;top:20px;right:20px;max-height:calc(100% - 40px);width:min(440px,46vw);box-sizing:border-box;display:flex;flex-direction:column;padding:16px 18px 0;border:1.5px solid rgba(255,255,255,.4);border-radius:20px;background:rgba(20,14,10,.84);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);transform:translateX(calc(100% + 24px));transition:transform .25s ease-out;overflow:hidden}
@@ -88,7 +137,7 @@
   .touch #badge{top:calc(14px + env(safe-area-inset-top));font-size:14px;padding:6px 14px;letter-spacing:.06em}
   #hud{position:fixed;inset:0;z-index:4;pointer-events:none;--t:env(safe-area-inset-top);--b:env(safe-area-inset-bottom);--l:env(safe-area-inset-left);--r:env(safe-area-inset-right)}
   #hud [hidden]{display:none!important}
-  #hud .stage{position:absolute;visibility:hidden;top:calc(62px + var(--t));bottom:calc(172px + var(--b));left:10px;right:10px}
+  #hud .stage{position:absolute;visibility:hidden;top:calc(106px + var(--t));bottom:calc(172px + var(--b));left:10px;right:10px}
   #hud button{pointer-events:auto;touch-action:manipulation;box-sizing:border-box;margin:0;font:inherit;color:inherit;cursor:pointer;-webkit-user-select:none;user-select:none}
   #hud .acts{position:absolute;left:0;right:0;bottom:calc(92px + var(--b));display:flex;justify-content:center;gap:clamp(6px,2.4vw,12px)}
   #hud .acts button{width:min(62px,17vw);height:min(62px,17vw);padding:0;border-radius:50%;border:1.5px solid rgba(255,255,255,.5);background:rgba(15,11,8,.66);font-size:15px;letter-spacing:.04em;transition:opacity .15s}
@@ -97,12 +146,24 @@
   #hud .acts button:disabled{opacity:.35}
   #hud .tabs{position:absolute;left:16px;right:16px;bottom:calc(18px + var(--b));display:flex;border:1px solid rgba(255,255,255,.22);border-radius:16px;overflow:hidden;background:rgba(15,11,8,.74)}
   #hud .tabs button{flex:1;height:54px;padding:0;border:0;background:none;font-size:16px;letter-spacing:.08em;opacity:.72}
+  #hud .tabs button{position:relative}
+  #hud .tabs button.called::after{content:"";position:absolute;top:9px;right:calc(50% - 26px);width:8px;height:8px;border-radius:50%;background:#e9b872}
   #hud .tabs button.on{opacity:1;background:rgba(233,184,114,.25);color:#ffd9a0}
   #hud .corner{position:absolute;top:calc(8px + var(--t));left:calc(8px + var(--l));right:calc(8px + var(--r));display:flex;justify-content:space-between}
   #hud .round{width:44px;height:44px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(15,11,8,.55);display:flex;align-items:center;justify-content:center;font-size:13px}
   #hud .round.off .wave,#hud .round:not(.off) .cross{display:none}
+  @media (orientation:portrait) and (max-height:520px){
+    #hud .stage{top:calc(95px + var(--t));bottom:calc(124px + var(--b))}
+    #hud .acts{bottom:calc(63px + var(--b))}
+    #hud .acts button{width:54px;height:54px;font-size:14px}
+    #hud .tabs{bottom:calc(10px + var(--b))}
+    #hud .tabs button{height:46px}
+    .touch #ticket{top:calc(53px + env(safe-area-inset-top));height:40px}
+  }
   #hud #purse{position:absolute;top:calc(58px + var(--t));right:calc(8px + var(--r));height:44px;padding:0 13px 0 9px;gap:6px;border:1px solid rgba(255,255,255,.35);background:rgba(15,11,8,.6);font-size:15px}
   #hud #purse .go{margin-left:2px;padding-left:9px}
+  @media (orientation:portrait) and (max-height:520px){#hud #purse{top:calc(53px + var(--t));height:40px}}
+  @media (orientation:portrait) and (max-width:380px){#hud #purse .go{display:none}}
   .touch #purse kbd,.touch #shop .close kbd{display:none}
   .touch #shop .sheet{max-height:none}
   .touch #shop .list{flex:1}
@@ -130,14 +191,15 @@
     .touch #shop .pic{width:56px;height:56px}
   }
   @media (orientation:landscape){
-    #hud .stage{top:calc(12px + var(--t));bottom:calc(68px + var(--b));left:calc(12px + var(--l));right:calc(88px + var(--r))}
+    #hud .stage{top:calc(12px + var(--t));bottom:calc(68px + var(--b));left:calc(112px + var(--l));right:calc(88px + var(--r))}
     #hud .acts{left:auto;right:calc(14px + var(--r));top:0;bottom:0;flex-direction:column;align-items:center;gap:10px}
     #hud .acts button{width:60px;height:60px}
     #hud .tabs{left:50%;right:auto;width:300px;margin-left:-150px;bottom:calc(10px + var(--b))}
     #hud .tabs button{height:44px;font-size:15px}
     #hud .corner{flex-direction:column;justify-content:flex-start;gap:8px;right:auto}
-    #hud #purse{top:calc(8px + var(--t));right:calc(88px + var(--r))}
-    .touch #badge{left:calc(64px + env(safe-area-inset-left));transform:none;top:calc(14px + env(safe-area-inset-top))}
+    #hud #purse{top:calc(8px + var(--t));left:calc(60px + var(--l));right:auto}
+    #hud #purse .go{display:none}
+    .touch #badge{left:calc(156px + env(safe-area-inset-left));transform:none;top:calc(14px + env(safe-area-inset-top))}
   }
 </style>
 </head>

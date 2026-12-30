@@ -7,7 +7,7 @@
 //   bought   the flavours from the shop: bought while playing, scooped, mixed, spilled, baked and cut
 //   joins    how a filled lid comes down, and a shell put down on loose filling
 import { chromium } from 'playwright';
-import { BOUGHT, installMeasure, installTrack, worstJump } from './measure.mjs';
+import { BOUGHT, choose, installMeasure, installTrack, worstJump } from './measure.mjs';
 
 const prefix = process.argv[2] ?? 'shots/play';
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
@@ -181,9 +181,10 @@ await part('cakes', async () => {
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   const pressed = await cursor();
   await page.mouse.up(); await page.waitForTimeout(800);
+  await choose(page, '放到砧板'); await page.waitForTimeout(800);
   console.log('cursor while pressing the cake:', pressed);
   if (pressed !== 'grabbing') throw new Error('expected a grabbing cursor while pressing a cake');
-  // The click sent it to the cutting board: pick up the knife and cut it open.
+  // It went to the cutting board: pick up the knife and cut it open.
   await waitFor((s) => s.cutting.stage === 'whole', 'cake on the board');
   await page.waitForTimeout(1300);
   await click(await page.evaluate(() => window.__game.cutting.knifeScreen()));
@@ -238,11 +239,11 @@ await part('pieces', async () => {
   check(['cake', 'open', 'shell', 'filling'].every((k) => kinds.includes(k)), 'every kind of piece is on the plate');
   for (const kind of ['shell', 'open', 'filling', 'cake']) {
     const count = (await snap()).tray, list = (await snap()).trayCakes, i = list.findIndex((c) => (c.shells === 2 ? 'cake' : c.shells === 1 ? (c.fillingMl ? 'open' : 'shell') : 'filling') === kind);
-    await click(await at(i)); await waitFor((s) => s.cutting.stage === 'whole', `${kind} on the board`); await page.waitForTimeout(1300);
+    await click(await at(i)); await choose(page, '放到砧板'); await waitFor((s) => s.cutting.stage === 'whole', `${kind} on the board`); await page.waitForTimeout(1300);
     await click(await page.evaluate(() => window.__game.cutting.cakeScreen()));
     await waitFor((s) => s.tray === count && s.cutting.stage === 'empty', `${kind} back on the plate`); await page.waitForTimeout(900);
     await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
-    await click(await at(count - 1)); await waitFor((s) => s.cutting.stage === 'whole', `${kind} on the board again`); await page.waitForTimeout(1300);
+    await click(await at(count - 1)); await choose(page, '放到砧板'); await waitFor((s) => s.cutting.stage === 'whole', `${kind} on the board again`); await page.waitForTimeout(1300);
     await page.keyboard.press('4'); await waitFor((s) => s.cutting.knife === 'held', 'knife in hand');
     const c = await page.evaluate(() => window.__game.cutting.cakeScreen()); await page.mouse.move(c.x, c.y, { steps: 8 }); await page.waitForTimeout(400); await page.mouse.down(); await page.mouse.up();
     await waitFor((s) => s.cutting.stage === 'cut' && s.cutting.flow.sinceOpen >= 1.5, `${kind} cut open`); await shot(`cut-${kind}`);
@@ -293,7 +294,7 @@ await part('thin', async () => {
   await page.evaluate(() => { const r = window.__dbg.rig; r.goal = { ...r.home }; }); await page.waitForTimeout(1500);
   for (const what of ['heap on a thin shell', 'thin cake']) {
     const i = (await snap()).tray - 1;
-    await click(await page.evaluate((i) => { const c = window.__game.tray[i]; return window.__game.worldScreen(c.x, c.y + c.h * 0.5, c.z); }, i));
+    await click(await page.evaluate((i) => { const c = window.__game.tray[i]; return window.__game.worldScreen(c.x, c.y + c.h * 0.5, c.z); }, i)); await choose(page, '放到砧板');
     await waitFor((s) => s.cutting.stage === 'whole', `${what} on the board`); await page.waitForTimeout(1300);
     const c = await page.evaluate(() => { const k = window.__game.cutting, c = k.item.cake; return { fit: window.__measure.fit(c, k.center.y), h: c.h, at: k.center.toArray() }; });
     await fits(`${what} on the board`, c.fit);

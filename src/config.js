@@ -37,6 +37,7 @@ export const FLAVORS = [
   { id: 'cheesepotato', name: '起司薯泥', color: '#fae6a6', sheen: '#fff3c4', rough: 0.6, bump: 'fine', chunk: 0.5, vein: { color: '#ee8a10', width: 0.06 }, buy: 'flavor:cheesepotato' },
   { id: 'lobster', name: '龍蝦沙拉', color: '#f5c0a6', sheen: '#ffe6d6', rough: 0.25, bump: 'smooth', chunk: 0.55, vein: { color: '#ec8a62', width: 0.03 }, buy: 'flavor:lobster' },
 ];
+// The fillings the player can use, given what has been bought.
 export const flavorsOwned = (store) => FLAVORS.filter((f) => !f.buy || store.has(f.buy));
 
 export function holePositions() {

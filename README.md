@@ -1,6 +1,6 @@
 # Wheel Cake Stall
 
-A relaxing 3D browser game about baking wheel cakes at a night-market stall. There are no customers, orders, timers or ways to fail — just a griddle, some batter and as much time as you like.
+A relaxing 3D browser game about baking wheel cakes at a night-market stall. Animals come to the glass one at a time with an order, and wait for as long as it takes: there are no timers and no way to lose. Serve them, or ignore them and just bake.
 
 [![Gameplay preview](docs/media/preview.gif)](docs/media/gameplay.mp4)
 
@@ -35,7 +35,9 @@ The bar at the bottom of the screen lists only the keys that do something right 
 | Scoop filling | Click a filling tub to zoom in, then press-drag to scrape. The spoon digs in along the drag direction; the longer you scrape, the deeper it goes and the more comes up. There is no limit, but an overloaded spoon sheds filling over its rim until it can carry the rest. Release to carry it back to the griddle; clicking another tub on the way adds that flavour on top |
 | Add filling | With a loaded spoon, click a cup: on batter, on a baked shell, on filling already there, or straight into an empty cup. Add as many spoonfuls of as many flavours as you like |
 | Lift a shell / close a cake / move to the tray | Click a cup with the skewer. A shell comes out with whatever filling is on it, and filling without a shell comes out on its own; click the display tray to lay it down as it is, or another shell to close the two into a cake |
-| Cut a cake | With no tool in hand, click anything on the display tray (a cake, a single shell, a lump of filling) to move it to the cutting board; press 4 (or click the knife) to pick up the knife, then click the cake. The knife goes back to its place after the cut |
+| Bag a cake | With no tool in hand, click anything on the display tray (a cake, a single shell, a lump of filling) and choose 裝袋. The paper bag beside the tray holds six; click it to pour everything back onto the tray |
+| Serve a customer | Enter, or click the bag and choose 送出 |
+| Cut a cake | Click it on the display tray and choose 放到砧板; press 4 (or click the knife) to pick up the knife, then click the cake. The knife goes back to its place after the cut |
 | Eat a cake | Z while a cake is on the board |
 | Put a cake back on the tray | Click an uncut cake on the board while not holding the knife |
 | Put down the tool / leave the board | Esc |
@@ -45,17 +47,28 @@ The bar at the bottom of the screen lists only the keys that do something right 
 
 ### On a phone or tablet
 
-The camera moves between three stations, 餡料 (tubs), 鐵板 (griddle) and 盤子 (plate), on the tabs at the bottom; everything the keyboard does has a button, and the line at the top says what a finger does here.
+The camera moves between four stations, 餡料 (tubs), 鐵板 (griddle), 盤子 (plate and bag) and 客人 (the customer; a dot means someone is waiting), on the tabs at the bottom; everything the keyboard does has a button, and the line at the top says what a finger does here.
 
 | Action | Fingers |
 |---|---|
-| Tap | What a click does: open a tub, empty the spoon into a cup, lift, close, plate, cut |
+| Tap | What a click does: open a tub, empty the spoon into a cup, lift, close, plate, bag, cut |
 | Press and drag with a tool in hand | Works the tool, which rides just above the finger so that it stays in view. The batter starts after a third of a second, leaving time to aim. A shell or a loaded spoon is put to use where it is let go |
 | 佐料, at the plate | Offers the spice jars you own; with one in hand, press and drag over the cakes |
 | The purse, top right | Opens the shop |
 | Drag with an empty hand, or two fingers at any time | Turns the view; pinching zooms. 回正 sets it straight again |
 
 Sound starts with the 開始 button. Phones load half-size pictures (about 9 MB in all) and draw without ambient occlusion.
+
+## Customers
+
+The ticket shows how many cakes of which flavours a customer wants (one to six, up to three flavours, only fillings you have) and how dark: 淺焦, 金黃 or 深焦. The first orders are small. Once the bag is handed over, they look at each cake: about half of what counts is the right filling, a third the crust, the rest how much filling there is. A piece that is not a closed cake counts for little, a missing one for nothing.
+
+| They think | They pay |
+|---|---|
+| 90 of 100 or better | The full price and a 30 % tip |
+| 70 or better | The full price |
+| 50 or better | Half |
+| Less | Nothing, and they ask for half the price back, or whatever is left in your purse |
 
 ## Shop
 
@@ -84,6 +97,8 @@ Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to
 - `src/cutgeo.js`: splits a cake along the cut plane and draws the cross-section
 - `src/ooze.js`: rheology of fillings and raw batter, viscoplastic film flow on the cut face and board (GPU height field)
 - `src/knife.js`: cutting board and knife models
+- `src/service/`: serving customers. `index.js` is the sequence from arriving to leaving, `orders.js` makes and judges orders, `customer.js` moves an animal, `bag.js`, `coins.js` and `ui.js` (ticket, choices at a cake, verdict) are what it says; `config.js` holds every number worth tuning and the list of animals
+- `src/customers/`: the animals themselves
 - `src/ui.js`: bottom key bar, top badges, confirm dialog
 - `src/shop/`: coins and purchases. `store.js` keeps them, `catalog.js` lists what is for sale, `panel.js` is the purse and the shop, `paint.js` recolours the equipment, `spices.js` holds the jars and what falls out of them, `grains.js` the pieces themselves, `pictures.js` the shop's pictures
 - `src/touch/`: phones and tablets. `index.js` turns fingers into what the mouse does, `views.js` fits the stations to the screen, `hud.js` holds the buttons

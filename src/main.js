@@ -25,6 +25,7 @@ import { GRILL, flavorsOwned } from './config.js';
 import { jobStats, runThrough } from './core/jobs.js';
 import { skinStats } from './filling/pile.js';
 import { Store } from './shop/store.js';
+import { Service } from './service/index.js';
 import { followPaint } from './shop/paint.js';
 import { Shop } from './shop/panel.js';
 
@@ -99,7 +100,7 @@ scene.environmentIntensity = 0.4;
 
 // --- camera ---
 const orbit = {
-  nearTarget: new THREE.Vector3(gc.x + 0.1, gc.y, gc.z - 0.03),
+  nearTarget: new THREE.Vector3(gc.x + 0.1, gc.y + 0.05, gc.z - 0.03),
   farTarget: new THREE.Vector3(-0.05, 1.2, 0),
   ceiling: LAYOUT.camera.ceiling,
 };
@@ -175,8 +176,18 @@ const batter = new Batter(renderer, grill.root);
 batter.setBubbleTexture(initCakeAssets().tex.bubble);
 const cutting = new CuttingStation({ M, scene, renderer });
 const store = new Store();
+// Shaders depend on what they draw into, so new models are compiled as the composer will draw them.
+const prepare = async (object) => {
+  const was = renderer.getRenderTarget();
+  renderer.setRenderTarget(composer.renderTarget1);
+  const done = renderer.compileAsync(object, camera, scene);
+  renderer.setRenderTarget(was);
+  object.traverse((o) => { if (o.material?.map) renderer.initTexture(o.material.map); });
+  await done.catch(() => {});
+};
+const service = new Service({ M, scene, store, prepare, phone: fingers });
 followPaint(store);
-const game = new Game({ M, scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting, store });
+const game = new Game({ M, scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting, store, service });
 if (fingers) game.touch = new Touch(game, hud);
 const stock = () => {
   const owned = flavorsOwned(store);
@@ -324,7 +335,7 @@ function* bakeLocalEnvironment(hdri) {
   const cubeCam = new THREE.CubeCamera(0.12, 80, cubeRT);
   cubeCam.position.set(gc.x + 0.1, gc.y + 0.28, gc.z);
   cubeCam.coordinateSystem = renderer.coordinateSystem; cubeCam.updateCoordinateSystem(); cubeCam.updateMatrixWorld();
-  const hidden = [grill.root, game.dyn, steam.points, ...Object.values(toolset.tools).map((t) => t.holder), toolset.oilCup, toolset.dish];
+  const hidden = [grill.root, game.dyn, steam.points, ...Object.values(toolset.tools).map((t) => t.holder), toolset.oilCup, toolset.dish, ...service.movable, service.bag.group];
   const lit = hdri?.env ?? scene.environment, pmrem = new THREE.PMREMGenerator(renderer);
   try {
     for (let face = 0; face < 6; face++) {
@@ -365,12 +376,13 @@ if (fingers) canvas.addEventListener('webglcontextlost', async () => {
 });
 
 window.__game = game;
-window.__dbg = { scene, camera, rig, renderer, composer, stall, grill, batter, cutting, spawnCake: (o) => spawnCake(game, o), get fps() { return fps; }, get idle() { return idle; }, jobStats, skinStats, THREE };
+window.__dbg = { scene, camera, rig, renderer, composer, stall, grill, batter, cutting, service, setOrder: (o) => service.setOrder(o), spawnCake: (o) => spawnCake(game, o), get fps() { return fps; }, get idle() { return idle; }, jobStats, skinStats, THREE };
 
 (async () => {
   let hdri = null;
   try { hdri = await loadEnvironment(renderer, scene); } catch (e) { console.warn('environment failed', e); }
   await texturesReady();
+  await service.load();
   scene.updateMatrixWorld(true);
   trimShadowCasters(scene);
   runThrough(bakeLocalEnvironment(hdri));
