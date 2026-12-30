@@ -5,7 +5,7 @@ import { eachVertex } from './hull.js';
 const { clamp } = THREE.MathUtils;
 const GLASS = LAYOUT.guard;
 const SHRUG = 0.06;                  // metres a shoulder comes forward for something out of reach
-const FAST = 1.8;                    // m/s
+const FAST = 1.8;                    // m/s a paw moves at most
 const DOWN = new THREE.Vector3(0, -1, 0);
 const _u = new THREE.Vector3(), _f = new THREE.Vector3(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _w = new THREE.Vector3(), _pole = new THREE.Vector3(), _q = new THREE.Quaternion();
 
@@ -40,7 +40,9 @@ export class Arm {
   _free(p) {
     for (let i = 0; i < 2; i++) {
       this.body.push(p, this.r * 0.7);
-      if (this.head) { this.head.o.worldToLocal(this.group.localToWorld(_w.copy(p))); this.head.hull.push(_w, this.r * 0.95); p.copy(this.group.worldToLocal(this.head.o.localToWorld(_w))); }
+      this.head.o.worldToLocal(this.group.localToWorld(_w.copy(p)));
+      this.head.hull.push(_w, this.r * 0.95);
+      p.copy(this.group.worldToLocal(this.head.o.localToWorld(_w)));
     }
     const w = this.group.localToWorld(_w.copy(p)), far = GLASS.far - this.long - 0.004;
     if (w.y < GLASS.yTop + this.long && w.z > far) { w.z = far; p.copy(this.group.worldToLocal(w)); }

@@ -3,7 +3,6 @@ import { flavorsOwned } from '../config.js';
 import { LAYOUT } from '../layout.js';
 import { SERVICE } from './config.js';
 import { KINDS, Animals } from './animals.js';
-import { Customer } from './customer.js';
 import { PaperBag } from './bag.js';
 import { Coins } from './coins.js';
 import { ServiceSounds } from './sounds.js';
@@ -26,7 +25,6 @@ export class Service {
     this.guest = null; this.kind = null;
     this.animals = new Animals(phone ? 1 : KINDS.length, async (group) => { group.visible = false; scene.add(group); await prepare(group); });
     this.nextKind = this._pickKind();
-    this.guests = new Map();         // model -> Customer
     this.bags = [new PaperBag(M), new PaperBag(M)];
     for (const b of this.bags) { b.group.visible = false; scene.add(b.group); }
     this.coins = new Coins(scene);
@@ -71,8 +69,7 @@ export class Service {
     if (!model) { this.animals.want(this.nextKind); return; }
     this.kind = this.nextKind;
     this.animals.use(this.kind);
-    for (const m of this.guests.keys()) if (![...this.animals.ready.values()].includes(m)) this.guests.delete(m);
-    if (this.guests.has(model)) { this.guest = this.guests.get(model); this.guest.enter(); } else this.guests.set(model, this.guest = new Customer(model));
+    this.guest = model.guest; this.guest.enter();
     this.order = this.next ?? this.drawOrder();
     this.next = null;
     this._to('coming');
@@ -224,7 +221,7 @@ export class Service {
     if (this.verdict.on && this.guest) {
       const h = this.guest.headPoint(this._v).clone(), edge = h.clone().add(new THREE.Vector3(this.guest.wide, 0, 0).applyQuaternion(g.camera.quaternion));
       const p = g.worldScreen(h.x, h.y, h.z), q = g.worldScreen(edge.x, edge.y, edge.z), half = Math.hypot(q.x - p.x, q.y - p.y);
-      this.verdict.update(p, half);
+      this.verdict.update(p, half, half * this.guest.tall / this.guest.wide);
     }
   }
   snapshot() {

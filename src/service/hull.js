@@ -23,12 +23,13 @@ export function eachVertex(root, frame, fn, skip = null) {
 
 // A body or a head as its distance from the middle in every direction, to keep paws out of it.
 export class Hull {
-  constructor(points) {
+  // Like all of the measuring in small steps, for src/core/jobs.js.
+  *from(points) {
     const box = new THREE.Box3().setFromPoints(points);
     this.middle = box.getCenter(new THREE.Vector3()); this.size = box.getSize(new THREE.Vector3());
     this.r = new Float32Array((AROUND + 1) * (DOWN + 1));
     const rays = points.map((p) => { const d = p.clone().sub(this.middle), l = d.length(); return [d.x / l, d.y / l, d.z / l, l]; });
-    for (let j = 0; j <= DOWN; j++) for (let i = 0; i <= AROUND; i++) {
+    for (let j = 0; j <= DOWN; j++) { yield; for (let i = 0; i <= AROUND; i++) {
       const a = (i / AROUND) * Math.PI * 2, b = (j / DOWN) * Math.PI, x = Math.sin(a) * Math.sin(b), y = Math.cos(b), z = Math.cos(a) * Math.sin(b);
       let sum = 0, weight = 0, best = -1, at = 0;
       for (const [dx, dy, dz, l] of rays) {
@@ -37,7 +38,8 @@ export class Hull {
         if (c > NEAR) { sum += (c - NEAR) * l; weight += c - NEAR; }
       }
       this.r[j * (AROUND + 1) + i] = weight ? sum / weight : at;
-    }
+    } }
+    return this;
   }
   _reach(d) {
     const u = ((Math.atan2(d.x, d.z) / (Math.PI * 2) + 1) % 1) * AROUND, v = Math.acos(THREE.MathUtils.clamp(d.y, -1, 1)) / Math.PI * DOWN;

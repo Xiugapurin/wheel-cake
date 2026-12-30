@@ -22,10 +22,10 @@ const MARGIN = 8, STRIP = 108;       // the order lies across the top of an upri
 const topEdge = () => (document.documentElement.classList.contains('touch') && window.innerHeight > window.innerWidth ? STRIP : MARGIN);
 
 // Keeps a floating element beside a point of the window: above it if there is room, else below or,
-// with `side`, to its left at that distance.
-function float(el, { x, y }, gap, side = 0) {
+// with `side`, to its left at that distance, `down` below the point.
+function float(el, { x, y }, gap, side = 0, down = 0) {
   const w = el.offsetWidth, h = el.offsetHeight, W = window.innerWidth, H = window.innerHeight, least = topEdge(), above = y - gap - h;
-  const beside = side && (above < least || W > H), left = beside ? x - side - w : x - w / 2, top = beside ? y + side - h / 2 : above < least ? y + gap : above;
+  const beside = side && (above < least || W > H), left = beside ? x - side - w : x - w / 2, top = beside ? y + down - h / 2 : above < least ? y + gap : above;
   el.style.transform = `translate(${Math.round(Math.min(W - w - MARGIN, Math.max(MARGIN, left)))}px,${Math.round(Math.min(H - h - MARGIN, Math.max(least, top)))}px)`;
 }
 
@@ -82,6 +82,6 @@ export class Verdict {
     this.el.className = `on ${mood}`;
   }
   hide() { this.on = false; this.el.classList.remove('on'); }
-  // `p` is the middle of the head, `half` how far it reaches to every side.
-  update(p, half) { if (this.on) float(this.el, { x: p.x, y: p.y - half }, 10, half + 10); }
+  // `p` is the middle of the head, `half` how far it reaches to either side and `up` to the top of its hat.
+  update(p, half, up) { if (this.on) float(this.el, { x: p.x, y: p.y - up }, 8, half + 10, up + 10); }
 }

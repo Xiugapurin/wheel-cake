@@ -304,8 +304,8 @@ for (const [name, w, h] of [['upright', 390, 664], ['sideways', 844, 340]]) {
   ok((await box('bag-tag')).text === '3/6', `${name}: three in the bag`);
   await press('客人'); await shot('customer');
   const onBag = () => G(() => { const v = new window.__dbg.THREE.Vector3(); window.__game.service.bag.hit.getWorldPosition(v); return window.__game.worldScreen(v.x, v.y + 0.04, v.z); });
-  // Held sideways the bag stands behind the tabs in this view, but the button is there either way.
-  if (h > w) { await tap(await onBag()); await P.choose('倒回展示台'); } else await press('倒回');
+  // The bag stands behind the tabs in this view; there is a button for it, and at the plate it can be tapped.
+  if (h > w) { await press('盤子'); await tap(await onBag()); await P.choose('倒回展示台'); } else await press('倒回');
   await P.until(() => window.__game.tray.length === 3 && window.__game.tray.every((c) => !c.moving));
   ok(await G(() => window.__game.service.bag.count === 0), `${name}: and poured back`);
   await press('盤子');

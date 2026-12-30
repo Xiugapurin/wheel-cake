@@ -5,7 +5,7 @@ import { Hull, eachVertex } from './hull.js';
 import { Gait } from './gait.js';
 import { Arm } from './arms.js';
 
-const { smoothstep, lerp, clamp, damp, degToRad } = THREE.MathUtils;
+const { smoothstep, clamp, damp, degToRad } = THREE.MathUtils;
 const GLASS = LAYOUT.guard, BAG = LAYOUT.bag, WALK = LAYOUT.platform, { x: AT, street } = LAYOUT.customer;
 const DEEP = BAG.d * 0.59 + 0.01;    // half the depth of a full bag that swings a little
 const BACK = BAG.d * 0.56;           // from the middle of the bag to the side that lies on the belly
@@ -35,7 +35,7 @@ const ground = (x) => {
 };
 
 // One guest at the stall: walks a model in and out and gives it life. Only the group and the
-// joints move; whatever a model does not have is left out.
+// joints move; ears, tail and face may be missing.
 export class Customer {
   constructor(model) {
     this.model = model;
@@ -43,13 +43,10 @@ export class Customer {
     this.group = model.group;
     this.group.position.set(0, 0, 0); this.group.rotation.set(0, 0, 0); this.group.scale.setScalar(1);
     this.head = joint(p.head); this.tail = joint(p.tail);
-    this.ears = (p.ears ?? []).map(joint); this.legs = (p.legs ?? []).map(joint);
+    this.ears = (p.ears ?? []).map(joint); this.legs = p.legs.map(joint);
     this.eyes = p.face?.eyes ?? [];
     this.hold = new THREE.Group(); this.hold.name = 'hold';
-    this._measure(p);
-    this.gait = new Gait(this.group, this.legs);
     this.raise = degToRad((RAISE[model.id] ?? 120) - 8);
-    this.enter();
   }
   enter() {
     Object.assign(this, { act: 'walk', way: 1, path: wayIn(this.stand), s: 0, speed: 0, time: 0, since: 0, back: 0, lean: 0, nod: 0, look: 0, tilt: 0, dip: 0, blink: 1.5, glance: 3, glanceTo: 0, holding: false, reachFor: null, yaw: Math.PI / 2 });
@@ -61,16 +58,21 @@ export class Customer {
     this.gait.stand(this.group.position.x, this.group.position.z, this.yaw);
   }
   // Finds out how far belly and face stick out: for where to stand, where to hold the bag and how
-  // far to step back while it comes down between them and the glass.
-  _measure(p) {
-    const g = this.group, limbs = new Set([...p.arms, ...p.legs, p.head, p.tail].filter(Boolean)), body = [], head = [], features = [];
+  // far to step back while it comes down between them and the glass. Has to run before anything
+  // else, while the model still stands as it was made.
+  *measure() {
+    const g = this.group, p = this.model.parts, limbs = new Set([...p.arms, ...p.legs, p.head, p.tail]), body = [], head = [], features = [];
     eachVertex(g, g, (v) => body.push(v.clone()), limbs);
+    yield;
     // Ears and whiskers give way to a paw; the skull does not.
-    this.wide = 0;
-    eachVertex(p.head, p.head, (v) => { this.wide = Math.max(this.wide, Math.abs(v.x)); });
+    this.wide = 0; let top = 0;
+    eachVertex(p.head, p.head, (v) => { this.wide = Math.max(this.wide, Math.abs(v.x)); top = Math.max(top, v.y); });
     eachVertex(p.head, p.head, (v, o) => { features.push(v.clone()); if (o.material.map) head.push(v.clone()); }, new Set(p.ears));
-    this.body = new Hull(body); this.skull = new Hull(head);
+    this.body = yield* new Hull().from(body); this.skull = yield* new Hull().from(head); this.tall = top - this.skull.middle.y;
     this.arms = p.arms.map((o) => new Arm(o, g, this.body, { o: p.head, hull: this.skull }));
+    yield;
+    this.gait = new Gait(g, this.legs);
+    yield;
     const chin = p.head.position.y + this.skull.middle.y - this.skull.size.y / 2, low = chin - FULL - 0.02;
     const front = (from, to) => body.reduce((z, v) => (Math.abs(v.x) < BAG.w / 2 && v.y > from && v.y < to ? Math.max(z, v.z) : z), 0);
     // It leans on the belly.
@@ -150,7 +152,7 @@ export class Customer {
     group.position.y = this.floor + hop + Math.abs(sway) * 0.008;
     group.scale.set(1 - breath * 0.5, 1 + breath, 1 + breath * 0.8);
     group.rotation.set(this.lean, this.yaw + twist, sway * 0.055);
-    if (this.head) this.head.o.rotation.set(this.head.base.x + this.nod, this.head.base.y + this.look, this.head.base.z + this.tilt - sway * 0.035);
+    this.head.o.rotation.set(this.head.base.x + this.nod, this.head.base.y + this.look, this.head.base.z + this.tilt - sway * 0.035);
     // What is held sinks a little under its own weight when it is let go of.
     this.dip = ease(this.dip, act === 'peek' && t < 0.18 ? 0.014 : 0, 12);
     this.hold.position.y = this.low - this.dip;
@@ -200,9 +202,9 @@ export class Customer {
   // On top of the open paw, where coins leave from or arrive.
   handPoint(out) {
     this.group.updateWorldMatrix(true, true);
-    const arm = this.arms[0];
-    return arm ? arm.top(out) : this.hold.getWorldPosition(out);
+    return this.arms[0].top(out);
   }
-  // The middle of the head, for what is said; `wide` is how far it reaches to either side, ears included.
-  headPoint(out) { this.group.updateWorldMatrix(true, true); return this.head ? this.head.o.localToWorld(out.copy(this.skull.middle)) : out.copy(this.group.position).setY(1.23); }
+  // The middle of the head, for what is said; `wide` is how far it reaches to either side, ears
+  // included, and `tall` how far up.
+  headPoint(out) { this.group.updateWorldMatrix(true, true); return this.head.o.localToWorld(out.copy(this.skull.middle)); }
 }
