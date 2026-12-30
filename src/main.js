@@ -98,7 +98,7 @@ scene.environmentIntensity = 0.4;
 
 // --- camera ---
 const orbit = {
-  nearTarget: new THREE.Vector3(gc.x + 0.1, gc.y, gc.z - 0.03),
+  nearTarget: new THREE.Vector3(gc.x + 0.1, gc.y + 0.05, gc.z - 0.03),
   farTarget: new THREE.Vector3(-0.05, 1.2, 0),
   ceiling: LAYOUT.camera.ceiling,
 };

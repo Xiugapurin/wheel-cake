@@ -206,7 +206,7 @@ await run('grid', async () => {
 
 // A full spoon carried back and dropped into a cup.
 await run('carry', async () => {
-  await view(0, 36, 1.55); await wait(800);
+  await view(0, 34, 1.6); await wait(800);
   // The spoon is at rest while the batter is poured; testing it then only slows the pour down.
   await G(() => { window.__clipOn = false; });
   await page.keyboard.press('2');
@@ -238,7 +238,7 @@ await run('carry', async () => {
 // every vertex of the spoon is held against a height map of it, on every frame at full speed.
 await run('over', async () => {
   await G(() => { window.__clipOn = false; });
-  await view(0, 36, 1.55); await wait(800);
+  await view(0, 34, 1.6); await wait(800);
   const to = async (i, steps) => { const p = await G((i) => window.__game.holeScreen(i), i); await page.mouse.move(p.x, p.y, { steps }); };
   const stock = (ml) => G((ml) => { const g = window.__game, sp = g.spoon; if (g.tool !== 'fill') g.selectTool('fill'); sp.empty(); if (ml) sp.stock('chocolate', ml); }, ml);
   for (const i of [4, 5, 2]) { await to(i, 5); await stock(390); await wait(2200); await page.mouse.down(); await page.mouse.up(); await wait(1800); }

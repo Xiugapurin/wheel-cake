@@ -43,7 +43,7 @@ export const LAYOUT = {
   // last point (see src/service/customer.js).
   customer: { path: [[-4.6, -0.84], [-2.4, -0.84], [-0.7, -0.84], [0.2, -0.66]] },
   // Raised wooden walk along the customer side; `y` is its top. Steps of `tread` go down at xMin.
-  platform: { y: 0.55, xMin: -1.75, xMax: 1.8, zMin: -1.05, zMax: -0.5, risers: 3, tread: 0.27 },
+  platform: { y: 0.61, xMin: -1.75, xMax: 1.8, zMin: -1.05, zMax: -0.5, risers: 3, tread: 0.27 },
   // The bag stands open between grill and tray; change is given over the coin tray.
   bag: { at: [0.185, 0.8, -0.15], w: 0.134, d: 0.084, h: 0.138, yaw: -0.1 },
   coins: [0.075, 0.803, -0.315],

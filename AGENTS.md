@@ -21,26 +21,28 @@ Every push to `main` builds the game and publishes it to https://xiugapurin.gith
 
 ## Verifying a change
 
-All scripts drive the game through real mouse and keyboard input and write screenshots under `shots/` (git-ignored). `ui.mjs`, `phone.mjs`, `play.mjs`, `cut.mjs`, `aim.mjs` and `scoop.mjs` exit non-zero when a check fails or the page logged an error; every script prints a last line `console errors: 0` or the errors it saw, and `scoop.mjs` reports `poses with clipping: N`, which should be 0 and counts its other failed checks too. Look at the screenshots too: most of what matters here is visual, and a passing script only covers what it checked.
+All scripts drive the game through real mouse and keyboard input and write screenshots under `shots/` (git-ignored). `ui.mjs`, `phone.mjs`, `play.mjs`, `cut.mjs`, `serve.mjs`, `aim.mjs` and `scoop.mjs` exit non-zero when a check fails or the page logged an error; every script prints a last line `console errors: 0` or the errors it saw, and `scoop.mjs` reports `poses with clipping: N`, which should be 0 and counts its other failed checks too. Look at the screenshots too: most of what matters here is visual, and a passing script only covers what it checked.
 
 | Script | What it checks | Run |
 |---|---|---|
 | `scripts/ui.mjs` | view keys, hover cursor on every clickable kind, the bottom prompt bar in every state, the scoop badge, what a click on a crowded plate takes, where shed filling comes to rest | `node scripts/ui.mjs` |
-| `scripts/phone.mjs` | the phone version, with touches only: `shapes` (download size; every view and button fits twelve screen shapes), `upright` and `sideways` (oiling, pouring, scooping, closing, plating, cutting, eating, clearing, pinching and turning the phone) | `node scripts/phone.mjs` (`ONLY=upright,sideways` to pick parts; `SHOTS=1` saves every view of `shapes`) |
+| `scripts/phone.mjs` | the phone version, with touches only: `shapes` (download size; every view and button fits twelve screen shapes), `upright` and `sideways` (oiling, pouring, scooping, closing, plating, cutting, eating, clearing, pinching and turning the phone, then serving a customer) | `node scripts/phone.mjs` (`ONLY=upright,sideways` to pick parts; `SHOTS=1` saves every view of `shapes`) |
 | `scripts/play.mjs` | bakes end to end, in parts that each start from a fresh page: `cakes` (one stroke of filling, a dab, stuffed with four flavours), `pieces` (an open shell, a bare shell, filling alone and two filled shells joined, to the plate, the board and the knife), `thin` (shells of a few millimetres under far too much filling), `joins` (a filled lid coming down, a shell put under loose filling) | `node scripts/play.mjs` (`ONLY=thin,joins` to pick parts, which can run side by side) |
 | `scripts/aim.mjs` | the pot's aiming cross: pointer, cross, stream and landed batter agree within 2 mm from several views and in a drag | `node scripts/aim.mjs` (`ONLY=spots,heaps`; parts: spots, drag, ride, heaps, pot) |
 | `scripts/cut.mjs` | cutting cakes on the board; ooze follows doneness (raw > done > over-done); the knife returns clear of the halves; the cut sound matches the crust; the ooze is heard only while something runs out, for two seconds at most; every other kind of piece through plate, board and knife | `node scripts/cut.mjs` (`ONLY=raw,done,over,sound` to pick cases, `ONLY=pieces` for the kinds of piece, `ONLY=fit` for filling against crust and plate over a sweep of shells and amounts, `BAKE=1` adds a normally baked cake) |
 | `scripts/scoop.mjs` | spoon strokes, tub corners and camera angles, ray-tested against the scene for interpenetration; how much a stroke brings up, shedding, and tubs recovering; `enter` follows on every frame how filling gets onto the spoon: from inside the tub, over the leading edge, never through the air or upward by itself, no higher than its volume can stand, and inside the tub's walls; `over` sweeps the spoon across a grill covered in heaps and spilled filling and puts it away from there | `node scripts/scoop.mjs` (`ONLY=amount,enter,over` skips the slow ray tests; `FLAVORS=custard,taro` narrows `enter`) |
+| `scripts/serve.mjs` | customers: `choices` (what a click on a cake or the bag offers, a full bag, pouring it back, clearing the tray around it), `glass` (every animal taking the bag in every mood, stepped without drawing: no paw, bag or coin through the pane), `sales` (each way a sale can end, also with too little money, between customers, with open and mixed cakes) | `node scripts/serve.mjs` (`ONLY=choices,glass` to pick parts, which can run side by side) |
+| `scripts/customers.mjs` | the animal models by themselves, without the game's movements (screenshots only; needs the dev server) | `node scripts/customers.mjs shots/customers cat,shiba moods` |
 | `scripts/pour.mjs` | batter spread, overfill, pouring between cups (screenshots only) | `node scripts/pour.mjs` |
 | `scripts/cam.mjs` | dragging sweeps the camera top-down ↔ side (screenshots only) | `node scripts/cam.mjs` |
 | `scripts/shot.mjs` | one PNG per camera view `az,elDeg,dist` | `node scripts/shot.mjs shots/x 0,40,0.6` |
 | `scripts/perf.mjs` | frames drawn/s, GPU utilisation, main-thread time, idle vs. batter cooking | `HEADED=1 node scripts/perf.mjs http://127.0.0.1:5183/` |
 | `scripts/fps.mjs` | uncapped frame rate per URL query | `node scripts/fps.mjs "ratio=1.5" "ratio=2"` |
-| `scripts/record.mjs` | ~70 s gameplay video | `node scripts/record.mjs shots/video/gameplay.mp4` |
+| `scripts/record.mjs` | ~85 s gameplay video | `node scripts/record.mjs shots/video/gameplay.mp4` |
 
-`scripts/measure.mjs` holds the geometry and smoothness measurements that `play.mjs`, `cut.mjs` and `scoop.mjs` share. `play.mjs` uses it to follow every portion of filling, frame by frame, whenever the spoon is emptied or a lid comes down.
+`scripts/measure.mjs` holds the geometry and smoothness measurements that `play.mjs`, `cut.mjs` and `scoop.mjs` share, and `choose()`, which clicks one of the choices at a cake or the bag. `play.mjs` uses it to follow every portion of filling, frame by frame, whenever the spoon is emptied or a lid comes down.
 
-Baseline for most gameplay changes: `ui.mjs`, `phone.mjs`, `play.mjs` and `cut.mjs` pass with no console errors. Add `aim.mjs` when touching the pot, the batter or the grill, and `scoop.mjs` when touching the spoon, `clearance.js` or anything on the counter.
+Baseline for most gameplay changes: `ui.mjs`, `phone.mjs`, `play.mjs`, `cut.mjs` and `serve.mjs` pass with no console errors. Add `aim.mjs` when touching the pot, the batter or the grill, and `scoop.mjs` when touching the spoon, `clearance.js` or anything on the counter.
 
 Headless Chrome paces `requestAnimationFrame` irregularly and stalls after a frame that draws nothing. Frame-rate and video measurements are only meaningful headed on a real display (`perf.mjs` with `HEADED=1`, `record.mjs`). When a timing-sensitive check fails, find out what the screen actually showed rather than widening a wait.
 
@@ -48,7 +50,7 @@ Headless Chrome paces `requestAnimationFrame` irregularly and stalls after a fra
 
 - `window.__ready` — true once textures are loaded and shaders compiled.
 - `window.__game` — the `Game` instance (`tool`, cup state, `spoon`, …).
-- `window.__dbg` — `scene`, `camera`, `rig`, `renderer`, `composer`, `stall`, `grill`, `batter`, `cutting`, `fps`, `idle`, `jobStats` and `skinStats` (longest single slices of filling and cutting work, in ms), `THREE`, and `spawnCake(opts)` to place a finished cake, or any part of one, without baking it (options in `src/cutting.js`).
+- `window.__dbg` — `scene`, `camera`, `rig`, `renderer`, `composer`, `stall`, `grill`, `batter`, `cutting`, `fps`, `idle`, `jobStats` and `skinStats` (longest single slices of filling and cutting work, in ms), `THREE`, and `spawnCake(opts)` to place a finished cake, or any part of one, without baking it (options in `src/cutting.js`); `service` (`snapshot()`, `pace` to make customers quicker, `pause = 1e9` while nobody is there to keep them away) and `setOrder({ lines: [{ flavor: 'redbean', n: 2 }], band: 'golden', kind: 'cat' })`, which changes the order being waited for or fixes the next one and brings that customer at once.
 
 URL parameters:
 
@@ -65,7 +67,7 @@ URL parameters:
 
 ## Conventions
 
-- Work longer than a few milliseconds (filling skins, cut faces) is a generator queued through `src/core/jobs.js`, so it is spread over frames; do the same with anything new of that size.
+- Work longer than a few milliseconds (filling skins, cut faces) is a generator queued through `src/core/jobs.js`, so it is spread over frames; do the same with anything new of that size. What nobody is waiting for goes through `enqueueIdle`, behind everything else: a cut runs the whole ordinary queue at once.
 - Everything visible is procedural geometry. Textures, HDRIs and sounds must be CC0 (or self-made); add each new file with its source URL, author and licence to `public/assets/ASSETS.md`. Store textures as WebP (settings in `ASSETS.md`): every player downloads them before the game starts. After adding, changing or removing textures run `npm run manifest` to regenerate `src/assets-manifest.json` and `npm run small` (needs `cwebp`) for the half-size copies phones load from `public/assets/small/`.
 - Comments explain only a non-obvious *why* (a hidden constraint, an invariant, a counter-intuitive choice). No comments that restate the code, narrate history ("used to", "changed to") or cite who asked for something.
 - A phone or tablet (`pointer: coarse`) runs the same game through `src/touch/`. Anything new that is done with a key or by hovering needs a button there, and new input goes through `Game._press`, `_click` or `_use` so that both work.

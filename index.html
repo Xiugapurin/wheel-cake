@@ -105,6 +105,14 @@
   #hud .corner{position:absolute;top:calc(8px + var(--t));left:calc(8px + var(--l));right:calc(8px + var(--r));display:flex;justify-content:space-between}
   #hud .round{width:44px;height:44px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(15,11,8,.55);display:flex;align-items:center;justify-content:center;font-size:13px}
   #hud .round.off .wave,#hud .round:not(.off) .cross{display:none}
+  @media (orientation:portrait) and (max-height:520px){
+    #hud .stage{top:calc(88px + var(--t));bottom:calc(132px + var(--b))}
+    #hud .acts{bottom:calc(68px + var(--b))}
+    #hud .acts button{width:54px;height:54px;font-size:14px}
+    #hud .tabs{bottom:calc(10px + var(--b))}
+    #hud .tabs button{height:46px}
+    .touch #ticket{top:calc(54px + env(safe-area-inset-top));height:28px}
+  }
   @media (orientation:landscape){
     #hud .stage{top:calc(12px + var(--t));bottom:calc(68px + var(--b));left:calc(112px + var(--l));right:calc(88px + var(--r))}
     #hud .acts{left:auto;right:calc(14px + var(--r));top:0;bottom:0;flex-direction:column;align-items:center;gap:10px}

@@ -50,11 +50,13 @@ async function open(width, height) {
   const at = (x, y, z) => G((v) => window.__game.worldScreen(...v), [x, y, z]);
   const cup = (i) => G((i) => window.__game.holeScreen(i), i);
   const tub = (i) => G((i) => { const g = window.__game, c = g.pans[i].getWorldPosition(new window.__dbg.THREE.Vector3()); return g.worldScreen(c.x, c.y - 0.02, c.z); }, i);
+  // The game follows a turn with the resize event, which comes after the window has its new size.
+  const turnedTo = (w, h) => page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h && Math.abs(window.__dbg.camera.aspect - w / h) < 1e-6, [w, h]);
   const choose = async (name) => { await page.getByRole('menuitem', { name, exact: true }).tap(); await rest(0.05); };
   const snap = () => G(() => window.__game.snapshot());
   const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 180000 });
   await settle();
-  return { ctx, page, G, net, loaded, send, rest, settle, tap, drag, press, hint, at, cup, tub, snap, until, choose };
+  return { ctx, page, G, net, loaded, send, rest, settle, tap, drag, press, hint, at, cup, tub, snap, until, choose, turnedTo };
 }
 const below = (p) => ({ x: p.x, y: p.y + LIFT });
 const line = (a, b, n) => Array.from({ length: n }, (_, i) => ({ x: a.x + (b.x - a.x) * i / (n - 1), y: a.y + (b.y - a.y) * i / (n - 1) }));
@@ -73,7 +75,7 @@ if (parts.includes('shapes')) {
   await P.until(() => window.__game.service.state === 'waiting');
   for (const [w, h] of [[320, 454], [360, 560], [390, 664], [390, 844], [430, 932], [568, 232], [667, 331], [740, 320], [844, 340], [932, 430], [820, 1180], [1180, 820]]) {
     await page.setViewportSize({ width: w, height: h });
-    await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [w, h]);
+    await P.turnedTo(w, h);
     const seen = [];
     for (const view of ['tubs', 'grill', 'plate', 'guest', 'board', 'scoop']) {
       await G((v) => {
@@ -253,12 +255,12 @@ for (const [name, w, h] of [['upright', 390, 664], ['sideways', 844, 340]]) {
   ok(await G(() => window.__game.tool === null), `${name}: and the skewer is put down after it`);
 
   // Turning the phone round.
-  await page.setViewportSize({ width: h, height: w }); await page.waitForFunction((w) => innerHeight === w, w); await P.settle();
+  await page.setViewportSize({ width: h, height: w }); await P.turnedTo(h, w); await P.settle();
   await press('鐵板');
   const inside = await G(() => { const s = window.__dbg.rig.stage.getBoundingClientRect(); return window.__game.holes.every((_, i) => { const p = window.__game.holeScreen(i); return p.x > s.left && p.x < s.right && p.y > s.top && p.y < s.bottom; }); });
   ok(inside, `${name}: every cup is in view after the phone is turned`);
   await shot('turned');
-  await page.setViewportSize({ width: w, height: h }); await page.waitForFunction((h) => innerHeight === h, h); await P.settle();
+  await page.setViewportSize({ width: w, height: h }); await P.turnedTo(w, h); await P.settle();
 
   // A drag with an empty hand turns the view; clearing the plate asks first; sound.
   const m = await cup(5); await drag(line(m, { x: m.x + 70, y: m.y + 20 }, 10), 300);
