@@ -913,7 +913,7 @@ export class Game {
       if (this.tray.length) P.push({ keys: ['C'], text: '回收紅豆餅' });
       if (this.messy) P.push({ keys: ['X'], text: '清理鐵板' });
     }
-    P.push({ gap: true }, { keys: ['W', 'A', 'S', 'D'], text: '視角' });
+    P.push({ gap: true }, { keys: ['W', 'A', 'S', 'D'], text: '移動' });
     if (!scoop && this.rig.turned) P.push({ keys: ['R'], text: '回正' });
     this.prompts.set(P);
     this.badge.set(scoop ? '長按拖曳挖餡' : null);

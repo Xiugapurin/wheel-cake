@@ -58,22 +58,22 @@ const waitFor = async (fn, label, max = 120000) => {
 };
 const move = async (p, steps = 24) => page.mouse.move(p.x, p.y, { steps });
 const click = async (p, steps = 24) => { await move(p, steps); await pause(220); await page.mouse.down(); await pause(70); await page.mouse.up(); await pause(450); };
-// Holds keys for a span of game time, so the amount turned does not depend on the frame rate.
-const hold = async (keys, ms) => {
-  for (const k of keys) await page.keyboard.down(k);
-  const g0 = await G(() => window.__game.time);
-  await page.waitForFunction(([g0, s]) => window.__game.time - g0 >= s, [g0, ms / 1000]);
-  for (const k of [...keys].reverse()) await page.keyboard.up(k);
+// Turns the view by dragging with the right button, evenly over `ms`.
+const orbit = async (az, el, ms) => {
+  const n = Math.round(ms / 16), x = W * 0.55, y = H * 0.45;
+  await page.mouse.move(x, y); await page.mouse.down({ button: 'right' });
+  for (let k = 1; k <= n; k++) { await page.mouse.move(x - az / 0.0055 * k / n, y + el / 0.0055 * k / n); await pause(16); }
+  await page.mouse.up({ button: 'right' });
 };
 const panScreen = (i) => G((i) => { const v = new window.__dbg.THREE.Vector3(); window.__game.pans[i].getWorldPosition(v); return window.__game.worldScreen(v.x, v.y - 0.02, v.z); }, i);
 const wheel = async (dy, n) => { for (let k = 0; k < n; k++) { await page.mouse.wheel(0, dy); await pause(60); } };
 
 await page.mouse.move(W * 0.55, H * 0.45);
 mark('orbit');
-await hold(['a'], 1000);
-await hold(['s'], 600);
-await hold(['d'], 2000);
-await hold(['w'], 400);
+await orbit(-1.6, 0, 1000);
+await orbit(0, -0.75, 600);
+await orbit(3.25, 0, 2000);
+await orbit(0, 0.5, 400);
 await page.keyboard.press('r');
 await pause(1400);
 
@@ -144,9 +144,9 @@ for (let k = 0; k < 3; k++) {
   await pause(200);
 }
 await page.mouse.move(W * 0.5, H * 0.3, { steps: 40 });
-await hold(['a'], 600);
+await orbit(-0.97, 0, 600);
 await pause(400);
-await hold(['d'], 600);
+await orbit(0.97, 0, 600);
 await waitFor(async () => (await stat(4)).done >= 0.6 || (await G(() => window.__game.holes[4].shell?.done ?? 0)) >= 0.6, 'bases colour', 30000).catch(() => {});
 mark('to the tray');
 for (const i of BASES) { const n = (await holeState(i)).tray; await act(i, (s) => s.tray > n, `tray ${i}`); await pause(200); }
@@ -170,7 +170,7 @@ await page.mouse.down(); await pause(70); await page.mouse.up();
 await page.waitForFunction(() => (window.__game.snapshot().cutting.flow?.sinceOpen ?? 0) >= 2.5, null, { timeout: 20000 });
 await page.mouse.move(board.x + 360, board.y + 160, { steps: 30 });
 await wheel(-100, 3);
-await hold(['ArrowLeft'], 300);
+await orbit(-0.5, 0, 300);
 await pause(2200);
 
 mark('eat');

@@ -30,14 +30,10 @@ const shot = (label) => page.screenshot({ path: `${prefix}-${label}.png` });
 const close = async (label) => { const c = await page.evaluate(() => window.__game.cutting.cakeScreen()); await page.screenshot({ path: `${prefix}-${label}.png`, clip: { x: Math.max(0, c.x - 300), y: Math.max(0, c.y - 210), width: 600, height: 420 } }); };
 const click = async (p) => { await page.mouse.move(p.x, p.y, { steps: 8 }); await page.waitForTimeout(180); await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); };
 const waitFor = async (fn, label, max = 30000) => { const t0 = Date.now(); for (;;) { const s = await snap(); if (fn(s)) return s; if (Date.now() - t0 > max) throw new Error('timeout waiting for ' + label); await page.waitForTimeout(40); } };
-const hold = async (key, ms) => { await page.keyboard.down(key); await page.waitForTimeout(ms); await page.keyboard.up(key); };
-// Holds a key until the view has turned by `rad` along `axis` ('az' or 'el'). Headless frames come
-// at irregular intervals, so a fixed time turns it by anything from one frame's worth up.
-const turn = async (key, axis, rad) => {
-  const from = await page.evaluate((a) => window.__dbg.rig.goal[a], axis);
-  await page.keyboard.down(key);
-  await page.waitForFunction(([a, from, rad]) => Math.abs(window.__dbg.rig.goal[a] - from) >= rad, [axis, from, rad], { timeout: 10000 });
-  await page.keyboard.up(key);
+// Turns the view by dragging with the right button.
+const orbit = async (az, el) => {
+  await page.mouse.move(720, 450); await page.mouse.down({ button: 'right' });
+  await page.mouse.move(720 - az / 0.0055, 450 + el / 0.0055, { steps: 12 }); await page.mouse.up({ button: 'right' });
 };
 const check = (ok, msg) => { if (!ok) { failures.push(msg); console.log('  FAIL', msg); } };
 const failures = [];
@@ -88,14 +84,17 @@ async function cut(label, i) {
   await page.waitForTimeout(1300);
   check((await cutting()).viewing, `${label}: cutting view`);
   await shot(`${label}-0-board`);
-  // The camera still answers to the keyboard and the wheel here.
+  // The camera still answers to a drag, the keyboard and the wheel here.
   const cam0 = await page.evaluate(() => ({ ...window.__dbg.rig.cur }));
-  await turn('ArrowLeft', 'az', 0.3); await turn('ArrowUp', 'el', 0.2); await page.mouse.wheel(0, -120);
+  await orbit(-0.3, 0.2); await page.mouse.wheel(0, -120);
   await page.waitForTimeout(700);
   const cam1 = await page.evaluate(() => ({ ...window.__dbg.rig.cur }));
   check(Math.abs(cam1.az - cam0.az) > 0.1 && Math.abs(cam1.el - cam0.el) > 0.05 && cam1.dist < cam0.dist - 0.01, `${label}: view changes in the cutting view ${JSON.stringify([cam0, cam1])}`);
   await shot(`${label}-1-view`);
-  await hold('ArrowRight', 180); await page.waitForTimeout(500);
+  const slid = () => page.evaluate(() => window.__dbg.rig.panGoal.x), x0 = await slid();
+  await page.keyboard.down('d'); await page.waitForFunction((x) => window.__dbg.rig.panGoal.x > x + 0.02, x0, { timeout: 10000 }); await page.keyboard.up('d');
+  await page.keyboard.press('r'); await page.waitForTimeout(700);
+  check(await slid() === 0, `${label}: R brings the view back over the board`);
 
   const k = await page.evaluate(() => window.__game.cutting.knifeScreen());
   await page.mouse.move(k.x, k.y, { steps: 8 }); await page.waitForTimeout(200);
@@ -135,9 +134,9 @@ async function cut(label, i) {
   for (const t of AFTER) console.log(`    +${t}s: released ${f[t].releasedMl} ml, spread ${f[t].spreadCm2} cm² (board ${f[t].boardAreaCm2}, faces ${f[t].faceAreaCm2}), front ${f[t].frontMm} mm, on board ${f[t].boardMl} ml`);
   // Look at the cut from the other side and from above.
   await page.mouse.wheel(0, -200);
-  await hold('ArrowRight', 500); await page.waitForTimeout(700); await close(`${label}-5-side`);
-  await hold('ArrowUp', 600); await page.waitForTimeout(700); await close(`${label}-6-top`);
-  await hold('ArrowDown', 900); await hold('ArrowLeft', 900); await page.waitForTimeout(800); await close(`${label}-7-low`);
+  await orbit(0.8, 0); await page.waitForTimeout(700); await close(`${label}-5-side`);
+  await orbit(0, 0.75); await page.waitForTimeout(700); await close(`${label}-6-top`);
+  await orbit(-1.45, -1.1); await page.waitForTimeout(800); await close(`${label}-7-low`);
   // It can be picked up again, and Esc puts it down before it leaves the view.
   await page.keyboard.press('4');
   await waitFor((s) => s.cutting.knife === 'held', `${label} knife picked up with 4`);

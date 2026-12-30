@@ -604,16 +604,17 @@ export function buildCanopy(ctx) {
   group.add(instanced(new THREE.CylinderGeometry(0.0036, 0.0036, 0.002, 10), M.chrome, screws));
 
   // ----- price board (reads from both sides) -----
+  const own = { alu: [], black: [], white: [], rope: [], steel: [] }, board = new THREE.Group();
   const pb = { w: 0.36, h: 0.26, x: -0.63, y: 1.86, z: PZ[1] };
   const beamBot = beamY[1] - 0.0125;
-  bins.white.push(box(pb.w, pb.h, 0.008, pb.x, pb.y, pb.z, 0.002));
+  own.white.push(box(pb.w, pb.h, 0.008, pb.x, pb.y, pb.z, 0.002));
   for (const s of [-1, 1]) {
-    bins.alu.push(box(pb.w + 0.008, 0.012, 0.014, pb.x, pb.y + s * (pb.h / 2), pb.z, 0.003));
-    bins.alu.push(box(0.012, pb.h + 0.008, 0.014, pb.x + s * (pb.w / 2), pb.y, pb.z, 0.003));
+    own.alu.push(box(pb.w + 0.008, 0.012, 0.014, pb.x, pb.y + s * (pb.h / 2), pb.z, 0.003));
+    own.alu.push(box(0.012, pb.h + 0.008, 0.014, pb.x + s * (pb.w / 2), pb.y, pb.z, 0.003));
     const hx = pb.x + s * (pb.w / 2 - 0.04);
-    bins.rope.push(tube([[hx, pb.y + pb.h / 2 + 0.004, pb.z], [hx + s * 0.003, (pb.y + pb.h / 2 + beamBot) / 2, pb.z + 0.002], [hx, beamBot + 0.001, pb.z]], 0.0015, 10, 6));
-    bins.rope.push(at(new THREE.TorusGeometry(0.0155, 0.0015, 5, 14), hx, beamY[1], pb.z, 0, Math.PI / 2, 0));
-    bins.steel.push(at(new THREE.TorusGeometry(0.006, 0.0012, 5, 12), hx, pb.y + pb.h / 2 + 0.008, pb.z, 0, Math.PI / 2, 0));
+    own.rope.push(tube([[hx, pb.y + pb.h / 2 + 0.004, pb.z], [hx + s * 0.003, (pb.y + pb.h / 2 + beamBot) / 2, pb.z + 0.002], [hx, beamBot + 0.001, pb.z]], 0.0015, 10, 6));
+    own.rope.push(at(new THREE.TorusGeometry(0.0155, 0.0015, 5, 14), hx, beamY[1], pb.z, 0, Math.PI / 2, 0));
+    own.steel.push(at(new THREE.TorusGeometry(0.006, 0.0012, 5, 12), hx, pb.y + pb.h / 2 + 0.008, pb.z, 0, Math.PI / 2, 0));
   }
   const boardTex = priceBoardTexture();
   const boardMat = new THREE.MeshPhysicalMaterial({ map: boardTex, color: 0x858583, roughness: 0.7 });
@@ -625,12 +626,12 @@ export function buildCanopy(ctx) {
     const f = new THREE.Mesh(new THREE.PlaneGeometry(pb.w - 0.008, pb.h - 0.008), mat);
     f.position.set(pb.x, pb.y, pb.z + s * 0.0045); if (s < 0) f.rotation.y = Math.PI;
     f.receiveShadow = true;
-    group.add(f);
+    board.add(f);
   }
   // marker pen on a string
-  bins.rope.push(tube([[pb.x + pb.w / 2, pb.y - pb.h / 2, pb.z + 0.006], [pb.x + pb.w / 2 + 0.012, pb.y - pb.h / 2 - 0.05, pb.z + 0.008], [pb.x + pb.w / 2 + 0.006, pb.y - pb.h / 2 - 0.1, pb.z + 0.006]], 0.0009, 12, 5));
-  bins.black.push(at(new THREE.CylinderGeometry(0.0075, 0.007, 0.11, 12), pb.x + pb.w / 2 + 0.006, pb.y - pb.h / 2 - 0.155, pb.z + 0.006));
-  bins.white.push(at(new THREE.CylinderGeometry(0.0078, 0.0078, 0.03, 12), pb.x + pb.w / 2 + 0.006, pb.y - pb.h / 2 - 0.115, pb.z + 0.006));
+  own.rope.push(tube([[pb.x + pb.w / 2, pb.y - pb.h / 2, pb.z + 0.006], [pb.x + pb.w / 2 + 0.012, pb.y - pb.h / 2 - 0.05, pb.z + 0.008], [pb.x + pb.w / 2 + 0.006, pb.y - pb.h / 2 - 0.1, pb.z + 0.006]], 0.0009, 12, 5));
+  own.black.push(at(new THREE.CylinderGeometry(0.0075, 0.007, 0.11, 12), pb.x + pb.w / 2 + 0.006, pb.y - pb.h / 2 - 0.155, pb.z + 0.006));
+  own.white.push(at(new THREE.CylinderGeometry(0.0078, 0.0078, 0.03, 12), pb.x + pb.w / 2 + 0.006, pb.y - pb.h / 2 - 0.115, pb.z + 0.006));
 
   // ----- roll of plastic bags -----
   const br = { x: 0.5, y: 1.93, z: PZ[1], len: 0.24, r: 0.047 };
@@ -789,9 +790,34 @@ export function buildCanopy(ctx) {
     mesh.castShadow = true; mesh.receiveShadow = true;
     group.add(mesh);
   }
+  for (const [k, list] of Object.entries(own)) {
+    const mesh = new THREE.Mesh(mergeGeometries(list.map((g) => worldUV(g, 1))), mats[k].clone());
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    board.add(mesh);
+  }
+  group.add(board);
+
+  // What hangs at the vendor's eye level fades out while the camera is right behind it. It keeps
+  // its shadow, so the light on the counter does not change.
+  for (const p of swingers) p.traverse((m) => { if (m.material) m.material = m.material.clone(); });
+  const eyeLevel = [[board, pb], [roll, br], ...swingers.map((p) => [p, { x: p.position.x, y: BULB_Y, z: p.position.z }])].map(([o, c]) => {
+    const list = new Set();
+    o.traverse((m) => { if (m.material) list.add(m.material); });
+    return { at: new THREE.Vector3(c.x, c.y, c.z), seen: 1, mats: [...list].map((m) => ({ m, clear: m.transparent, solid: m.depthWrite, opacity: m.opacity })) };
+  });
+  function reveal(dt, camera) {
+    for (const h of eyeLevel) {
+      const near = camera.position.z > h.at.z && camera.position.distanceTo(h.at) < 1;
+      const seen = THREE.MathUtils.clamp(h.seen + (near ? -dt : dt) * 5, 0, 1);
+      if (seen === h.seen) continue;
+      h.seen = seen;
+      for (const { m, clear, solid, opacity } of h.mats) { m.transparent = clear || seen < 1; m.opacity = opacity * seen; m.depthWrite = solid && seen === 1; }
+    }
+  }
 
   const vp = valGeo.attributes.position;
-  function update(dt, t) {
+  function update(dt, t, camera) {
+    if (camera) reveal(dt, camera);
     swingers.forEach((p, i) => {
       p.rotation.x = 0.011 * Math.sin(t * 1.15 + i * 1.7) + 0.004 * Math.sin(t * 2.3 + i);
       p.rotation.z = 0.009 * Math.sin(t * 0.93 + i * 2.6);

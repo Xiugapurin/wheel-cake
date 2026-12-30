@@ -25,10 +25,9 @@ The bar at the bottom of the screen lists only the keys that do something right 
 
 | Action | Input |
 |---|---|
-| Tilt between top-down and side view | W S, or ↑ ↓ |
-| Orbit the stall | A D, or ← →, right-drag, or left-drag on empty space |
+| Move the camera along the stall | W A S D, or the arrow keys |
+| Turn the view: around the stall, and between top-down and side | Right-drag, or left-drag on empty space |
 | Zoom | Mouse wheel, or + − |
-| Pan | Shift + W A S D (or Shift + arrow keys) |
 | Reset view | R |
 | Pick up a tool | 1 oil brush, 2 batter pot, 3 skewer, or click the tool on the counter |
 | Oil the griddle | Hold the brush and press-drag over the griddle; release to stop |

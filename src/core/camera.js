@@ -21,8 +21,8 @@ export class CameraRig {
     this.cur = { az: 0.5, el: 18 * DEG, dist: 3.4 };
     this.pan = new THREE.Vector3();
     this.panGoal = new THREE.Vector3();
-    this.panMin = opts.panMin ?? new THREE.Vector3(-0.75, 0, -0.35);
-    this.panMax = opts.panMax ?? new THREE.Vector3(0.75, 0, 0.35);
+    this.panMin = opts.panMin ?? new THREE.Vector3(-0.7, 0, -0.3);
+    this.panMax = opts.panMax ?? new THREE.Vector3(0.6, 0, 0.3);
     this.focusTarget = null; this.focusPos = new THREE.Vector3(); this.focusK = 0; this.saved = null;
     this.keys = new Set();
     this.dragging = false;
@@ -65,7 +65,8 @@ export class CameraRig {
 
   // Temporarily look at something else (a filling pan) from close up.
   focus(target, dist, elDeg, az = 0) {
-    if (!this.focusTarget) this.saved = { ...this.goal };
+    if (!this.focusTarget) { this.saved = { ...this.goal }; this.savedPan = this.panGoal.clone(); }
+    this.panGoal.set(0, 0, 0);
     this.focusTarget = target; this.focusPos.copy(target);
     this.goal = { az, el: elDeg * DEG, dist };
     this.focusHome = { ...this.goal };
@@ -80,7 +81,7 @@ export class CameraRig {
   unfocus() {
     if (!this.focusTarget) return;
     this.focusTarget = null;
-    if (this.saved) this.goal = { ...this.saved };
+    if (this.saved) { this.goal = { ...this.saved }; this.panGoal.copy(this.savedPan); }
   }
 
   maxDist(el) {
@@ -96,21 +97,15 @@ export class CameraRig {
 
   update(dt) {
     const k = this.keys, g = this.goal;
-    const rate = 1.25 * dt;
-    // W/S/A/D and the arrows turn the view; with Shift held they slide the look-at point
-    // along the worktop instead, relative to the view direction.
+    // W/S/A/D and the arrows slide the look-at point along the worktop, relative to the view
+    // direction; the further away the camera, the faster, so the picture moves at one pace.
     const kx = (k.has('ArrowRight') || k.has('d') ? 1 : 0) - (k.has('ArrowLeft') || k.has('a') ? 1 : 0);
     const kz = (k.has('ArrowUp') || k.has('w') ? 1 : 0) - (k.has('ArrowDown') || k.has('s') ? 1 : 0);
-    if (k.has('Shift')) {
-      if (kx || kz) {
-        const ca = Math.cos(this.cur.az), sa = Math.sin(this.cur.az), v = 0.7 * dt;
-        this.panGoal.x += (kx * ca - kz * sa) * v;
-        this.panGoal.z += (-kx * sa - kz * ca) * v;
-        this.panGoal.clamp(this.panMin, this.panMax);
-      }
-    } else {
-      g.el += kz * rate;
-      g.az += kx * rate * 1.3;
+    if (kx || kz) {
+      const ca = Math.cos(this.cur.az), sa = Math.sin(this.cur.az), v = 0.55 * this.cur.dist * dt / Math.hypot(kx, kz);
+      this.panGoal.x += (kx * ca - kz * sa) * v;
+      this.panGoal.z += (-kx * sa - kz * ca) * v;
+      this.panGoal.clamp(this.panMin, this.panMax);
     }
     if (k.has('+') || k.has('=')) g.dist *= Math.exp(-1.4 * dt);
     if (k.has('-') || k.has('_')) g.dist *= Math.exp(1.4 * dt);
@@ -127,9 +122,9 @@ export class CameraRig {
     const t = THREE.MathUtils.smoothstep(dist, 0.9, 3.2);
     const target = this._t ?? (this._t = new THREE.Vector3());
     target.lerpVectors(this.nearTarget, this.farTarget, t);
-    target.addScaledVector(this.pan, 1 - t);
     this.focusK += ((this.focusTarget ? 1 : 0) - this.focusK) * s;
     if (this.focusK > 1e-3) target.lerp(this.focusPos, this.focusK);
+    target.add(this.pan);
     const ce = Math.cos(c.el), se = Math.sin(c.el);
     this.camera.position.set(
       target.x + dist * ce * Math.sin(c.az),

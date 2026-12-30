@@ -31,34 +31,33 @@ const hold = async (keys, ms = 500) => {
   for (const k of [...keys].reverse()) await page.keyboard.up(k);
   await page.waitForTimeout(150);
 };
+// Turns the view by dragging with the right button.
+const orbit = async (az, el) => {
+  await page.mouse.move(720, 300); await page.mouse.down({ button: 'right' });
+  await page.mouse.move(720 - az / 0.0055, 300 + el / 0.0055, { steps: 12 }); await page.mouse.up({ button: 'right' });
+};
 let checks = 0;
 const ok = (cond, label) => { checks++; assert.ok(cond, label); };
 
 ok(await G(() => !document.documentElement.classList.contains('touch') && !document.getElementById('hud')) && !(await page.locator('#start').isVisible()), 'a computer goes straight into the game, without the phone buttons');
 
 // ---- view keys ----
-const turn = {};
+const slide = {};
 for (const k of ['w', 's', 'a', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) {
   await page.keyboard.press('r'); await page.waitForTimeout(200);
   const a = await rig(); await hold([k]); const b = await rig();
-  turn[k] = { daz: +(b.az - a.az).toFixed(3), del: +(b.el - a.el).toFixed(3), pan: +Math.hypot(b.px - a.px, b.pz - a.pz).toFixed(3) };
-}
-console.log('turn', JSON.stringify(turn));
-for (const [k, arrow, axis, sign] of [['w', 'ArrowUp', 'del', 1], ['s', 'ArrowDown', 'del', -1], ['a', 'ArrowLeft', 'daz', -1], ['d', 'ArrowRight', 'daz', 1]]) {
-  const other = axis === 'del' ? 'daz' : 'del';
-  ok(turn[k][axis] * sign > 0.2 && turn[k][other] === 0 && turn[k].pan === 0, `${k} turns the view`);
-  ok(Math.sign(turn[k][axis]) === Math.sign(turn[arrow][axis]) && Math.abs(turn[k][axis] - turn[arrow][axis]) < 0.3 * Math.abs(turn[arrow][axis]), `${k} matches ${arrow}`);
-}
-const slide = {};
-for (const k of ['w', 's', 'a', 'd', 'ArrowUp', 'ArrowLeft']) {
-  await page.keyboard.press('r'); await page.waitForTimeout(200);
-  const a = await rig(); await hold(['Shift', k]); const b = await rig();
   slide[k] = { daz: +(b.az - a.az).toFixed(3), del: +(b.el - a.el).toFixed(3), dx: +(b.px - a.px).toFixed(3), dz: +(b.pz - a.pz).toFixed(3) };
 }
-console.log('shift', JSON.stringify(slide));
-ok(slide.w.dz < -0.1 && slide.s.dz > 0.1 && slide.a.dx < -0.1 && slide.d.dx > 0.1, 'Shift+WASD slides the look-at point');
-ok(Object.values(slide).every((v) => v.daz === 0 && v.del === 0), 'Shift keeps the view angle');
-ok(slide.ArrowUp.dz < -0.1 && slide.ArrowLeft.dx < -0.1, 'Shift+arrows slide too');
+console.log('slide', JSON.stringify(slide));
+for (const [k, arrow, axis, sign] of [['w', 'ArrowUp', 'dz', -1], ['s', 'ArrowDown', 'dz', 1], ['a', 'ArrowLeft', 'dx', -1], ['d', 'ArrowRight', 'dx', 1]]) {
+  const other = axis === 'dx' ? 'dz' : 'dx';
+  for (const key of [k, arrow]) ok(slide[key][axis] * sign > 0.1 && slide[key][other] === 0 && slide[key].daz === 0 && slide[key].del === 0, `${key} moves the camera and keeps its angle: ${JSON.stringify(slide[key])}`);
+}
+await page.keyboard.press('r'); await page.waitForTimeout(200);
+const facing = await rig(); await orbit(Math.PI / 2, 0); const side = await rig();
+ok(Math.abs(side.az - facing.az - Math.PI / 2) < 0.05 && side.px === 0 && side.pz === 0, 'dragging turns the view and leaves the camera where it is');
+await page.waitForTimeout(1500);
+{ const a = await rig(); await hold(['w']); const b = await rig(); ok(b.px - a.px < -0.1 && Math.abs(b.pz - a.pz) < 0.04, 'W goes the way the camera faces, also from the side'); }
 await page.keyboard.press('r'); await page.waitForTimeout(1200);
 
 // ---- cursor ----
