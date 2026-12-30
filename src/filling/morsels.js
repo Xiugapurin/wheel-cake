@@ -13,6 +13,7 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const UP = new THREE.Vector3(0, 1, 0);
 const B = LAYOUT.board, G = 9.81;
 const MOST = 14;                    // of one kind on one face
+const STAY = 0.65;                  // share of the pieces that stay on the face
 const RUN = 0.008;                  // fastest a piece is carried over the board (m/s)
 
 // Film thickness last read back from the GPU, `u`, `v` in 0 … 1.
@@ -48,9 +49,10 @@ export class Morsels extends Rider {
       for (const side of [0, 1]) {
         o.rotation.set((Math.random() - 0.5) * 0.9, Math.random() * 6.28, (Math.random() - 0.5) * 0.9);
         const size = Math.min(...spec.size) * s.grow;
-        k.list.push({ side, u: s.u, y: s.y, r: spec.size[0] * s.grow, size, grow: s.grow, q: o.quaternion.clone(), proud: spec.proud ?? 0.8, hold: lerp(0.2, 0.6, Math.random()), go: lerp(0.004, 0.02, Math.random()), wet: 0, p: null });
+        k.list.push({ side, u: s.u, y: s.y, r: spec.size[0] * s.grow, size, grow: s.grow, q: o.quaternion.clone(), proud: spec.proud ?? 0.8, hold: lerp(0.2, 0.6, Math.random()), go: lerp(0.004, 0.02, Math.random()), wet: 0, give: Infinity, sunk: 0.35, p: null });
       }
     }
+    for (const { list } of this.kinds.values()) for (const side of [0, 1]) this._anchor(list.filter((p) => p.side === side));
     this.meshes = [...this.kinds.values()].map((k) => {
       const n = k.list.length, g = dress(k.spec.low?.() ?? k.spec.geo(), k.f, k.spec);
       g.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(n).fill(1), 1));
@@ -65,6 +67,17 @@ export class Morsels extends Rider {
     this.update(0, 0);
   }
 
+  // A piece sunk deep in the filling that stays behind the face is held by it and only gives a
+  // little; one that the knife has laid bare goes with the film. The deep ones are picked one after
+  // another, each as far as can be from those before it, so that they are spread over the face.
+  _anchor(list) {
+    const deep = [], far = (p) => (deep.length ? Math.min(...deep.map((q) => Math.hypot(q.u - p.u, q.y - p.y))) : -Math.abs(p.u));
+    while (deep.length < list.length * STAY) {
+      const p = list.filter((q) => !deep.includes(q)).reduce((a, b) => (far(b) > far(a) ? b : a));
+      p.give = lerp(0.0004, 0.0025, Math.random()); if (p.size > 0.003) p.sunk = 0.5; deep.push(p);
+    }
+  }
+
   // Carries the pieces along with the film; `open` runs from 0 to 1 as the halves come apart.
   update(dt, open) {
     const { ooze, all } = this, { mu, tau, rho } = this.rheo;
@@ -72,16 +85,19 @@ export class Morsels extends Rider {
       if (p.p) { this._drift(p, dt); continue; }
       const h = thick(ooze.faces[p.side], 0.5 + p.u / FACE.w, p.y / FACE.h), yielded = h - tau / (rho * G);
       p.wet += (h - p.wet) * Math.min(1, dt * 5);
-      if (h < p.hold * p.size * 0.8 || yielded <= 0) continue;
-      if (all.some((q) => q !== p && !q.p && q.side === p.side && q.y < p.y && Math.hypot(q.u - p.u, q.y - p.y) < (q.r + p.r) * 0.85)) continue;
-      p.y -= Math.min(0.02, 4 * rho * G * yielded * yielded / (3 * mu)) * dt;
+      if (h < p.hold * p.size * 0.8 || yielded <= 0 || p.give <= 0) continue;
+      const step = Math.min(0.02, 4 * rho * G * yielded * yielded / (3 * mu), p.give / dt) * dt;
+      const under = all.find((q) => q !== p && !q.p && q.side === p.side && q.y < p.y && Math.hypot(q.u - p.u, q.y - p.y) < (q.r + p.r) * 0.85);
+      // It rolls down round one that is in its way.
+      if (under) { if (p.give === Infinity) p.u += (p.u < under.u ? -1 : 1) * step * 0.7; continue; }
+      p.y -= step; p.give -= step;
       if (p.y < p.size * 0.9) { p.p = this.at(p.side, p.u, 0, p.size * 0.9, new THREE.Vector3()); p.dir = this.out[p.side].clone().applyQuaternion(this.cut.halves[p.side].quaternion); }
     }
     const o = this._o;
     for (const m of this.meshes) {
       m.userData.list.forEach((p, i) => {
         const h = this.cut.halves[p.side], k = h.scale.x;
-        if (p.p) o.position.copy(p.p).setY(p.size * 0.78); else o.position.copy(this.at(p.side, p.u, p.y, Math.max(p.size * (p.proud * open - 1), p.wet - p.size * 0.35)));
+        if (p.p) o.position.copy(p.p).setY(Math.max(p.size * 0.78, p.wet - p.size * 0.5)); else o.position.copy(this.at(p.side, p.u, p.y, Math.max(p.size * (p.proud * open - 1), p.wet - p.size * p.sunk)));
         o.quaternion.copy(p.q);
         o.scale.fromArray(m.userData.size).multiplyScalar(p.grow * k);
         o.updateMatrix(); m.setMatrixAt(i, o.matrix);
@@ -94,6 +110,8 @@ export class Morsels extends Rider {
     const film = this.ooze.board, x = p.p.x + p.dir.x * p.r, z = p.p.z + p.dir.z * p.r;
     const h = thick(film, x / B.w + 0.5, z / B.d + 0.5);
     if (p.go > 0 && h > 0.0007) { const d = Math.min(p.go, RUN * Math.min(1, h / 0.0015) * dt); p.go -= d; p.p.addScaledVector(p.dir, d); }
+    // A deep puddle carries it, half sunk, instead of closing over it.
+    p.wet += (thick(film, p.p.x / B.w + 0.5, p.p.z / B.d + 0.5) - p.wet) * Math.min(1, dt * 5);
     for (const q of this.all) {
       if (q === p || !q.p) continue;
       const dx = p.p.x - q.p.x, dz = p.p.z - q.p.z, d = Math.hypot(dx, dz) || 1e-6, gap = (p.r + q.r) * 0.92 - d;

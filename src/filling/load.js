@@ -12,8 +12,11 @@ const OVER = 1.24;                              // how far past the rim a heap m
 const CLEAR = 0.028;                            // how far filling drops before it is out of the bowl and off the neck (m)
 const STEP = 0.008;                             // seconds a pile is eased along at a time
 const SINK = 0.3, SPREAD = 0.45, RISE = 0.1;    // fastest it settles, spreads and swells by itself (m/s)
+const CLIMB = 0.16;                             // fastest it goes up when the bowl pushes it as well (m/s)
 const YIELD = 0.00012;                          // a paste pushed less than this in one step stays put (m)
 const GATHER = 8;                               // how fast a crumb runs into its neighbour (ml/s)
+const BIT = 0.03;                               // less than this is no portion of its own: too small to touch what is round it (ml)
+const SLIVER = 0.1;                             // a crumb left with less than this goes over whole (ml)
 export const RING = 12;                         // directions in which the tub's surface is looked up round the bowl
 const SLUMP = FLAVORS.map((f) => BODY[f.id].slump);
 
@@ -29,7 +32,9 @@ export class SpoonLoad extends Pile {
     super();
     parent.add(this.group);
     this.growing = new Map();                   // where on the bowl filling is coming in → the portion it is adding to
+    this.bits = new Map();                      // … and what came in there but is too little for a portion yet
     this.walls = [];                            // planes { n, d } in spoon space it must stay in front of
+    this.up = new THREE.Vector3(0, 1, 0);       // the way up while it digs, spoon space
     this.around = null;                         // height of the tub's surface round the bowl, spoon space, RING values
     this.shedding = 0;
     this.drop = null;                           // while it is falling out: its speed and how far it has come
@@ -42,13 +47,25 @@ export class SpoonLoad extends Pile {
   feed(key, f, ml, x, y, z) {
     let p = this.growing.get(key);
     if (!p || p.f !== f || p.v >= p.full || p.loose || Math.hypot(p.x - x, p.y - y, p.z - z) > 0.011) {
+      const near = this._next({ f, v: ml, x, y, z });
+      if (near && ml < BIT) return this._join(near, { x, y, z }, ml);
+      const bits = this.bits.get(key), all = ml + (bits?.f === f ? bits.ml : 0);
+      if (all < BIT) { this.bits.set(key, { f, ml: all }); return; }
+      this.bits.delete(key); ml = all;
       p = makePart(f, 0, x, y, z);
       p.full = PIECE * (1 + (Math.random() - 0.5) * lerp(0.9, 0.4, SLUMP[f]));
       this.growing.set(key, p); this.parts.push(p);
     }
-    const w = ml / (p.v + ml);
-    p.x += (x - p.x) * w; p.y += (y - p.y) * w; p.z += (z - p.z) * w;
-    p.v += ml; p.r = radius(p.v);
+    p.fresh = true;
+    this._join(p, { x, y, z }, ml);
+  }
+  // `ml` lying at `at` become part of `p`. It shifts toward them, but where that leads up it only
+  // gets there as fast as anything else rises, see ease().
+  _join(p, at, ml) {
+    const w = ml / (p.v + ml), dx = (at.x - p.x) * w, dy = (at.y - p.y) * w, dz = (at.z - p.z) * w;
+    const rise = Math.max(0, dy, dy + (dx * this.up.x + dz * this.up.z) / this.up.y);
+    p.x += dx; p.y += dy - rise; p.z += dz; p.lift += rise;
+    p.v += ml; p.r = radius(p.v); p.full = Math.max(p.full, p.v);
   }
   // Crumbs the stroke has left behind run into what lies next to them, the smaller into the
   // larger; a long stroke would leave hundreds.
@@ -56,20 +73,25 @@ export class SpoonLoad extends Pile {
     const growing = new Set(this.growing.values());
     for (let i = this.parts.length - 1; i >= 0; i--) {
       const p = this.parts[i];
-      if (p.v > 0.5 * PIECE || p.loose || growing.has(p)) continue;
-      let to = null, best = 0.012;
-      for (const q of this.parts) {
-        if (q === p || q.f !== p.f || q.loose || q.v < p.v || q.v > 1.3 * PIECE) continue;
-        const d = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
-        if (d < best) { best = d; to = q; }
-      }
+      if (p.v > 0.5 * PIECE || p.loose || p.fresh || growing.has(p)) continue;
+      const to = this._next(p);
       if (!to) continue;
-      const ml = Math.min(p.v, GATHER * dt), w = ml / (ml + to.v);
-      to.x += (p.x - to.x) * w; to.y += (p.y - to.y) * w; to.z += (p.z - to.z) * w;
-      to.v += ml; to.r = radius(to.v); to.full = Math.max(to.full, to.v);
+      const ml = p.v - GATHER * dt < SLIVER ? p.v : GATHER * dt;
+      this._join(to, p, ml);
       p.v -= ml; p.r = radius(p.v);
       if (p.v < 1e-6) this.parts.splice(i, 1);
     }
+    for (const p of this.parts) p.fresh = false;
+  }
+  // The nearest portion, no smaller, that `p` can run into.
+  _next(p) {
+    let to = null, best = 0.012;
+    for (const q of this.parts) {
+      if (q === p || q.f !== p.f || q.loose || q.v < p.v || q.v > 1.3 * PIECE) continue;
+      const d = Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z);
+      if (d < best) { best = d; to = q; }
+    }
+    return to;
   }
   // Fills the spoon without a tub, as it would be once all had settled.
   stock(flavor, ml) {
@@ -81,7 +103,7 @@ export class SpoonLoad extends Pile {
   }
   // Hands everything over; the spoon is empty afterwards.
   take() { const parts = this.parts; this.parts = []; this.empty(); return parts; }
-  empty() { this.parts = []; this.drop = null; this.group.position.set(0, 0, 0); this.growing.clear(); this.cancel(); this.asleep = true; this.shape = this._capacity(); this._show(null); }
+  empty() { this.parts = []; this.drop = null; this.group.position.set(0, 0, 0); this.growing.clear(); this.bits.clear(); this.cancel(); this.asleep = true; this.shape = this._capacity(); this._show(null); }
 
   // With the spoon turned over, lets the filling drop out as one lump, in the shape the bowl has
   // given it. Returns its speed once it is clear of the metal, before that 0.
@@ -134,11 +156,13 @@ export class SpoonLoad extends Pile {
     }
   }
 
-  // Eases the heap along by `h` seconds while the spoon moves by `move` (spoon space).
+  // Eases the heap along by `h` seconds while the spoon moves by `move` and what stands still turns
+  // by the small rotation `move.turn` round the bowl's middle (spoon space).
   // Returns the farthest any portion went by itself.
   ease(h, move = null) {
     const parts = this.parts, n = parts.length, far = move ? Math.hypot(move.x, move.y, move.z) : 0;
     this.shape = this._capacity();
+    const turn = move?.turn, U = this.up;
     for (const p of parts) {
       let hold = 0;
       if (far > 1e-7 && !p.loose) {
@@ -147,8 +171,14 @@ export class SpoonLoad extends Pile {
         const ahead = Math.max(0, (p.x * move.x + p.z * move.z) / ((Math.hypot(p.x, p.z) || 1e-6) * far)), down = Math.max(0, -move.y / far);
         if (lvl !== null && lvl > p.y - p.r) hold = smoothstep(e, 0.3, 0.85) * Math.max(ahead, down);
       }
-      p.ox = p.x - (hold ? move.x * hold : 0); p.oy = p.y - (hold ? move.y * hold : 0); p.oz = p.z - (hold ? move.z * hold : 0);
-      p.x = p.ox; p.y = p.oy - (p.loose ? 0 : SINK * 0.5 * h); p.z = p.oz;
+      p.ox = p.x; p.oy = p.y; p.oz = p.z;
+      if (move) {
+        // Its height now had it not stirred, on the spoon and in the tub.
+        const x = turn.y * p.z - turn.z * p.y - move.x, y = turn.z * p.x - turn.x * p.z - move.y, z = turn.x * p.y - turn.y * p.x - move.z;
+        p.sy = p.y; p.su = (p.x + x) * U.x + (p.y + y) * U.y + (p.z + z) * U.z;
+        p.ox += x * hold; p.oy += y * hold; p.oz += z * hold;
+      }
+      p.x = p.ox; p.y = p.oy + p.lift - (p.loose ? 0 : SINK * 0.5 * h); p.z = p.oz; p.lift = 0;
       if (p.loose) this._glideOff(p, h);
     }
     // Only what is within reach of each other can come to press on each other in one step.
@@ -182,6 +212,11 @@ export class SpoonLoad extends Pile {
       if (l > side) { dx *= side / l; dz *= side / l; }
       dy = clamp(dy, -down, up);
       p.x = p.ox + dx; p.y = p.oy + dy; p.z = p.oz + dz;
+      if (move) {
+        // Riding on the bowl or staying with the tub is not climbing; doing more than either is.
+        const high = Math.min(p.y - p.sy, (p.x * U.x + p.y * U.y + p.z * U.z - p.su) / U.y) - Math.min(up, CLIMB * h);
+        if (high > 0) p.y -= high;
+      }
       most = Math.max(most, Math.hypot(dx, dy, dz));
     }
     return most;

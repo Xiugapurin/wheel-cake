@@ -21,7 +21,7 @@ let seeds = 1;
 export const radius = (ml) => Math.cbrt(ml * 3 / (4 * Math.PI)) / 100;
 
 export function makePart(f, v, x = 0, y = 0, z = 0) {
-  return { f, v, r: radius(v), seed: seeds++, char: 0, x, y, z, ox: x, oy: y, oz: z, vx: 0, vy: 0, vz: 0, touched: false, loose: false, high: false, hang: null, gliding: null, slid: 0, pieces: null };
+  return { f, v, r: radius(v), seed: seeds++, char: 0, x, y, z, ox: x, oy: y, oz: z, vx: 0, vy: 0, vz: 0, touched: false, loose: false, high: false, hang: null, gliding: null, slid: 0, lift: 0, pieces: null };
 }
 // Splits an amount into portions, uneven enough that the seams between them do not show.
 export function splitPortions(f, ml) {

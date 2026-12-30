@@ -199,9 +199,10 @@ function blob(ctx, x, y, rx, ry, rot, n, rough, rnd, round) {
   ctx.closePath();
 }
 // What the knife shows of each kind of loose piece, `rx` by `ry` pixels: how much of the face they
-// cover, and how one is drawn.
+// cover, how one is drawn, how far inside the filling's edge its middle stays (`inset`, in half
+// widths) and how close two may lie (`apart`, 1 where they just touch).
 const SLICES = {
-  pearl: { cover: 0.25, draw(ctx, x, y, rx, ry, rnd) {
+  pearl: { cover: 0.5, inset: 0.6, apart: 0.92, draw(ctx, x, y, rx, ry, rnd) {
     const r = rx * (0.72 + 0.28 * rnd());
     ctx.fillStyle = wash(ctx, x, y, r, '#5a3018', '#150904'); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
     ctx.strokeStyle = 'rgba(255,226,190,0.4)'; ctx.lineWidth = r * 0.1; ctx.beginPath(); ctx.arc(x, y, r * 0.74, 3.7, 4.9); ctx.stroke();
@@ -337,10 +338,10 @@ function* paintFilling(ctx, loops, flavors, mix, rnd) {
     yield;
     for (const [kind, { slice, size, vary }] of (PIECES[flavor.id] ?? []).entries()) {
       if (!slice) continue;
-      const { cover, draw } = SLICES[slice], own = size[0] * size[2] * Math.PI * 1e6, there = [];
-      for (let k = 0; k < area / own * cover * 4 && there.length < area / own * cover; k++) {
+      const { cover, draw, inset = 0, apart = 0.8 } = SLICES[slice], own = size[0] * size[2] * Math.PI * 1e6, there = [];
+      for (let k = 0; k < area / own * cover * 8 && there.length < area / own * cover; k++) {
         const at = spot(), grow = 1 + (rnd() - 0.5) * vary, rx = size[0] * grow * MM * mm, ry = Math.max(size[1], size[2] * 0.8) * grow * MM * mm;
-        if (!at || !ctx.isPointInPath(outline, ...at) || there.some((o) => Math.hypot(o[0] - at[0], o[1] - at[1]) < (o[2] + rx) * 0.8)) continue;
+        if (!at || ![[0, 0], [inset, 0], [-inset, 0], [0, inset], [0, -inset]].every(([a, b]) => ctx.isPointInPath(outline, at[0] + a * rx, at[1] + b * ry)) || there.some((o) => Math.hypot(o[0] - at[0], o[1] - at[1]) < (o[2] + rx) * apart)) continue;
         there.push([...at, rx]); draw(ctx, ...at, rx, ry, rnd);
         slices.push({ f, kind, grow, ...metres(at) });
       }
