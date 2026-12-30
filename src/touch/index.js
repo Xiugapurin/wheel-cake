@@ -194,7 +194,7 @@ export class Touch {
         { text: '返回', off: busy, run: () => c.leave() },
         { text: '刀子', off: busy || !whole, on: c.knifeState === 'held', run: () => { if (c.knifeState === 'held') c.escape(); else c.pickUpKnife(); } },
         { text: '放回', off: busy || !whole, run: () => { c.clear(); c.leave(); } },
-        { text: '吃掉', off: busy || !c.item, on: c.item?.stage === 'cut', run: () => this._eat() },
+        { text: c.item?.ash ? '清掉' : '吃掉', off: busy || !c.item, on: c.item?.stage === 'cut', run: () => this._eat() },
       ];
     }
     const at = g.rig.station, s = g.service, give = { text: '送出', on: s.canHand, off: !s.canHand, run: () => s.handOver() };

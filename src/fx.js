@@ -70,10 +70,10 @@ export class Steam {
     this.points.renderOrder = 10;
     scene.add(this.points);
   }
-  emit(x, y, z, strength = 1) {
+  emit(x, y, z, strength = 1, vel = null) {
     const i = this.head; this.head = (this.head + 1) % this.max;
     this.aPos.setXYZ(i, x + (Math.random() - 0.5) * 0.03, y, z + (Math.random() - 0.5) * 0.03);
-    this.aVel.setXYZ(i, (Math.random() - 0.5) * 0.02, 0.07 + Math.random() * 0.07, (Math.random() - 0.5) * 0.02);
+    if (vel) this.aVel.setXYZ(i, ...vel); else this.aVel.setXYZ(i, (Math.random() - 0.5) * 0.02, 0.07 + Math.random() * 0.07, (Math.random() - 0.5) * 0.02);
     this.aSpawn.setXYZW(i, this.time, 1.6 + Math.random() * 1.6, (0.06 + Math.random() * 0.06) * (0.6 + 0.4 * strength), Math.random());
     this.dirty = true;
   }

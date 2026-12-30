@@ -345,7 +345,7 @@ if (want('sound')) {
     const s = await heard(), cracked = (await page.evaluate(() => window.__game.sound.stats.played.crack ?? 0)) - cracks;
     console.log(`  doneness ${done}, ${fillingMl} ml: ${s.layers.join(' + ')}, wet ${s.wet.toFixed(2)}, crack ${s.crack}`);
     check(s.crust === crust && s.layers.includes(crust), `doneness ${done} sounds ${crust} (${JSON.stringify(s)})`);
-    check(s.layers.includes('wet') === fillingMl > 0, `wet layer only with filling (${JSON.stringify(s)})`);
+    check(s.layers.includes('wet') === (fillingMl > 0 && crust !== 'charred'), `wet layer only with filling, and none in ash (${JSON.stringify(s)})`);
     check(cracked === (s.crack > 0 ? 1 : 0), `the crust cracks only when crisp (${crust}: ${cracked})`);
     const o = await ooze();
     console.log(`  running ${o.flow.toFixed(2)} ml/s, heard at ${o.level.toFixed(3)}`);
@@ -370,6 +370,44 @@ if (want('sound')) {
   check(one.crust === 'crusty' && one.wet === 0, `one bare shell (${JSON.stringify(one)})`);
   check(mixed.crust === 'crusty' && mixed.wet > 0.7, `one burnt side (${JSON.stringify(mixed)})`);
   check(cutTexture({ shells: [], fillingMl: 0 }).wet === 0, 'nothing at all is silent');
+}
+if (want('ash')) {
+  // Burnt right through, it falls to ash; anything short of that is cut in two.
+  console.log('burnt cakes');
+  const CASES = {
+    burnt: { o: { done: 1.8, flavor: 'redbean', fillingMl: 45 }, ash: true }, just: { o: { done: 1.7, flavor: 'custard', fillingMl: 30 }, ash: true }, stuffed: { o: { done: 2.2, fill: { chocolate: 100, taro: 120 } }, ash: true },
+    bare: { o: { kind: 'shell', done: 1.9 }, ash: true }, open: { o: { kind: 'open', done: 1.9, fill: { bubbletea: 60 } }, ash: true },
+    dark: { o: { done: 1.6, fillingMl: 30 }, ash: false }, half: { o: { done: 1.9, lidDone: 1.0, fillingMl: 30 }, ash: false }, filling: { o: { kind: 'filling', done: 2, fill: { peanut: 60 } }, ash: false },
+  };
+  for (const [label, { o, ash }] of Object.entries(CASES)) {
+    const i = await spawn(o), before = (await snap()).tray;
+    await click(await page.evaluate((i) => { const c = window.__game.tray[i]; return window.__game.worldScreen(c.x, c.y + c.h * 0.5, c.z); }, i)); await choose(page, '放到砧板');
+    await waitFor((s) => s.cutting.stage === 'whole', `${label} on the board`); await page.waitForTimeout(1200);
+    await page.keyboard.press('4'); const c = await page.evaluate(() => window.__game.cutting.cakeScreen()); await page.mouse.move(c.x, c.y, { steps: 8 }); await page.waitForTimeout(400);
+    const heardBefore = await page.evaluate(() => window.__game.sound.stats.played.crumble ?? 0);
+    await page.mouse.down(); await page.waitForTimeout(60); await page.mouse.up(); await page.mouse.move(c.x + 330, c.y - 60, { steps: 8 });
+    await waitFor((s) => s.cutting.stage === 'cut', `${label} cut`); await page.waitForTimeout(900);
+    const s = await cutting(), r = await page.evaluate(() => {
+      const it = window.__game.cutting.item, a = it.ash, B = window.__game.cutting.board.children[0].geometry; if (!a) return { ash: false, halves: it.cut.halves.length };
+      B.computeBoundingBox(); const b = B.boundingBox; let low = Infinity, sunk = 0, out = 0, n = 0;
+      for (const m of a.group.children) { const at = m.geometry.attributes.aTo, look = m.geometry.attributes.aLook; if (!at) continue; for (let i = 0; i < at.count; i++) { n++; const x = at.getX(i), y = at.getY(i), z = at.getZ(i); low = Math.min(low, y); if (Math.abs(y - a.at(x, z)) > 1e-5) sunk++; if (Math.abs(x) + look.getW(i) > b.max.x || Math.abs(z) + look.getW(i) > b.max.z) out++; } }
+      return { ash: true, n, low, sunk, out, cakeLeft: !!a.cake, heap: +(a.height * 1000).toFixed(1), shown: a.heap.visible && a.heap.position.y === 0 };
+    });
+    const crumbled = await page.evaluate(() => window.__game.sound.stats.played.crumble ?? 0) - heardBefore, bar = await prompt();
+    await close(`ash-${label}`); console.log(`  ${label}: ${JSON.stringify(r)}`);
+    check(r.ash === ash, `${label}: ${ash ? 'falls to ash' : 'is cut in two'}`);
+    if (ash) {
+      check(s.ash === 2 && !s.flow && r.n > 4000 && !r.cakeLeft && r.shown, `${label}: nothing but ash is left (${JSON.stringify([s, r])})`);
+      check(r.low >= 0 && r.sunk === 0 && r.out === 0, `${label}: every piece lies on the heap or the board (${JSON.stringify(r)})`);
+    }
+    check(crumbled === (ash ? 1 : 0), `${label}: heard crumbling only when it does (${crumbled})`);
+    check(ash ? /清掉/.test(bar) && !/吃掉/.test(bar) : /吃掉/.test(bar), `${label}: ash is not offered as food (${bar})`);
+    await waitFor((s) => s.cutting.knife === 'rest', `${label}: knife back`);
+    await page.keyboard.press('z'); await waitFor((s) => s.cutting.stage === 'empty', `${label} cleared`);
+    const clean = await page.waitForFunction(() => !window.__dbg.scene.getObjectByName('ash'), null, { timeout: 10000 }).then(() => true, () => false);
+    check(clean && (await snap()).tray === before - 1, `${label}: the board is clean again`);
+    await page.keyboard.press('Escape'); await waitFor((s) => !s.cutting.viewing, 'left the view'); await page.waitForTimeout(900);
+  }
 }
 if (want('z')) {
   // Z eats whatever is on the board.

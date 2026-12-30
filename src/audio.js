@@ -137,24 +137,34 @@ export class Sound {
     if (tex.wet > 0 && this._shot('cut-wet', 0.6 * tex.wet, 0.03)) layers.push('wet');
     this.stats.cut = { ...tex, layers };
   }
-  // Spice thrown against the lid of its jar, made from noise so that no two shakes are alike.
-  shake(kind) {
-    if (!this.ctx || !this.master) return;
-    const { ctx } = this, t = ctx.currentTime, [freq, width, grit, gain] = SHAKE[kind];
+  // One burst of filtered noise.
+  _hit(at, len, level, freq, width) {
+    const { ctx } = this;
     if (!this.noise) {
       this.noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = this.noise; src.loop = true;
+    f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = width;
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(level, at + len * 0.2); g.gain.exponentialRampToValueAtTime(level * 0.01, at + len);
+    src.connect(f); f.connect(g); g.connect(this.master);
+    src.start(at, Math.random() * 0.8, len); src.onended = () => g.disconnect();
+  }
+  // A burnt cake falling to pieces: a dry rush with bits snapping in it, thinning out.
+  crumble() {
+    if (!this.ctx || !this.master) return;
+    const t = this.ctx.currentTime;
+    this._hit(t, 1.5, 0.16, 900, 0.6);
+    for (let i = 0; i < 46; i++) { const k = Math.random() ** 1.4; this._hit(t + k * 1.4, 0.012 + Math.random() * 0.03, (0.3 - 0.2 * k) * (0.4 + Math.random() * 0.6), 1100 + Math.random() * 3200, 1.6); }
+    this.stats.played.crumble = (this.stats.played.crumble ?? 0) + 1;
+  }
+  // Spice thrown against the lid of its jar, made from noise so that no two shakes are alike.
+  shake(kind) {
+    if (!this.ctx || !this.master) return;
+    const t = this.ctx.currentTime, [freq, width, grit, gain] = SHAKE[kind], hit = (at, len, level) => this._hit(at, len, level, freq * (0.85 + Math.random() * 0.3), width);
     // A swish as it slides, then a handful of separate grains hitting the lid.
-    const hit = (at, len, level) => {
-      const src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      src.buffer = this.noise;
-      f.type = 'bandpass'; f.frequency.value = freq * (0.85 + Math.random() * 0.3); f.Q.value = width;
-      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(level, at + len * 0.2); g.gain.exponentialRampToValueAtTime(level * 0.01, at + len);
-      src.connect(f); f.connect(g); g.connect(this.master);
-      src.start(at, Math.random() * 0.8, len); src.onended = () => g.disconnect();
-    };
     hit(t, 0.085, gain);
     for (let i = 0; i < grit; i++) hit(t + 0.03 + Math.random() * 0.06, 0.012 + Math.random() * 0.012, gain * (0.5 + Math.random() * 0.6));
     this.stats.played.shake = (this.stats.played.shake ?? 0) + 1;

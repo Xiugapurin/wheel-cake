@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LAYOUT } from './layout.js';
-import { GRILL, FLAVORS } from './config.js';
+import { GRILL, FLAVORS, COOK } from './config.js';
+import { AshHeap, ASH } from './ash.js';
 import { buildBoard, buildKnife, KNIFE } from './knife.js';
 import { Ooze, Reservoir, mixRheology, batterRheology, FACE } from './ooze.js';
 import { cutCake, capMaterial } from './cutgeo.js';
@@ -30,6 +31,8 @@ export function cakeDoneness(cake) {
   if (!shells.length) return cake.base.done;
   return shells.reduce((a, s) => a + s.done * s.fill, 0) / shells.reduce((a, s) => a + s.fill, 0);
 }
+// Burnt right through: such a cake falls to ash under the knife.
+const charred = (cake) => shellsOf(cake).length > 0 && cakeDoneness(cake) > COOK.burntAt - 1e-6;
 
 // The cutting board, its knife, and whatever cake is on the board.
 export class CuttingStation {
@@ -197,6 +200,7 @@ export class CuttingStation {
     if (!it || this.busy) return false;
     this.item = null;
     this.knife.userData.smear.visible = false;
+    if (it.ash) return this._sweep(it);
     const parts = it.cut ? it.cut.halves : [it.cake.group];
     const s0 = parts.map((p) => p.scale.clone());
     g.sound.eat();
@@ -207,6 +211,12 @@ export class CuttingStation {
       g.dyn.remove(it.cake.group);
       it.cake.base.dispose(); it.cake.lid?.dispose();
     }, (k) => k * k);
+    return true;
+  }
+  // Ash is nothing to eat; it is wiped off the board.
+  _sweep(it) {
+    this.game.sound.brush();
+    this.game.tweens.add(0.4, (k) => { it.ash.group.scale.set(1 - k * 0.5, Math.max(0.001, 1 - k), 1 - k * 0.5); it.ash.group.position.x = k * 0.02; }, () => { it.ash.group.visible = false; it.ash.dispose(); }, (k) => k * k);
     return true;
   }
   pickUpKnife() {
@@ -225,6 +235,7 @@ export class CuttingStation {
     this.item = null;
     this.ooze.clear();
     this.knife.userData.smear.visible = false;
+    if (it.ash) { this._sweep(it); return; }
     const { cake, cut } = it;
     if (cut) {
       it.riders.forEach((r) => r.dispose());
@@ -250,10 +261,10 @@ export class CuttingStation {
     const from = this.holder.position.clone(), q0 = this.holder.quaternion.clone();
     const at = (y, slide, roll = 0) => this._pose(this._v.copy(c).addScaledVector(t, slide).setY(c.y + y), a, roll);
     const grp = cake.group, q1 = new THREE.Quaternion().setFromAxisAngle(UP, a - Math.PI / 2);
-    const texture = cutTexture(it.info);
+    const burnt = charred(cake), texture = cutTexture(burnt ? { ...it.info, fillingMl: 0 } : it.info);
     it.info.heat = Math.exp(-Math.max(0, g.time - (cake.t0 ?? g.time)) / 150);
     // The halves are made while the knife is still on its way down.
-    this._prepare(it, t);
+    if (burnt) it.ash = new AshHeap(cake, this.board, c, new THREE.Vector3(t.z, 0, -t.x), this.ooze.renderer); else this._prepare(it, t);
 
     // Over the middle of the cake and down onto the crust.
     T.add(0.3, (k) => {
@@ -268,6 +279,7 @@ export class CuttingStation {
       }, () => {
         grp.scale.set(1, 1, 1);
         g.sound.cut(texture);
+        if (burnt) { this._crumble(it, at, top - dent); return; }
         const cut = it.cut = this._split(it, t);
         this._release(it);
         it.riders = [new Morsels(cut, this.board, this.ooze, it.info.filling), new Strings(cut, this.board)];
@@ -301,6 +313,25 @@ export class CuttingStation {
         }, (k) => k);
       }, easeOut);
     }, easeInOut);
+  }
+
+  // The blade meets nothing that holds: it sinks through what is falling and comes out sooty.
+  _crumble(it, at, y0) {
+    const g = this.game, T = g.tweens, depth = y0 - 0.0004, lift = Math.max(it.cake.h, 0.03) + HOVER;
+    it.info.smear = { col: lin('#3a342e'), amount: 0.55 };
+    g.dyn.remove(it.cake.group); g.scene.add(it.cake.group);
+    it.ash.begin(); g.sound.crumble();
+    T.add(0.85, (k) => { at(y0 - depth * easeInOut(k), -0.02 + 0.046 * k); this._smear(THREE.MathUtils.smoothstep(k, 0.2, 0.9)); }, () => {
+      g.sound.tick();
+      // It waits in the ash until the last of it is down.
+      T.add(ASH.last - 0.85, () => at(0.0004, 0.026), () => {
+        T.add(0.6, (k) => at(0.0004 + lift * easeInOut(k), 0.026 + 0.03 * easeInOut(k)), () => {
+          it.stage = 'cut'; this.cuts++;
+          this._putDown();
+          if (g.tool) this.leave();
+        }, (k) => k);
+      }, (k) => k);
+    }, (k) => k);
   }
 
   _prepare(it, tangent) {
@@ -400,6 +431,13 @@ export class CuttingStation {
     tmp.add(cap, pool, film, heap);
     this.ooze.renderer.compile(tmp, g.camera, g.scene);
     cap.geometry.dispose(); cap.material.dispose();
+    // Kept for good: a program goes with the last material that uses it.
+    const done = COOK.burntAt, burnt = new Shell(flatSample(0.5, done), done), pile = new Pile(), stand = new THREE.Group();
+    pile.mesh = new THREE.Mesh(heap.geometry, getFillingMaterial());
+    burnt.filling = pile; burnt.group.add(pile.mesh);
+    this.ashSample = new AshHeap({ base: burnt, h: 0.03, group: burnt.group }, stand, this.center, XAXIS, this.ooze.renderer);
+    this.ashSample.heap.visible = true; stand.add(burnt.group);
+    this.ooze.renderer.compile(stand, g.camera, g.scene);
   }
 
   // ---------- frame ----------
@@ -407,6 +445,7 @@ export class CuttingStation {
     if (!this.warm) { this.warm = true; this._prewarm(); }
     this._poseKnife(dt);
     const it = this.item;
+    it?.ash?.update(dt);
     if (it?.opened !== undefined) it.opened += dt;
     if (it?.res) {
       it.cut.caps.forEach((cap, i) => {
@@ -428,7 +467,7 @@ export class CuttingStation {
     if (!this.viewing || this.knifeState === 'busy') return P;
     if (this.knifeState === 'held') P.push({ keys: ['Esc'], text: '放下刀子' });
     else P.push({ keys: ['Esc'], text: '返回' }, { keys: ['4'], text: '刀子' });
-    if (this.item && !this.busy) P.push({ keys: ['Z'], text: '吃掉' });
+    if (this.item && !this.busy) P.push({ keys: ['Z'], text: this.item.ash ? '清掉' : '吃掉' });
     return P;
   }
 
@@ -447,6 +486,7 @@ export class CuttingStation {
         batterViscosity: i.batter ? r(i.batter.mu, 1) : null, batterYield: i.batter ? r(i.batter.tau, 2) : null,
         rawBatterMl: i.rawMl !== undefined ? r(i.rawMl, 1) : null,
       };
+      if (it.ash) out.ash = r(it.ash.t);
       if (it.res) out.flow = { ...this.ooze.snapshot(), sinceOpen: r(it.opened ?? 0), cavityLeft: r(it.res[0].fill.v0 > 0 ? it.res[0].fill.v / it.res[0].fill.v0 : 0) };
     }
     return out;

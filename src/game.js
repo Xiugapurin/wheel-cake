@@ -442,7 +442,7 @@ export class Game {
     }
     this.held?.shell.filling?.update(dt);
     for (const c of this.tray) this._tend(c, dt);
-    if (this.cutting.item && !this.cutting.item.cut) this._tend(this.cutting.item.cake, dt);
+    if (this.cutting.item && !this.cutting.item.cut && !this.cutting.item.ash) this._tend(this.cutting.item.cake, dt);
     this.drops.update(dt);
     // The tub being dug caves in as it is dug; the others close up a few times a second.
     const digging = this.scraping ? this.pan : -1;

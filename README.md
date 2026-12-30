@@ -81,7 +81,7 @@ The batter is a fluid simulated live over the whole griddle. It spreads from the
 - The amount of batter sets the thickness of each shell; batter that overflowed the rim becomes a skirt around the cake
 - Filling is made of small portions that pile up, slump and mix, each keeping its flavour. The amount sets the gap between the two shells; too much bulges out of the seam in lobes and tips the lid, and what a cake cannot hold at all slides off onto the plate, where it sizzles, browns and chars until you clear it
 - A cut shows every flavour where it actually ended up
-- The side of the shell touching the brass cup browns over time, from raw to golden, dark brown and finally burnt
+- The side of the shell touching the brass cup browns over time, from raw to golden, dark brown and finally burnt; a cake burnt right through crumbles to ash under the knife
 - What flows out when you cut a cake depends on how cooked it is: the rawer it is, the thinner and faster the filling and uncooked batter run down the cut face and spread on the board; a well-baked custard only bulges slowly; an overcooked one has set solid. Red bean and taro are thick to begin with and barely move
 
 Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to save power. Add `?q=low` to the URL to cap the resolution at 1× and turn off ambient occlusion for slower machines; `?fps=N` changes the frame cap.
@@ -94,6 +94,7 @@ Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to
 - `src/cake.js`: cake shells built from the simulation, baking shader
 - `src/filling/`: filling. `pile.js` moves and closes heaps, `surface.js` draws the skin round them, `look.js` holds the material and loose pieces, `load.js` is what rides on the spoon, `spills.js` what fell off it, `morsels.js` the loose pieces and strings of a cut cake
 - `src/cutting.js`: cutting board, knife and the cutting flow
+- `src/ash.js`: a burnt cake falling apart, and the heap it leaves
 - `src/cutgeo.js`: splits a cake along the cut plane and draws the cross-section
 - `src/ooze.js`: rheology of fillings and raw batter, viscoplastic film flow on the cut face and board (GPU height field)
 - `src/knife.js`: cutting board and knife models
