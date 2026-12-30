@@ -40,7 +40,7 @@ async function open() {
 }
 
 if (parts.includes('choices')) {
-  const { page, G, snap, state, still, click, cake, bag, spawn, put, seen, bar, shot } = await open();
+  const { page, G, snap, until, state, still, click, cake, bag, spawn, put, seen, bar, shot } = await open();
   // The first customer starts gently, and every later order keeps to the rules.
   await state('waiting');
   await page.waitForTimeout(500);

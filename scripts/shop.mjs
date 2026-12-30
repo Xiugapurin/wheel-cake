@@ -24,6 +24,8 @@ async function open({ save, touch = false, width = 1440, height = 900 }) {
   const ready = async () => {
     if (touch) { const b = page.getByRole('button', { name: '開始' }); await b.waitFor({ timeout: 120000 }); await b.tap(); }
     await page.waitForFunction(() => window.__ready === true, null, { timeout: 120000 });
+    // A customer walking past would count as a change in the picture.
+    await G(() => { window.__dbg.service.pause = 1e9; });
     await rest(1.5);
   };
   // Waits in game time, so a slow machine changes nothing.
