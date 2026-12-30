@@ -204,6 +204,10 @@ if (parts.includes('spices')) {
     await page.mouse.up(); await P.rest(0.4);
     const all = await total(P);
     ok(row.every((k) => all[k][spice] > 0), `${name}: a drag sprinkles one cake after another`);
+    // Back in a flick: down, over all of them and up again within a few frames.
+    await page.mouse.move(b.x, b.y); await P.rest(0.4); await page.mouse.down(); await page.mouse.move(a.x, a.y, { steps: 4 }); await page.mouse.up(); await P.rest(0.6);
+    const more = await total(P);
+    ok(row.every((k) => more[k][spice] > all[k][spice]), `${name}: however fast, no cake is passed over (${row.map((k) => more[k][spice] - all[k][spice])})`);
     await page.keyboard.press('Escape'); await P.until((id) => window.__game.spices.jars[id].standing, id);
     ok((await P.state()).tool === null && await G((id) => { const j = window.__game.spices.jars[id]; return j.holder.position.distanceTo(j.rest.pos) < 1e-6; }, id), `${name}: Esc puts it back in its place`);
     i++;

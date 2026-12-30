@@ -219,6 +219,7 @@ export class Game {
     if (this.rig.dragging) this.rig.moveDrag(e.clientX, e.clientY);
   }
   _up() {
+    this.spices.release();
     this.acting = false; this.rig.endDrag(); this.pressedHot = false;
     if (this.scraping) {
       this.scraping = false;

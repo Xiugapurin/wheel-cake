@@ -14,6 +14,7 @@ const GLASS_H = S.h - 0.012, FULL = GLASS_H * 0.74;   // the rest of the jar is 
 const TIP = 2.25;                  // how far over the jar goes to sprinkle (rad)
 const SHAKES = 5.2;                // a second
 const FALL = 2.8;                  // m/s²; slower than real, so the eye can follow
+const GAP = 0.012;                 // about how far (m) a jar goes at most without a throw, however fast it is dragged
 const PAPER = 26000;               // vertices of spice that may lie on the paper
 const EDGE = 0.013;                // the paper ends this far inside the tray
 const JAR = {
@@ -77,6 +78,7 @@ export class Spices {
     this.game = game; this.jars = {};
     this.point = new THREE.Vector3(); this.aim = new THREE.Vector3(); this.over = false; this.onTray = false;
     this.phase = 0; this.owed = 0; this.shaking = 0;
+    this.trail = []; this.fresh = false;   // the way the jar has gone since its last throw; no throw yet
     this.air = []; this.falling = new Grains(); this.falling.mesh.name = 'falling-spice';
     this.paper = new Grains(PAPER); this.paper.mesh.name = 'spilled-spice';
     game.scene.add(this.falling.mesh, this.paper.mesh);
@@ -129,9 +131,21 @@ export class Spices {
     this._look();
     if (!this.onTray) return false;
     this.game.acting = true; this.phase = 0; this.owed = 0;
+    this.trail = [this.point.clone().setY(0)]; this.fresh = true;
     return true;
   }
-  get pouring() { return !!this.holding && this.game.acting && this.onTray; }
+  // The pointer is let go. What it has passed since the last frame still gets its share.
+  release() {
+    if (!this.trail.length) return;
+    this.game.ray.setFromCamera(this.game.ndc, this.game.camera);
+    this._look(); this._track();
+  }
+  _track() {
+    const last = this.trail.at(-1), { x, z } = this.point;
+    if (this.game.acting && last && (last.x !== x || last.z !== z)) this.trail.push(new THREE.Vector3(x, 0, z));
+  }
+  // A jar let go before it was tipped over finishes what it has passed.
+  get pouring() { return !!this.holding && this.onTray && (this.game.acting || this.trail.length > 0); }
 
   // Highest thing on the tray, or around it, that a jar held over (x, z) must stay above.
   _ground(x, z) {
@@ -142,7 +156,7 @@ export class Spices {
   }
   _pose(jar, dt, held) {
     const h = jar.holder, p = h.position, s = 1 - Math.exp(-dt * 14), rest = jar.rest;
-    if (held) { this._look(); jar.standing = false; }
+    if (held) { this._look(); this._track(); jar.standing = false; }
     const pour = held && this.pouring;
     this.shaking += ((pour && jar === this.holding ? 1 : 0) - this.shaking) * (held ? 1 - Math.exp(-dt * 16) : 0);
     const { inside } = jar.obj.userData;
@@ -171,14 +185,16 @@ export class Spices {
   // ---------- falling ----------
   update(dt) {
     const jar = this.holding;
-    if (this.pouring && this.shaking > 0.55) {
+    if (!jar) this.trail = [];
+    if (this.pouring && this.game.acting && this.shaking > 0.55) {
       const was = this.phase;
       this.phase += dt * SHAKES;
-      if (Math.floor(this.phase + 0.25) !== Math.floor(was + 0.25) || was === 0) this.game.sound.shake(jar.spice);
+      if (Math.floor(this.phase + 0.25) !== Math.floor(was + 0.25)) this.game.sound.shake(jar.spice);
       // Most of it leaves as the jar is brought down.
       this.owed += SPICE_LOOK[jar.spice].rate * dt * (0.25 + 1.5 * Math.max(0, Math.cos(this.phase * 6.283)));
-      for (; this.owed >= 1; this.owed--) this._drop(jar);
     }
+    // Tipping over takes the jar a moment, and nothing waits for it once it has left the tray.
+    if (this.trail.length && (this.shaking > 0.55 || !this.onTray)) this._sprinkle(jar);
     if (!this.air.length) return;
     this.falling.clear();
     this.air = this.air.filter((f) => {
@@ -193,12 +209,28 @@ export class Spices {
       return true;
     });
   }
-  // Where a throw will come down is settled as it leaves the cap.
-  _drop(jar) {
-    const look = SPICE_LOOK[jar.spice], from = jar.holder.position.clone(), a = Math.random() * 6.283, d = 0.025 * Math.sqrt(Math.random()) + Math.abs(gauss()) * 0.005, x = from.x + Math.cos(a) * d, z = from.z + Math.sin(a) * d;
+  // Spreads the throws that are due over the whole way since the last one: between two frames, or
+  // while it is tipped over, a jar can pass a cake altogether.
+  _sprinkle(jar) {
+    const way = this.trail, last = way.at(-1), done = !this.game.acting, steps = way.slice(1).map((p, i) => p.distanceTo(way[i])), length = steps.reduce((a, d) => a + d, 0);
+    if (this.fresh) { this.fresh = false; this._drop(jar, way[0]); this.game.sound.shake(jar.spice); }
+    const n = Math.max(Math.floor(this.owed), Math[done ? 'ceil' : 'floor'](length / GAP)), at = new THREE.Vector3();
+    for (let k = 1, i = 0, gone = 0; k <= n; k++) {
+      const to = length * k / n;
+      while (i < steps.length - 1 && gone + steps[i] < to) gone += steps[i++];
+      this._drop(jar, steps.length ? at.lerpVectors(way[i], way[i + 1], Math.min(1, (to - gone) / steps[i])) : last);
+    }
+    if (n) { this.owed = Math.max(0, this.owed - n); this.trail = [last]; }
+    if (done) this.trail = [];
+  }
+  // Where a throw will come down is settled as it leaves the cap, over the spot `at`.
+  _drop(jar, at = jar.holder.position) {
+    const look = SPICE_LOOK[jar.spice], from = new THREE.Vector3(at.x, jar.holder.position.y, at.z), a = Math.random() * 6.283, d = 0.025 * Math.sqrt(Math.random()) + Math.abs(gauss()) * 0.005, x = from.x + Math.cos(a) * d, z = from.z + Math.sin(a) * d;
     from.x += Math.cos(a) * d * 0.35; from.z += Math.sin(a) * d * 0.35;
     const to = this._surface(x, z);
     if (!to) return;
+    // A jar already on its way down to the counter may be lower than what it has passed.
+    from.y = Math.max(from.y, to.to.y + 0.02);
     const grains = Array.from({ length: look.throw }, () => ({ ...pickGrain(jar.spice), dx: gauss() * look.scatter, dz: gauss() * look.scatter }));
     this.air.push({ kind: jar.spice, grains, from, ...to, t: 0, T: Math.sqrt(2 * Math.max(0.01, from.y - to.to.y) / FALL) });
   }

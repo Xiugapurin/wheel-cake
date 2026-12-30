@@ -109,6 +109,7 @@ export class Touch {
       if (this.fingers.size < 2) { this.pair = 0; g.rig.endDrag(); } else this._hold();
       return;
     }
+    if (o?.busy && g.spices.holding) this._follow(true);
     this.one = null;
     if (!o) return;
     const turning = g.rig.dragging;
@@ -167,6 +168,12 @@ export class Touch {
       const on = this._overTub();
       g.ndc.set(x, y);
       if (on || this._overTub()) { g._dig(); o.busy = true; }
+    } else if (g.spices.holding) {
+      // A finger that set off at once has passed something already: the spice starts where it landed.
+      const { x, y } = g.ndc;
+      this._point(o.x0, o.y0 - LIFT); o.busy = g._press();
+      g.ndc.set(x, y);
+      if (!o.busy) o.busy = g._press();
     } else if (g.tool !== 'fill') o.busy = g._press();
   }
 
