@@ -7,7 +7,7 @@
 // Usage: URL=http://127.0.0.1:5183/?shot=1 node scripts/cut.mjs [outPrefix]   (ONLY=raw,done,... to pick cases; BAKE=1 adds a cake baked through normal play)
 import { chromium } from 'playwright';
 import { cutTexture } from '../src/texture.js';
-import { installMeasure } from './measure.mjs';
+import { BOUGHT, installMeasure } from './measure.mjs';
 
 const prefix = process.argv[2] ?? 'shots/cut/cut';
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
@@ -183,6 +183,17 @@ if (want('redbean')) {
   results.redbean = await cut('redbean', await spawn({ done: 1.0, flavor: 'redbean', fillingMl: 34 }));
   if (results.done) check(results.redbean.flow[8].releasedMl < results.done.flow[8].releasedMl, 'red bean paste moves less than custard at the same doneness');
 }
+// The flavours from the shop: what they do when opened, and what is seen of their pieces.
+for (const flavor of BOUGHT) {
+  if (!want(flavor)) continue;
+  console.log(`${flavor}, doneness 1.0`);
+  results[flavor] = await cut(flavor, await spawn({ done: 1.0, flavor, fillingMl: 45 }));
+}
+if (BOUGHT.every((f) => results[f])) {
+  const ran = Object.fromEntries(BOUGHT.map((f) => [f, results[f].flow[8].releasedMl]));
+  console.log(`  released +8s: ${JSON.stringify(ran)} ml`);
+  check(ran.bubbletea > ran.oreo && ran.oreo > ran.lobster && ran.lobster > ran.cheesepotato && ran.cheesepotato < 0.3, `milk tea runs, marshmallow and salad creep, the mash stands (${JSON.stringify(ran)})`);
+}
 if (want('heaped')) {
   console.log('custard, heaped spoon, doneness 0.88');
   results.heaped = await cut('heaped', await spawn({ done: 0.95, lidDone: 0.8, flavor: 'custard', fillingMl: 64 }));
@@ -236,9 +247,13 @@ const PIECES = {
   shell: { o: { kind: 'shell' }, shells: 1 },
   raw_shell: { o: { kind: 'shell', done: 0.3 }, shells: 1 },
   filling: { o: { kind: 'filling', fill: { peanut: 50, chocolate: 40 } }, shells: 0 },
+  raw_boba: { o: { done: 0.3, fill: { bubbletea: 70 } }, shells: 2, rides: true },
+  shop_mix: { o: { fill: { bubbletea: 60, oreo: 60, cheesepotato: 60, lobster: 60 } }, shells: 2, rides: true },
+  shop_open: { o: { kind: 'open', fill: { lobster: 80, oreo: 60 } }, shells: 1, rides: true },
+  shop_filling: { o: { kind: 'filling', fill: { cheesepotato: 60, bubbletea: 40 } }, shells: 0, rides: true },
 };
 const finite = (v) => (typeof v === 'number' ? Number.isFinite(v) : v && typeof v === 'object' ? Object.values(v).every(finite) : true);
-for (const [label, { o, shells }] of Object.entries(PIECES)) {
+for (const [label, { o, shells, rides = false }] of Object.entries(PIECES)) {
   if (!want(label) && !want('pieces')) continue;
   const i = await spawn(o), before = (await snap()).tray, piece = (await snap()).trayCakes[i], ml = Object.values(o.fill ?? {}).reduce((a, b) => a + b, 0);
   const onPlate = (i) => page.evaluate((i) => { const c = window.__game.tray[i]; return window.__game.worldScreen(c.x, c.y + c.h * 0.5, c.z); }, i);
@@ -263,6 +278,12 @@ for (const [label, { o, shells }] of Object.entries(PIECES)) {
   await close(`piece-${label}-cut`);
   console.log(`  ${label}: h ${s.cake.h} mm r ${piece.r} mm, ${s.cake.fillingMl} ml ${JSON.stringify(s.cake.flavors)}, released ${s.flow.releasedMl} ml, outlines ${f.outlines}`);
   check(s.cake.shells === shells && Math.abs(s.cake.fillingMl - ml) < Math.max(3, ml * 0.1), `${label}: ${s.cake.shells} shells and ${s.cake.fillingMl} ml on the board`);
+  const ride = await page.evaluate(() => {
+    const it = window.__game.cutting.item, n = (r) => (r.meshes ?? r.sets.map((s) => s.mesh)), bad = it.riders.flatMap(n).some((m) => [...(m.instanceMatrix ?? m.geometry.attributes.position).array].some((v) => !Number.isFinite(v)));
+    return { pieces: it.riders[0].all.length, strings: it.riders[1].sets.length, low: Math.min(0, ...it.riders[0].all.map((p) => p.y)), bad, ran: it.riders[0].all.filter((p) => p.p).length };
+  });
+  if (rides) console.log(`  ${label}: ${ride.pieces} loose pieces on the faces, ${ride.ran} of them down on the board, ${ride.strings} flavours pulling strings`);
+  check(rides === ride.pieces > 0 && !ride.bad && ride.low >= 0, `${label}: loose pieces stand on the faces (${JSON.stringify(ride)})`);
   check(finite(s), `${label}: every number is finite (${JSON.stringify(s)})`);
   check((ml > 0) === (f.outlines > 0) && f.solid, `${label}: the cut shows the filling (${JSON.stringify(f)})`);
   check(f.extent < 1, `${label}: the cut face has room for the whole piece (${f.extent.toFixed(2)})`);
@@ -270,15 +291,16 @@ for (const [label, { o, shells }] of Object.entries(PIECES)) {
   for (let k = 0; k < 3 && (await cutting()).viewing; k++) { await page.keyboard.press('Escape'); await page.waitForTimeout(600); }
   await page.waitForTimeout(900);
   check((await snap()).tray === before - 1, `${label}: gone from the plate`);
+  check(await page.evaluate(() => { let n = 0; window.__game.cutting.board.traverse((o) => { if (o.isMesh && o.material.customProgramCacheKey?.() === 'filling') n++; }); return n; }) === 0, `${label}: nothing of it is left on the board`);
 }
 if (want('fit')) {
   // Any shells with any filling: none of it in front of a crust, none below what the piece stands on.
   console.log('filling against crusts and plate');
   const rows = await page.evaluate(() => {
-    const g = window.__game, rows = [], FL = ['custard', 'redbean', 'taro', 'chocolate'];
+    const g = window.__game, rows = [], FL = ['custard', 'redbean', 'taro', 'chocolate', 'bubbletea', 'oreo', 'cheesepotato', 'lobster'];
     let k = 0;
     for (const kind of ['whole', 'open']) for (const fill of [0.18, 0.3, 0.4, 0.5, 0.65, 0.9]) for (const ml of [15, 40, 90, 180, 300]) {
-      window.__dbg.spawnCake({ kind, flavor: FL[k++ % 4], baseFill: fill, lidFill: fill, fillingMl: ml });
+      window.__dbg.spawnCake({ kind, flavor: FL[(k++ * 3) % 8], baseFill: fill, lidFill: fill, fillingMl: ml });
       // Taken straight off again: only its shape matters here.
       const c = g.tray.pop(); c.moving = false; g.tweens.list.pop();
       c.group.position.set(0, 3, 0); c.group.quaternion.identity();

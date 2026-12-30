@@ -4,9 +4,10 @@
 //   pieces   an open shell with filling, a bare shell, filling alone, and two filled shells joined,
 //            each to the plate, the board and the knife
 //   thin     shells of a few millimetres, closed on filling and heaped far over their edge
+//   bought   the flavours from the shop: bought while playing, scooped, mixed, spilled, baked and cut
 //   joins    how a filled lid comes down, and a shell put down on loose filling
 import { chromium } from 'playwright';
-import { installMeasure, installTrack, worstJump } from './measure.mjs';
+import { BOUGHT, installMeasure, installTrack, worstJump } from './measure.mjs';
 
 const prefix = process.argv[2] ?? 'shots/play';
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
@@ -302,6 +303,50 @@ await part('thin', async () => {
     await waitFor((s) => s.cutting.stage === 'cut' && s.cutting.flow.sinceOpen >= 1.2, `${what} cut open`); await shot(`${what.replaceAll(' ', '-')}-cut`);
     await leaveBoard();
   }
+});
+
+await part('bought', async () => {
+  const tubs = () => page.evaluate(() => window.__game.pans.map((p) => p.visible));
+  check((await tubs()).filter(Boolean).length === 6, 'six tubs before anything is bought');
+  await page.evaluate((ids) => { const s = window.__game.store; s.earn(1000); for (const id of ids) s.buy(`flavor:${id}`, 100); }, BOUGHT);
+  await page.waitForTimeout(500);
+  check((await tubs()).every(Boolean), 'all ten tubs as soon as they are bought');
+  await page.keyboard.press('2');
+  for (const i of [4, 5, 6, 7, 8, 9, 10, 11]) await pourTo(i, 0.75);
+  await page.keyboard.press('Escape');
+  await far();
+  const heaps = {};
+  for (const [k, id] of BOUGHT.entries()) { await scoop(6 + k, 2); heaps[id] = await deposit(4 + k, id); check(Object.keys(heaps[id].flavors).join() === id && heaps[id].fillingMl > 40, `${id} arrives in the cup as itself (${JSON.stringify(heaps[id].flavors)})`); }
+  await scoop(6, 1, 60); await scoop(9, 1, 60);
+  const mixed = (await snap()).spoonFlavors; check(mixed.bubbletea > 1 && mixed.lobster > 1, `two new flavours on one spoon (${JSON.stringify(mixed)})`);
+  await deposit(3, 'two flavours in an empty cup');
+  // Held over the plate and overloaded, it sheds onto the metal and browns there.
+  await page.evaluate(() => { const g = window.__game; g.selectTool('fill'); g.spoon.stock('oreo', 230); });
+  { const p = await page.evaluate(() => { const h = window.__game.holes, a = h[0].pos, b = h[5].pos; return window.__game.worldScreen((a.x + b.x) / 2, 1.04, (a.z + b.z) / 2); }); await page.mouse.move(p.x, p.y, { steps: 6 }); }
+  await page.waitForTimeout(3500);
+  const spilt = (await snap()).holes.reduce((a, h) => a + h.spillMl, 0); console.log(`  shed over the plate: ${spilt.toFixed(0)} ml lie on it`);
+  check(spilt > 5, 'an overloaded spoon sheds a new flavour onto the plate');
+  await page.keyboard.press('Escape'); await near(); await shot('heaps');
+  await waitFor((s) => [8, 9, 10, 11].every((i) => s.holes[i].done >= 0.75), 'lids golden');
+  await page.keyboard.press('3');
+  for (const i of [4, 5, 6, 7]) { await click(await hole(i + 4)); await click(await hole(i)); await waitFor((s) => s.holes[i].lid && !s.holes[i].busy, `cake ${i} closed`); }
+  const closed = (await snap()).holes;
+  for (const [k, id] of BOUGHT.entries()) check(closed[4 + k].gap > 0 && Math.abs(closed[4 + k].fillingMl - heaps[id].fillingMl) < 25, `${id} stays between the shells (${heaps[id].fillingMl} → ${closed[4 + k].fillingMl} ml)`);
+  await waitFor((s) => [4, 5, 6, 7].every((i) => s.holes[i].done >= 1), 'bases golden'); await shot('closed');
+  for (const i of [4, 5, 6, 7]) await click(await hole(i));
+  await page.keyboard.press('Escape'); await waitFor((s) => s.tray === 4, 'four cakes on the plate'); await page.waitForTimeout(900);
+  await page.evaluate(() => { const r = window.__dbg.rig; r.goal = { ...r.home }; }); await page.waitForTimeout(1500);
+  for (let n = 0; n < 4; n++) {
+    await page.evaluate(() => window.__game.cutting.take(window.__game.tray[0])); await waitFor((s) => s.cutting.stage === 'whole', 'cake on the board'); await page.waitForTimeout(1300);
+    await page.keyboard.press('4'); await waitFor((s) => s.cutting.knife === 'held', 'knife in hand');
+    const c = await page.evaluate(() => window.__game.cutting.cakeScreen()); await page.mouse.move(c.x, c.y, { steps: 8 }); await page.waitForTimeout(400); await page.mouse.down(); await page.mouse.up();
+    await waitFor((s) => s.cutting.stage === 'cut' && s.cutting.flow.sinceOpen >= 2.5, 'cut open');
+    const { flavor } = (await snap()).cutting.cake; check(flavor === BOUGHT[n], `the ${n + 1}. cake holds ${flavor}`); await shot(`cut-${flavor}`);
+    await leaveBoard();
+  }
+  await page.goto(url); await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
+  check((await tubs()).every(Boolean), 'the tubs are still there after a reload');
+  await page.evaluate(() => localStorage.clear());
 });
 
 await part('joins', async () => {

@@ -53,10 +53,18 @@ export class StationRig extends CameraRig {
     if (this.framed) this.reset();
   }
 
+  // The view from `v.el`, or from lower down where the awning is in the way of standing far enough back.
   _frame(v) {
     this.framed = v;
+    for (let el = v.el; !this._fit(v, el * DEG) && el > EL_LOW / DEG + 3; el -= 3);
+    this.goal = { ...this.focusHome };
+    // The short way round, however often the view has been turned.
+    this.cur.az -= 2 * Math.PI * Math.round(this.cur.az / (2 * Math.PI));
+  }
+  _under(el) { return (this.ceiling - this.focusTarget.y) / Math.sin(el); }
+  _fit(v, el) {
     const free = this.stage.getBoundingClientRect(), W = window.innerWidth, H = window.innerHeight;
-    const cam = this._cam, el = v.el * DEG, s = Math.sin(el), c = Math.cos(el), to = v.at.clone(), p = new THREE.Vector3();
+    const cam = this._cam, s = Math.sin(el), c = Math.cos(el), to = v.at.clone(), p = new THREE.Vector3();
     cam.fov = this.camera.fov; cam.aspect = this.camera.aspect; cam.updateProjectionMatrix();
     let dist = 1;
     for (let n = 0; n < 16; n++) {
@@ -75,9 +83,7 @@ export class StationRig extends CameraRig {
     }
     this.focusTarget = to;
     this.focusHome = { az: 0, el, dist };
-    this.goal = { ...this.focusHome };
-    // The short way round, however often the view has been turned.
-    this.cur.az -= 2 * Math.PI * Math.round(this.cur.az / (2 * Math.PI));
+    return dist < this._under(el);
   }
 
   _clamp() {
@@ -85,8 +91,7 @@ export class StationRig extends CameraRig {
     const g = this.goal, h = this.focusHome;
     if (!h) return;
     g.el = Math.max(g.el, EL_LOW);
-    const under = (this.ceiling - this.focusTarget.y) / Math.sin(g.el);
-    g.dist = THREE.MathUtils.clamp(g.dist, h.dist * 0.5, Math.max(h.dist * 0.5, Math.min(h.dist * 1.6, under)));
+    g.dist = THREE.MathUtils.clamp(g.dist, h.dist * 0.5, Math.max(h.dist * 0.5, Math.min(h.dist * 1.6, this._under(g.el))));
   }
 
   update(dt) {

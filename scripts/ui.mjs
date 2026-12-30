@@ -68,6 +68,11 @@ await expectCursor('grill plate, no tool', await at(...spots.plate), 'default');
 await expectCursor('street', { x: 40, y: 300 }, 'default');
 for (const t of ['oil', 'batter', 'pick']) await expectCursor(`${t} on the counter`, await at(...spots[t]), 'grab');
 for (let i = 0; i < 6; i++) await expectCursor(`filling pan ${i}`, await at(spots.pans[i][0], spots.pans[i][1] - 0.02, spots.pans[i][2]), 'grab');
+// The tubs for flavours nobody has bought are not there: not drawn, not clicked, not in the way of
+// anything that falls.
+const hidden = (await G(() => window.__game.pans.map((p, i) => [p.visible, i]))).filter(([v]) => !v).map(([, i]) => i);
+ok(hidden.length === 4 && await G(() => !window.__dbg.scene.getObjectByName('more-tubs').visible), `the four tubs of the shop are away (${hidden})`);
+for (const i of hidden) await expectCursor(`where tub ${i} would be`, await at(spots.pans[i][0], spots.pans[i][1] - 0.02, spots.pans[i][2]), 'default');
 await expectCursor('gap between counter and street', { x: 1400, y: 40 }, 'default');
 console.log('cursor', JSON.stringify(seen));
 
@@ -216,6 +221,28 @@ await G(() => { window.__game.cutting.clear(); window.__game.clearTray(); }); aw
   ok(/\[C\].*\[X\]/.test((await bar()).text), 'after the C prompt');
   await page.keyboard.press('x'); await page.waitForTimeout(500);
   ok(await G(() => window.__game.holes.every((h) => !h.filling && !h.spill)) && !/清理鐵板/.test((await bar()).text), 'X clears it and the prompt goes');
+}
+// ---- buying a filling while playing ----
+{
+  const [tub, other] = [hidden[1], hidden[2]], drop = (i) => G((i) => {
+    const g = window.__game, T = window.__dbg.THREE, o = g.pans[i].position; g.spoon.stock('chocolate', 12); const parts = g.spoon.take(); g.spoon.empty();
+    for (const p of parts) g._fall(p, new T.Vector3(o.x, 1.05, o.z), new T.Vector3()); return g.drops.count;
+  }, i), lie = () => G(() => window.__game.drops.items.filter((d) => d.down >= 0).map((d) => +d.y.toFixed(3)));
+  await G(() => { window.__game.drops.items.length = 0; });
+  await drop(tub); await page.waitForTimeout(900);
+  let y = await lie(); console.log(`filling dropped where a tub is missing lies at ${y}`);
+  ok(y.length > 0 && y.every((v) => v < 0.83), `it falls to the worktop (${y})`);
+  await G(() => { window.__game.drops.items.length = 0; });
+  await G((i) => { const g = window.__game, id = g.pans[i].userData.scoop.flavor; g.store.earn(500); g.store.buy(`flavor:${id}`, 100); }, tub);
+  await page.waitForTimeout(500);
+  await expectCursor('the tub just bought', await at(spots.pans[tub][0], spots.pans[tub][1] - 0.02, spots.pans[tub][2]), 'grab');
+  await expectCursor('a well with a lid on', await at(spots.pans[other][0], spots.pans[other][1], spots.pans[other][2]), 'default');
+  await drop(other); await page.waitForTimeout(900);
+  y = await lie(); ok(y.length > 0 && y.every((v) => v > 0.89 && v < 0.93), `filling comes to rest on the lid (${y})`);
+  await page.screenshot({ path: `${prefix}-one-bought.png` });
+  await click(await at(spots.pans[tub][0], spots.pans[tub][1] - 0.02, spots.pans[tub][2])); await page.waitForTimeout(600);
+  ok(await G((i) => window.__game.mode === 'scoop' && window.__game.pan === i, tub), 'a click opens it');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(500);
 }
 for (const [k, v] of Object.entries(states)) console.log(`prompt(${k}): ${v}`);
 

@@ -1,9 +1,10 @@
 // Drives the filling spoon with real mouse input and checks it against the stall: strokes in
 // several directions, the pan corners, several camera angles, and the carry back to the grill.
+// All ten tubs are out; ROWS=6 leaves the ones that have to be bought away.
 // Every pose is ray-tested against the actual scene meshes for interpenetration. The `enter` part
 // follows, frame by frame, how filling gets onto the spoon.
 import { chromium } from 'playwright';
-import { installEnter } from './measure.mjs';
+import { installEnter, withTubs } from './measure.mjs';
 import { SPOON } from '../src/tools.js';
 
 const prefix = process.argv[2] ?? 'shots/scoop';
@@ -15,6 +16,7 @@ page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text().slice
 page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
 // Other people's saves must not reload the page half way through a run.
 await page.route('**/@vite/client', (r) => r.fulfill({ contentType: 'application/javascript', body: 'export const createHotContext = () => ({ accept() {}, dispose() {}, prune() {}, on() {}, off() {}, invalidate() {}, send() {} }); export const updateStyle = () => {}; export const removeStyle = () => {}; export const injectQuery = (u) => u;' }));
+if (process.env.ROWS !== '6') await withTubs(page);
 await page.goto(url);
 await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
 await page.waitForTimeout(2000);
@@ -184,6 +186,26 @@ await run('angles', async () => {
   }
 });
 
+// The column beside the grill, with the gas hose and the grill's handle close by: hovering, digging
+// and sweeping round the walls of every tub, from all sides.
+await run('column', async () => {
+  const cams = [['front', 0, 60, 0.4], ['left', -1.4, 35, 0.42], ['right', 1.4, 40, 0.42], ['back', 3.0, 45, 0.45], ['top', 0.5, 88, 0.42], ['low', -0.6, 14, 0.45]];
+  for (const pan of [6, 7, 8, 9]) for (const [cam, az, el, dist] of cams) {
+    const name = await G((i) => window.__game.pans[i].userData.scoop.flavor, pan);
+    await enter(pan);
+    await view(az, el, dist); await wait(900);
+    for (const [label, sx, sz] of [['far-right', 1, -1], ['near-right', 1, 1], ['near-left', -1, 1], ['far-left', -1, -1]]) {
+      const a = await panPt(pan, sx * 0.045, sz * 0.082), b = await panPt(pan, sx * 0.075, sz * 0.082);
+      await page.mouse.move(a.x, a.y, { steps: 6 }); await wait(250);
+      await page.mouse.down(); await wait(100); await page.mouse.move(b.x, b.y, { steps: 8 }); await wait(100);
+      if (label === 'near-right') await shot(`column-${name}-${cam}`);
+      await page.mouse.up(); await G(() => { window.__game.leave = 0; window.__game.spoon.empty(); }); await wait(200);
+    }
+    console.log(name, cam, JSON.stringify(await pose()));
+    bad += await clips(`${name} ${cam}`); await leave();
+  }
+});
+
 // Centre and the four corners, mid-stroke, each seen from four sides of the pan.
 await run('grid', async () => {
   const cams = [['front', 0, 55, 0.42], ['left', -1.4, 35, 0.42], ['right', 1.3, 30, 0.45], ['low-back', 2.6, 18, 0.45]];
@@ -274,7 +296,7 @@ await run('over', async () => {
 await run('enter', async () => {
   await G(() => { window.__clipOn = false; window.__clipLog = []; });
   await installEnter(page, SPOON);
-  const FL = ['redbean', 'custard', 'taro', 'peanut', 'radish', 'chocolate'];
+  const FL = await G(() => window.__game.pans.map((p) => p.userData.scoop.flavor));
   // Waits for frames that were really drawn: how many fit into a given time varies a lot.
   const drawn = (n) => G((n) => new Promise((done) => { const f = () => (n-- > 0 ? requestAnimationFrame(f) : done()); f(); }), n);
   const go = async (pan, pts, steps, frames = 0) => { for (const [x, z] of pts) { const p = await panPt(pan, x, z); await page.mouse.move(p.x, p.y, { steps }); if (frames) await drawn(frames); } };
@@ -287,7 +309,8 @@ await run('enter', async () => {
     'round the walls': [[-0.03, 0.025], [[0.08, -0.09], [0.08, 0.09], [-0.08, 0.09], [-0.08, -0.09], [0.08, -0.09]], 14],
   };
   // Which strokes each flavour gets; between them every flavour is dragged slowly at least once.
-  const PLAN = [['redbean', 'sideways', 'reversal'], ['custard', 'sideways', 'circles', 'press', 'very fast'], ['taro', 'sideways', 'corner', 'round the walls'], ['peanut', 'sideways', 'dab', 'wall'], ['radish', 'sideways', 'forward', 'fast'], ['chocolate', 'sideways', 'backward']];
+  const PLAN = [['redbean', 'sideways', 'reversal'], ['custard', 'sideways', 'circles', 'press', 'very fast'], ['taro', 'sideways', 'corner', 'round the walls'], ['peanut', 'sideways', 'dab', 'wall'], ['radish', 'sideways', 'forward', 'fast'], ['chocolate', 'sideways', 'backward'],
+    ['bubbletea', 'sideways', 'circles', 'very fast'], ['oreo', 'sideways', 'corner', 'fast'], ['cheesepotato', 'sideways', 'forward', 'round the walls'], ['lobster', 'sideways', 'reversal', 'wall']].filter(([f]) => process.env.ROWS !== '6' || FL.indexOf(f) < 6);
   const judge = (what, r) => {
     console.log(`  ${what.padEnd(26)} ${String(r.frames).padStart(3)} frames  ${String(r.ml).padStart(6)} ml  peak ${r.top} mm at ${r.topMl} ml, ${r.over} over  up ${r.up} m/s  in the air ${r.air}  born ${r.born} mm above the tub  unaccounted ${r.extra} ml  into the walls ${r.into} mm  lead ${r.lead}`);
     const bad1 = [[r.frames > 5, 'enough frames'], [r.over <= 0, `the pile stands no higher than ${r.topMl} ml can (${r.over} mm over)`], [r.up < 0.25, `nothing climbs by itself (${r.up} m/s)`], [r.air === 0, `nothing hangs in the air (${r.air})`], [r.born < 2, `filling starts inside the tub (${r.born} mm above it)`], [r.extra < 0.5, `it comes out of the tub (${r.extra} ml more than was dug)`], [r.into < 0.05, `it stays inside the tub's walls (${r.into} mm into them)`]];

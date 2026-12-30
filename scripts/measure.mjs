@@ -1,6 +1,10 @@
 // Geometry checks shared by the scripts: does filling stay inside the crusts and above whatever
 // a piece stands on, does what moves move smoothly, and does filling that comes onto the spoon
 // or into a cup behave like something with weight. Millimetres, millilitres, metres per second.
+
+// Everything in the shop that can be scooped, and a page or context that starts with it bought.
+export const BOUGHT = ['bubbletea', 'oreo', 'cheesepotato', 'lobster'];
+export const withTubs = (target) => target.addInitScript((ids) => { localStorage.setItem('wheel-cake', JSON.stringify({ v: 1, coins: 0, owned: ids.map((id) => `flavor:${id}`), paint: {} })); }, BOUGHT);
 export const installMeasure = (page) => page.evaluate(() => {
   const g = window.__game, T = window.__dbg.THREE, rc = new T.Raycaster(), v = new T.Vector3(), down = new T.Vector3(0, -1, 0), up = new T.Vector3(0, 1, 0), at = new T.Vector3();
   const r = (x, n = 1) => +x.toFixed(n);

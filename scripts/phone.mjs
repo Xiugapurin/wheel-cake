@@ -7,6 +7,7 @@ const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
 const prefix = process.argv[2] ?? 'shots/phone';
 const parts = (process.env.ONLY ?? 'shapes,upright,sideways').split(',');
 const LIFT = 62;
+const BUY = ['bubbletea', 'oreo', 'cheesepotato', 'lobster'];
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const errors = [];
 let checks = 0;
@@ -65,16 +66,17 @@ if (parts.includes('shapes')) {
   ok(P.loaded < 10e6, 'under 10 MB to download');
   ok(await G(() => window.__game.sound.ctx?.state === 'running'), 'the start button turns the sound on');
   await G(() => { for (let k = 0; k < 3; k++) window.__dbg.spawnCake({ fillingMl: 40 }); });
-  for (const [w, h] of [[320, 454], [360, 560], [390, 664], [390, 844], [430, 932], [568, 232], [667, 331], [740, 320], [844, 340], [932, 430], [820, 1180], [1180, 820]]) {
+  for (const bought of [false, true]) for (const [w, h] of [[320, 454], [360, 560], [390, 664], [390, 844], [430, 932], [568, 232], [667, 331], [740, 320], [844, 340], [932, 430], [820, 1180], [1180, 820]]) {
     await page.setViewportSize({ width: w, height: h });
     await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [w, h]);
+    if (bought) await G((ids) => { const s = window.__game.store; s.earn(1000); for (const id of ids) s.buy(`flavor:${id}`, 100); }, BUY);
     const seen = [];
-    for (const view of ['tubs', 'grill', 'plate', 'board', 'scoop']) {
+    for (const view of bought ? ['tubs', 'scoop'] : ['tubs', 'grill', 'plate', 'board', 'scoop']) {
       await G((v) => {
         const g = window.__game;
         if (g.cutting.viewing) g.cutting.leave();
         if (g.mode === 'scoop') g._exitScoop(true);
-        if (v === 'board') { g.cutting.take(g.tray[0]); } else if (v === 'scoop') { g.cutting.clear(); g._enterScoop(4); } else g.touch.show(v);
+        if (v === 'board') { g.cutting.take(g.tray[0]); } else if (v === 'scoop') { g.cutting.clear(); g._enterScoop(g.pans[8].visible ? 8 : 4); } else g.touch.show(v);
       }, view);
       await P.settle(); await P.rest(0.9);
       const r = await G(() => {
@@ -89,7 +91,8 @@ if (parts.includes('shapes')) {
           buttons: [...document.querySelectorAll('#hud button')].filter((b) => b.offsetParent).map(rect), badge: badge.classList.contains('on') ? rect(badge) : null,
         };
       });
-      const label = `${view} on ${w}x${h}`;
+      const label = `${view}${bought ? ' with every flavour' : ''} on ${w}x${h}`;
+      if (view === 'tubs') ok(await G(() => { const g = window.__game, f = window.__dbg.rig.framed, P = g.pans.filter((p) => p.visible).map((p) => p.position.x); return P.length === (g.store.owned.size ? 10 : 6) && Math.abs(Math.min(...P) - 0.079 - (f.at.x - f.w / 2)) < 1e-6 && Math.abs(Math.max(...P) + 0.079 - (f.at.x + f.w / 2)) < 1e-6; }), `${label}: frames the tubs there are`);
       ok(r.out < 1.5 && r.fill > 0.7, `${label}: fits the free part of the screen (${r.out.toFixed(1)} px over, fills ${(r.fill * 100).toFixed(0)} %)`);
       ok(r.y < r.ceiling, `${label}: the camera is under the awning (${r.y.toFixed(2)} m)`);
       ok(!r.turned, `${label}: the view is at rest`);
@@ -98,9 +101,9 @@ if (parts.includes('shapes')) {
       for (let i = 0; i < all.length; i++) for (let j = 0; j < i; j++) { const a = all[i], b = all[j]; ok(Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) < 1 || Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0) < 1, `${label}: ${a.t} and ${b.t} do not overlap`); }
       if (r.badge) ok(r.badge.x0 >= 0 && r.badge.x1 <= w, `${label}: the line at the top fits (${JSON.stringify(r.badge)})`);
       seen.push(`${view} ${(r.fill * 100).toFixed(0)}%`);
-      if (process.env.SHOTS) await page.screenshot({ path: `${prefix}-${w}x${h}-${view}.png` });
+      if (process.env.SHOTS) await page.screenshot({ path: `${prefix}-${w}x${h}-${view}${bought ? '-bought' : ''}.png` });
     }
-    console.log(`${w}x${h}: ${seen.join('  ')}`);
+    console.log(`${w}x${h}${bought ? ', everything bought' : ''}: ${seen.join('  ')}`);
   }
   await P.ctx.close();
 }
@@ -184,6 +187,10 @@ for (const [name, w, h] of [['upright', 390, 664], ['sideways', 844, 340]]) {
   await drag(line(a, z, 14), 700);
   await P.until(() => window.__game.snapshot().holes[11].fillingMl > 5); await rest(0.8);
   ok(true, `${name}: letting go of a dragged spoon empties it where it is`);
+  // A flavour bought while looking at the tubs is there at once, and works like the others.
+  await press('餡料'); await G(() => { const s = window.__game.store; s.earn(500); s.buy('flavor:lobster', 320); }); await P.settle(); await shot('bought');
+  await scoop(9); ok(Object.keys((await snap()).spoonFlavors).join() === 'lobster', `${name}: a flavour just bought can be scooped`);
+  await tap(await cup(11)); await P.until(() => window.__game.snapshot().holes[11].flavors.lobster > 5); await rest(0.6);
   await press('清理'); await rest(0.5);
   ok((await snap()).holes[11].fillingMl === 0, `${name}: loose filling can be cleared`);
 }
