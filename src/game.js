@@ -35,6 +35,7 @@ export class Game {
     }));
     this.tool = null;
     this.touch = null;               // the Touch layer on a phone or tablet
+    this.away = false;               // the camera is showing the shop's goods; the pointer means nothing here
     this.mode = 'grill';
     this.pan = -1;
     this.held = null;
@@ -229,7 +230,7 @@ export class Game {
   // name, or nothing when the pointer is not over anything of its.
   addHoverProbe(fn) { this.hoverProbes.push(fn); }
   _hoverCursor() {
-    if (!this.pointerSeen) return null;
+    if (!this.pointerSeen || this.away) return null;
     this.ray.setFromCamera(this.ndc, this.camera);
     for (const fn of this.hoverProbes) { const c = fn(this.ray, this); if (c) return c === true ? 'grab' : c; }
     if (this.tool) return null;
@@ -705,6 +706,7 @@ export class Game {
 
   // ---------- frame ----------
   _updateCursor() {
+    if (this.away) return;
     this.ray.setFromCamera(this.ndc, this.camera);
     const hit = this.ray.ray.intersectPlane(this.plane, new THREE.Vector3());
     if (hit) {
@@ -762,6 +764,7 @@ export class Game {
   }
 
   _scoopFrame() {
+    if (this.away) return;
     const root = this.pans[this.pan], o = root.getWorldPosition(new THREE.Vector3());
     this.ray.setFromCamera(this.ndc, this.camera);
     const hit = this.ray.ray.intersectPlane(new THREE.Plane(UP, -(o.y - 0.02)), new THREE.Vector3());

@@ -51,6 +51,7 @@ export function coat(part, material, { edge, world = false, gloss = 0.24 }) {
         }`);
   };
   material.customProgramCacheKey = () => `coat-${part}`;
+  material.userData.paint = part;
   parts[part] = (c) => { u.uCoatOn.value = c ? 1 : 0; if (c) u.uCoat.value.set(c.hex); };
   return material;
 }
@@ -71,6 +72,7 @@ export function dye(part, material) {
       .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance *= max(vec3(0.0), uDye * texture2D(emissiveMap, vEmissiveMapUv).rgb);');
   };
   material.customProgramCacheKey = () => 'dye';
+  material.userData.paint = part;
   const from = PAINT_PARTS.find((p) => p.part === part).original, was = threads(from.hex, CREAM, from.thin).invert();
   parts[part] = (c) => { if (c) dyed.value.copy(threads(c.hex, CREAM, c.thin)).multiply(was); else dyed.value.identity(); };
   return material;

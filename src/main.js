@@ -26,6 +26,7 @@ import { jobStats, runThrough } from './core/jobs.js';
 import { skinStats } from './filling/pile.js';
 import { Store } from './shop/store.js';
 import { followPaint } from './shop/paint.js';
+import { Shop } from './shop/panel.js';
 
 const canvas = document.getElementById('c');
 const params = new URLSearchParams(location.search);
@@ -177,6 +178,7 @@ const store = new Store();
 followPaint(store);
 const game = new Game({ M, scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting, store });
 if (fingers) game.touch = new Touch(game, hud);
+game.shop = new Shop({ game, store, renderer, parent: hud?.el });
 
 // Trade resolution for frame rate: step the pixel ratio down when frames run long
 // and back up when there is headroom.
