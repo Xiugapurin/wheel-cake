@@ -64,11 +64,11 @@ export const SPICE_LOOK = {
     ],
   },
   pepper: {
-    throw: 2, scatter: 0.003, most: 130, rate: 62,
+    throw: 3, scatter: 0.003, most: 130, rate: 62,
     shapes: [
-      { share: 0.55, size: [0.6, 1.25], tints: lin(['#120d0a', '#1d1510', '#0c0a09', '#2b2018']), shape: crumb(1.12, 1, 5, 0.9) },
-      { share: 0.36, size: [0.5, 1.1], tints: lin(['#17110d', '#241a13']), shape: crumb(0.9, 0.7, 4, 2.2) },
-      { share: 0.09, size: [0.5, 0.9], tints: lin(['#7d6748', '#5e4a33']), shape: crumb(0.75, 0.5, 4, 1.6) },
+      { share: 0.55, size: [0.7, 1.45], tints: lin(['#120d0a', '#1d1510', '#0c0a09', '#2b2018']), shape: crumb(1.12, 1, 5, 0.9) },
+      { share: 0.36, size: [0.6, 1.25], tints: lin(['#17110d', '#241a13']), shape: crumb(0.9, 0.7, 4, 2.2) },
+      { share: 0.09, size: [0.6, 1.05], tints: lin(['#7d6748', '#5e4a33']), shape: crumb(0.75, 0.5, 4, 1.6) },
     ],
   },
   sesame: {
