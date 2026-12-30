@@ -187,10 +187,10 @@ await run('angles', async () => {
 });
 
 // The column beside the grill, with the gas hose and the grill's handle close by: hovering, digging
-// and sweeping round the walls of every tub, from all sides.
+// and along the walls of every tub; neighbours take turns with the six directions it is seen from.
 await run('column', async () => {
   const cams = [['front', 0, 60, 0.4], ['left', -1.4, 35, 0.42], ['right', 1.4, 40, 0.42], ['back', 3.0, 45, 0.45], ['top', 0.5, 88, 0.42], ['low', -0.6, 14, 0.45]];
-  for (const pan of [6, 7, 8, 9]) for (const [cam, az, el, dist] of cams) {
+  for (const pan of [6, 7, 8, 9]) for (const [cam, az, el, dist] of cams.filter((_, i) => i % 2 === pan % 2)) {
     const name = await G((i) => window.__game.pans[i].userData.scoop.flavor, pan);
     await enter(pan);
     await view(az, el, dist); await wait(900);
