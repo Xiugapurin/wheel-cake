@@ -471,7 +471,8 @@ export function buildCart(ctx) {
     root.userData.scoop = { fill, chunks, hx, hz, nx: 60, nz: 66, level, dug: false, flavor: f.id, tight: !!f.buy };
 
     const tag = new THREE.Group(); tag.name = 'tag';
-    tag.position.set((i % 2 ? 1 : -1) * 0.036, 0, -P.d / 2 + 0.005);
+    // In the single column a tag stands right in front of the next tub, whose middle has to stay clear for a click.
+    tag.position.set((i % 2 ? 1 : -1) * (f.buy ? 0.056 : 0.036), 0, -P.d / 2 + 0.005);
     const tex = tagTexture(f.name);
     const face = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.55 });
     const card = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.033, 0.0012), [mats.card, mats.card, mats.card, mats.card, face, face]);
