@@ -472,7 +472,7 @@ export function buildCanopy(ctx) {
     m.color.set(0xffffff);
     // stands in for lamp light soaking through the thin PVC weave
     m.emissive = new THREE.Color(0xffb27a); m.emissiveMap = map; m.emissiveIntensity = 0.16;
-    return dye('awning', m);
+    return dye('awning', m, { grade: `(p.x - ${XO[0].toFixed(4)}) / ${(XO[1] - XO[0]).toFixed(4)}`, cross: 'p.z - p.y' });
   };
   const roofTex = roofTexture();
   const roof = new THREE.Mesh(roofGeo, clothMat(roofTex, 90, 58));

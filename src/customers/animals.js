@@ -108,11 +108,19 @@ export function* buildAnimal(id) {
   const N = S.nose, K = S.mouth, cat = K.kind === 'cat', thick = 0.0028;
   if (N) for (const s of N.pair ? [-1, 1] : [1]) add(skull, 'gloss', tint(ball([...N.r, N.deep ?? N.r[1] * 0.75]), N.color), facing(onFace(s * N.at[0], N.at[1], N.r[1] * 0.25 * (N.deep ? 0 : 1))));
   if (K.kind === 'beak') {
-    const B = S.beak, at = facing({ ...onFace(0, B.y), n: new THREE.Vector3(0, 0.1, 1).normalize() }), put = (g, r, color, p, rot = 0) => add(g, 'cloth', tint(ball(r), color), at.clone().multiply(place(p, [rot, 0, 0])));
-    put(skull, [0.034, 0.0165, 0.036], B.color, [0, 0.003, 0], 0.12);
-    for (const m of ['wait', 'normal', 'upset']) put(face.mouths[m], [0.027, 0.0095, 0.027], B.dark, [0, -0.0125, -0.001]);
-    put(face.mouths.happy, [0.027, 0.0085, 0.027], B.dark, [0, -0.034, -0.004], 0.5); put(face.mouths.happy, [0.025, 0.02, 0.016], '#4a0f0c', [0, -0.017, -0.004]); put(face.mouths.happy, [0.014, 0.007, 0.017], '#b8483e', [0, -0.0255, 0.004], 0.45);
-    for (const [m, rise] of [['wait', 0.007], ['normal', 0], ['upset', -0.013]]) for (const s of [-1, 1]) line(face.mouths[m], [0, 0.5, 1].map((t) => [s * (0.028 + t * 0.017), B.y - 0.011 + rise * t * t]), thick, ink);
+    const B = S.beak, at = facing({ ...onFace(0, B.y), n: new THREE.Vector3(0, 0.1, 1).normalize() });
+    // `curl` lifts the corners of a bill, or drops them when negative: a beak has no lips to smile with.
+    const put = (m, r, color, p, rot = 0, curl = 0) => {
+      const g = ball(r, 28, 16), P = g.attributes.position;
+      if (curl) { for (let i = 0; i < P.count; i++) P.setY(i, P.getY(i) + curl * (P.getX(i) / r[0]) ** 2); g.computeVertexNormals(); }
+      add(face.mouths[m], 'cloth', tint(g, color), at.clone().multiply(place(p, [rot, 0, 0])));
+    };
+    for (const [m, curl] of [['wait', 0.0075], ['normal', 0], ['upset', -0.0095]]) {
+      put(m, [0.034, 0.0165, 0.036], B.color, [0, 0.003 - curl * 0.3, 0], 0.12, curl);
+      put(m, [0.027, 0.0095, 0.027], B.dark, [0, -0.0125 - curl * 0.3, -0.001], 0, curl * 0.8);
+    }
+    put('happy', [0.034, 0.0165, 0.036], B.color, [0, 0.003, 0], 0.12, 0.004);
+    put('happy', [0.027, 0.0085, 0.027], B.dark, [0, -0.034, -0.004], 0.5, 0.004); put('happy', [0.025, 0.02, 0.016], '#4a0f0c', [0, -0.017, -0.004]); put('happy', [0.014, 0.007, 0.017], '#b8483e', [0, -0.0255, 0.004], 0.45);
   } else {
     const omega = (a) => T.map((t) => [t * K.w, K.y - Math.abs(Math.sin(t * Math.PI)) * a]), bow = (a, w = K.w) => T.map((t) => [t * w, K.y - (1 - t * t) * a + a * 0.4]);
     line(face.mouths.wait, cat ? omega(0.0095) : bow(K.kind === 'flat' ? 0.004 : 0.013), thick, ink);

@@ -27,6 +27,7 @@ import { skinStats } from './filling/pile.js';
 import { Store } from './shop/store.js';
 import { Service } from './service/index.js';
 import { followPaint } from './shop/paint.js';
+import { clock as paintClock } from './shop/finish.js';
 import { Shop } from './shop/panel.js';
 
 const canvas = document.getElementById('c');
@@ -304,7 +305,7 @@ function frame() {
   stall.update?.(dt, now, camera);
   if (rebake?.next().done) rebake = null;
   steam.update(dt, renderer);
-  lens.uniforms.uTime.value = now % 10;
+  lens.uniforms.uTime.value = now % 10; paintClock.value = now;
 
   const h = casterHash(scene), moved = Math.abs(h - casters) > 1e-7 || Number.isNaN(casters);
   casters = h;

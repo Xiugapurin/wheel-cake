@@ -72,7 +72,7 @@ if (parts.includes('buy')) {
   ok((await state()).coins === 70 && (await state()).paint.grill === 'red', 'going back and forth between owned colours is free');
   // Trying on a colour that is not bought ends with the page.
   await card('paint:grill:blue').locator('.pic').click();
-  const worn = () => G(() => { let c = null; window.__dbg.scene.traverse((o) => { if (o.material?.userData?.paint === 'grill') c = o.material; }); const u = {}; c.onBeforeCompile({ uniforms: u, vertexShader: '', fragmentShader: '' }); return u.uCoatOn.value ? u.uCoat.value.getHexString() : null; });
+  const worn = () => G(() => { let c = null; window.__dbg.scene.traverse((o) => { if (o.material?.userData?.paint === 'grill') c = o.material; }); const u = {}; c.onBeforeCompile({ uniforms: u, vertexShader: '', fragmentShader: '' }); return u.uCoatOn.value ? u.uTone.value[0].getHexString() : null; });
   const tried = await worn(); await page.keyboard.press('Escape'); const after = await worn();
   ok(tried !== after && (await state()).paint.grill === 'red' && !(await state()).open, 'a colour can be tried on, and comes off again');
   await P.settle();
@@ -141,28 +141,47 @@ if (parts.includes('colors')) {
   });
   // The glow round the bare lamp's highlights is the lens's and goes with them.
   await G(() => { for (const p of window.__dbg.composer.passes) if ('strength' in p) p.strength = 0; });
-  for (const { part, name, colors } of PAINT_PARTS) {
+  for (const { part, name, colors: every } of PAINT_PARTS) {
+    const colors = every.filter((c) => !c.retired);
+    ok(colors.filter((c) => c.kind).length > colors.filter((c) => !c.kind).length, `${name}: more finishes than plain colours`);
+    ok(await page.locator('#shop .item').count() === colors.length + 1, `${name}: nothing retired is for sale`);
     await page.locator('#shop .parts').getByRole('button', { name }).click(); await P.settle(); await P.rest(0.4);
     await G((part) => { window.__m = window.__mask(part); window.__a = window.__look(); }, part); await P.rest(0.3);
     await G(() => { window.__b = window.__look(); });
     const line = [], means = [];
+    await G(() => { window.__seen = []; });
     for (const c of colors) {
       const card = P.card(c.id).locator('.buy'); await card.scrollIntoViewIfNeeded(); await card.click(); await P.rest(0.5);
-      const r = await G(() => { const now = window.__look(), m = window.__m; return { n: m.in.length, in: window.__moved(window.__a, window.__b, now, window.__lit(window.__a, now, m.in), 9), out: window.__moved(window.__a, window.__b, now, m.out, 26), mean: window.__mean(now, m.in) }; });
+      const r = await G(() => { const now = window.__look(), m = window.__m; return { n: m.in.length, in: window.__moved(window.__a, window.__b, now, window.__lit(window.__a, now, m.in), 9), out: window.__moved(window.__a, window.__b, now, m.out, 26), mean: window.__mean(now, m.in), apart: window.__seen.map((was) => m.in.reduce((a, [x, y]) => { const i = (y * innerWidth + x) * 4; return a + Math.hypot(now[i] - was[i], now[i + 1] - was[i + 1], now[i + 2] - was[i + 2]) / m.in.length; }, 0)), kept: window.__seen.push(now) }; });
       await page.screenshot({ path: `${prefix}-${part}-${c.color}.png` });
       ok(r.n > 60, `${name} fills a good part of the picture (${r.n})`);
       // The cream stripes of the cloth stay cream.
       ok(r.in > (part === 'awning' ? 0.45 : 0.85), `${name} ${c.name}: it changes (${(r.in * 100).toFixed(0)} % of it)`);
       ok(r.out < 0.012, `${name} ${c.name}: nothing else does (${(r.out * 100).toFixed(2)} % of the rest)`);
-      for (const m of means) ok(Math.hypot(...m.map((v, k) => v - r.mean[k])) > 12, `${name} ${c.name} can be told from the others`);
-      means.push(r.mean); line.push(`${c.name} ${(r.in * 100).toFixed(0)}/${(r.out * 100).toFixed(2)}%`);
+      // Plain colours are compared by their average; a pattern may average out to any of them, so it is
+      // compared pixel by pixel.
+      means.forEach((m, i) => ok((c.kind || m.kind ? r.apart[i] : Math.hypot(...m.mean.map((v, k) => v - r.mean[k]))) > 12, `${name} ${c.name} can be told from ${m.name} (${r.apart[i].toFixed(1)})`));
+      means.push({ mean: r.mean, kind: c.kind, name: c.name });
+      if (c.kind === 'flow') {
+        await P.rest(3);
+        const drift = await G(() => { const now = window.__look(), was = window.__seen.at(-1); return window.__moved(was, was, now, window.__lit(was, now, window.__m.in), 9); });
+        ok(drift > 0.3, `${name} ${c.name}: its colours move by themselves (${(drift * 100).toFixed(0)} %)`);
+      }
+      line.push(`${c.name} ${(r.in * 100).toFixed(0)}/${(r.out * 100).toFixed(2)}%`);
     }
     console.log(`${name} (share of it / of the rest that changes): ${line.join('  ')}`);
   }
   await page.reload(); await P.ready();
-  ok(JSON.stringify((await P.state()).paint) === JSON.stringify(Object.fromEntries(PAINT_PARTS.map((p) => [p.part, p.colors.at(-1).color]))), 'all five colours are kept');
+  ok(JSON.stringify((await P.state()).paint) === JSON.stringify(Object.fromEntries(PAINT_PARTS.map((p) => [p.part, p.colors.filter((c) => !c.retired).at(-1).color]))), 'all five colours are kept');
   await P.shot('all-painted');
   await P.ctx.close();
+  // A look that has left the shop stays with whoever bought it.
+  const Q = await open({ save: { coins: 500, owned: ['paint:grill:mustard'], paint: { grill: 'mustard' } } });
+  await Q.page.keyboard.press('b'); await Q.settle();
+  ok(await Q.says('paint:grill:mustard') === '使用中' && await Q.card('paint:grill:green').count() === 0, 'a retired colour that was bought is still worn and listed, the others are not');
+  await Q.card('paint:grill:marble').locator('.buy').click(); await Q.card('paint:grill:mustard').locator('.buy').click();
+  ok((await Q.state()).paint.grill === 'mustard' && (await Q.state()).coins === 260, 'and can be put on again for nothing');
+  await Q.ctx.close();
 }
 
 // ---- spices ----
@@ -306,12 +325,12 @@ if (parts.includes('phone')) {
     const l = await page.locator('#shop .list').boundingBox(), sx = l.x + l.width / 2, sy = l.y + l.height - 30;
     await send('touchStart', [{ x: sx, y: sy }]); for (let n = 1; n <= 10; n++) { await send('touchMove', [{ x: sx, y: sy - n * 9 }]); await page.waitForTimeout(16); } await send('touchEnd', []); await P.rest(0.4);
     ok(await G(() => document.querySelector('#shop .list').scrollTop) > 30 && (await state()).coins === 400, `${name}: a finger scrolls the list and buys nothing`);
-    await card('paint:grill:mustard').locator('.buy').scrollIntoViewIfNeeded(); await card('paint:grill:mustard').locator('.buy').tap(); await P.rest(0.5); await P.shot(`${name}-colour`);
-    ok((await state()).paint.grill === 'mustard' && (await state()).coins === 300, `${name}: a tap buys a colour`);
+    await card('paint:grill:blue').locator('.buy').scrollIntoViewIfNeeded(); await card('paint:grill:blue').locator('.buy').tap(); await P.rest(0.5); await P.shot(`${name}-colour`);
+    ok((await state()).paint.grill === 'blue' && (await state()).coins === 280, `${name}: a tap buys a colour`);
     await page.locator('#shop .tabs').getByRole('button', { name: '佐料' }).tap(); await P.settle(); await fits('jars');
     for (const { id } of SPICES) { const b = card(id).locator('.buy'); await b.scrollIntoViewIfNeeded(); await b.tap(); }
     await P.rest(0.4); await P.shot(`${name}-jars`);
-    ok((await state()).coins === 40 && await G(() => window.__game.spices.owned.length) === 4, `${name}: and the jars`);
+    ok((await state()).coins === 20 && await G(() => window.__game.spices.owned.length) === 4, `${name}: and the jars`);
     await page.getByRole('button', { name: '關閉' }).tap(); await P.settle(); ok(!(await state()).open, `${name}: the shop closes`);
 
     await spawn(P, 8); await press('盤子'); await press('佐料');

@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { FLAVORS_FOR_SALE, SPICES, PAINT_PARTS, ORIGINAL } from './catalog.js';
 import { paintPart } from './paint.js';
-import { jarPicture, tubPicture, swatch } from './pictures.js';
+import { jarPicture, tubPicture, finishPicture, swatch } from './pictures.js';
 import { LAYOUT, tubsArea } from '../layout.js';
 import { FLAVORS, GRILL, flavorsOwned } from '../config.js';
 
 const DEG = Math.PI / 180;
 const COIN = '<svg class="coin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.500" fill="#c98f2c"/><circle cx="12" cy="11.300" r="9.600" fill="#f2c45a"/><circle cx="12" cy="11.300" r="7" fill="none" stroke="#c98f2c" stroke-width="1.300"/><path d="M12 7.800v7M9 11.300h6" stroke="#a8701c" stroke-width="1.700" stroke-linecap="round"/></svg>';
-const TABS = [['paint', '設備顏色'], ['flavor', '餡料'], ['spice', '佐料']];
+const TABS = [['paint', '設備外觀'], ['flavor', '餡料'], ['spice', '佐料']];
 const make = (tag, cls, parent, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (tag === 'button') el.type = 'button'; if (text) el.textContent = text; parent?.append(el); return el; };
 
 // What the camera shows while a page of the shop is open: the middle and size of a box, and the
@@ -111,8 +111,8 @@ export class Shop {
     const { store } = this;
     if (this.tab === 'paint') {
       const p = PAINT_PARTS.find((q) => q.part === this.part), now = store.paint[p.part] ?? ORIGINAL;
-      const own = [{ id: `${p.part}-${ORIGINAL}`, part: p.part, color: ORIGINAL, name: '原色', owned: true, ...p.original }, ...p.colors.map((c) => ({ ...c, owned: store.has(c.id) }))];
-      return own.map((c) => ({ ...c, used: c.color === now, picture: () => swatch(c, c.color === ORIGINAL && !c.thin) }));
+      const own = [{ id: `${p.part}-${ORIGINAL}`, part: p.part, color: ORIGINAL, name: '原色', owned: true, ...p.original }, ...p.colors.map((c) => ({ ...c, owned: store.has(c.id) })).filter((c) => c.owned || !c.retired)];
+      return own.map((c) => ({ ...c, used: c.color === now, picture: () => (c.kind ? finishPicture({ renderer: this.renderer, scene: this.game.scene }, c, p.original) : swatch(c, c.color === ORIGINAL && !c.thin)) }));
     }
     return this.tab === 'flavor'
       ? FLAVORS_FOR_SALE.map((f) => ({ ...f, owned: store.has(f.id), picture: () => tubPicture({ renderer: this.renderer, scene: this.game.scene }, this.game.pans[FLAVORS.findIndex((g) => g.id === f.flavor)]) }))

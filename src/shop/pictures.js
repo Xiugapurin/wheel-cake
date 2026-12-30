@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LAYOUT } from '../layout.js';
+import { coat, dye, wearLook } from './paint.js';
 
 // Little pictures of what is for sale.
 const SIZE = 168;
@@ -46,6 +47,31 @@ function canvas(draw) {
   cv.width = cv.height = SIZE;
   draw(cv.getContext('2d'));
   return cv;
+}
+
+// A piece of the finish itself, cut square and a little domed so that the light runs over it; cloth
+// is a piece of the striped roof.
+const EDGE = 0.034;
+let pieces = null;
+function piece(cloth, original) {
+  pieces ??= {};
+  const key = cloth ? 'sample-cloth' : 'sample';
+  if (pieces[key]) return pieces[key];
+  const g = new THREE.PlaneGeometry(2 * EDGE, 2 * EDGE, 24, 24), P = g.attributes.position;
+  if (!cloth) for (let i = 0; i < P.count; i++) P.setZ(i, -0.35 * (P.getX(i) ** 2 + P.getY(i) ** 2) / EDGE);
+  g.computeVertexNormals();
+  const across = `(p.x + p.y * 0.6) / ${(3.2 * EDGE).toFixed(4)} + 0.5`;
+  if (!cloth) return (pieces[key] = new THREE.Mesh(g, coat(key, new THREE.MeshStandardMaterial({ color: 0xd9dadb, metalness: 0.8, roughness: 0.35 }), { edge: 'return 0.02;', grade: across })));
+  const map = new THREE.CanvasTexture(canvas((c) => { const w = SIZE / 32; [[original.hex, 0, 12], ['#ece7dc', 12, 4], [original.thin, 16, 4], ['#ece7dc', 20, 12]].forEach(([k, x, n]) => { c.fillStyle = k; c.fillRect(x * w, 0, n * w, SIZE); }); }));
+  map.colorSpace = THREE.SRGBColorSpace;
+  return (pieces[key] = new THREE.Mesh(g, dye('awning', new THREE.MeshStandardMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.1, roughness: 0.6 }), { grade: across, cross: 'p.y * 6.0', key })));
+}
+export function finishPicture(stage, look, original) {
+  const cloth = !!original.thin, mesh = piece(cloth, original);
+  wearLook(cloth ? 'sample-cloth' : 'sample', look);
+  const el = photo(stage, mesh, 2 * Math.atan(EDGE * 0.93 / 0.3) * 180 / Math.PI, [0, 0, 0.3], [0, 0, 0], 0.55);
+  el.className = 'swatch';
+  return el;
 }
 
 // A dab of paint, or a strip of the cloth.

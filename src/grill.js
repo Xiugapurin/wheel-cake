@@ -201,7 +201,7 @@ export function buildGrill(M) {
   const [ox, oy, oz] = GRILL.center, F = (v) => v.toFixed(5);
   // Second smallest distance to the walls of the body, painted on the outside only. The rolled rim under the plate and the
   // pressed rims of the ports stay bare: enamel would crack off them.
-  coat('grill', steel, { world: true, edge: /* glsl */`
+  coat('grill', steel, { world: true, grade: `(p.x - ${F(ox)}) / ${F(bodyW)} + 0.5`, edge: /* glsl */`
     p -= vec3(${F(ox)}, ${F(oy - slab)}, ${F(oz)});
     float front = ${F(zf)} + ${F(slopeOut)} * clamp((-p.y - ${F(band)}) / ${F(slopeH)}, 0.0, 1.0) - p.z;
     if (p.y > -0.0042 || (front < -0.0003 && p.y > -${F(band)})) return -1.0;

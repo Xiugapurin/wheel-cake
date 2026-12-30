@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { LAYOUT } from '../layout.js';
+import { LAYOUT, tubsArea } from '../layout.js';
 import { FLAVORS } from '../config.js';
 import { worldUV, canvasTex } from '../core/materials.js';
 import { makeFbm, mulberry32 } from '../core/noise.js';
@@ -332,9 +332,9 @@ export function buildCart(ctx) {
   mats.tread.color.set(0x74777a);
   mats.kraftDark.color.set(0xb09c7c);
   mats.wire.roughness = 0.22;
-  const top = (LAYOUT.pans.rimY - 0.0012).toFixed(4), lampY = LAYOUT.lamp.pos[1];
-  mats.rack = coat('rack', mats.sheet.clone(), { gloss: 0.42, edge: `return p.y > ${top} - 0.0003 ? 0.02 : min(${top} - p.y, p.y - ${C.y.toFixed(3)} + 0.0005);` });
-  mats.shade = coat('lamp', mats.dome.clone(), { gloss: 0.26, edge: `return min(p.y - ${(lampY - 0.0565).toFixed(4)}, ${(lampY + 0.0515).toFixed(4)} - p.y);` });
+  const top = (LAYOUT.pans.rimY - 0.0012).toFixed(4), lampY = LAYOUT.lamp.pos[1], tubs = tubsArea([]);
+  mats.rack = coat('rack', mats.sheet.clone(), { gloss: 0.42, world: true, grade: `(p.z - ${(tubs.z - tubs.d / 2).toFixed(4)}) / ${tubs.d.toFixed(4)}`, edge: `return p.y > ${top} - 0.0003 ? 0.02 : min(${top} - p.y, p.y - ${C.y.toFixed(3)} + 0.0005);` });
+  mats.shade = coat('lamp', mats.dome.clone(), { gloss: 0.26, grade: `(${(lampY + 0.0515).toFixed(4)} - p.y) / 0.108`, edge: `return min(p.y - ${(lampY - 0.0565).toFixed(4)}, ${(lampY + 0.0515).toFixed(4)} - p.y);` });
 
   // ---------- worktop ----------
   const yTop = C.y;
