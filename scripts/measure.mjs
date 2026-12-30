@@ -79,15 +79,25 @@ export const installEnter = (page, S) => page.evaluate((S) => {
       const update = g.update.bind(g), last = new Map(), v = new T.Vector3(), at = new T.Vector3();
       let t0 = g.time, c0 = null, first = true;
       const go = { x: 0, z: 0 };
+      // Where each new portion came in. The bowl takes it along for the rest of that frame, over
+      // ground that may lie lower, so at the end of a long frame that can no longer be told.
+      const rig = g.spoonRig, load0 = g.spoon, came0 = new Map(), step = {};
+      rig._look = (s, out, x, y, z, X, N, Z) => { Object.assign(step, { x, y, z, X, N, Z }); return Object.getPrototypeOf(rig)._look.call(rig, s, out, x, y, z, X, N, Z); };
+      load0.feed = (...a) => {
+        const n = load0.parts.length;
+        Object.getPrototypeOf(load0).feed.apply(load0, a);
+        const p = load0.parts[n];
+        if (p) came0.set(p, { v: p.v, ly: p.y, x: step.x + p.x * step.X.x + p.y * step.N.x + p.z * step.Z.x, y: step.y + p.x * step.X.y + p.y * step.N.y + p.z * step.Z.y, z: step.z + p.x * step.X.z + p.y * step.N.z + p.z * step.Z.z });
+      };
       g.update = (dt) => {
+        came0.clear();
         const s = g.pan >= 0 ? g.pans[g.pan].userData.scoop : null, before = s ? heights(s) : null;
         update(dt);
         const h = g.tools.fill.holder, time = g.time - t0, load = g.spoon, parts = load.parts; t0 = g.time;
         if (!s || g.pan < 0 || time <= 0) { last.clear(); return; }
         const o = g.pans[g.pan].getWorldPosition(new T.Vector3()), after = heights(s), cell = (2 * s.hx / s.nx) * (2 * s.hz / s.nz) * 1e6;
         const c = h.position, X = new T.Vector3(1, 0, 0).applyQuaternion(h.quaternion), N = new T.Vector3(0, 1, 0).applyQuaternion(h.quaternion), Z = new T.Vector3(0, 0, 1).applyQuaternion(h.quaternion);
-        let went = 0;
-        if (c0) { const dx = c.x - c0.x, dz = c.z - c0.z, l = went = Math.hypot(dx, dz); if (l > 3e-4) { go.x = dx / l; go.z = dz / l; } }
+        if (c0) { const dx = c.x - c0.x, dz = c.z - c0.z, l = Math.hypot(dx, dz); if (l > 3e-4) { go.x = dx / l; go.z = dz / l; } }
         c0 = c.clone();
         const ml = parts.reduce((a, p) => a + p.v, 0);
         // The tub's surface beside the bowl, in the spoon's own frame.
@@ -105,16 +115,18 @@ export const installEnter = (page, S) => page.evaluate((S) => {
         let air = 0, came = ml; for (const [p, was] of last) came -= parts.includes(p) || !was.loose ? was.v : 0;
         for (const p of parts) {
           at.set(p.x, p.y, p.z).applyQuaternion(h.quaternion).add(c);
-          const was = last.get(p), px = at.x - o.x, pz = at.z - o.z;
+          let was = last.get(p);
+          const px = at.x - o.x, pz = at.z - o.z, entry = came0.get(p) ?? { v: p.v, ly: p.y, x: px, y: at.y - o.y, z: pz };
           if (!was) {
             if (!first) {
-              // It may have ridden along with the bowl for the rest of the frame it came in on.
-              const above = (at.y - o.y - Math.max(near(s, before, px, pz, 0.006 + went), near(s, after, px, pz, 0.006))) * 1000;
+              const above = (entry.y - Math.max(near(s, before, entry.x, entry.z, 0.006), near(s, after, entry.x, entry.z, 0.006))) * 1000;
+              was = { ...entry, y: entry.y + o.y };
               w.born = Math.max(w.born, above);
               const u = (at.x - c.x) * go.x + (at.z - c.z) * go.z, e = Math.hypot(S.a * (X.x * go.x + X.z * go.z), S.b * (Z.x * go.x + Z.z * go.z)) || S.a;
               w.lead += u / e * p.v; w.bornMl += p.v;
             }
-          } else {
+          }
+          if (was) {
             const up = Math.min((at.y - was.y) / time, (p.y - was.ly) / time);
             // One that is still gathering filling shifts as it gathers; that is not climbing.
             if (!p.loose && was.v > 0.7 * p.v && up > w.up) w.up = up;
@@ -131,7 +143,7 @@ export const installEnter = (page, S) => page.evaluate((S) => {
         if (!first && came > 0) w.extra = Math.max(w.extra, came - lost * cell);
         first = false; w.frames++;
       };
-      this.off = () => { delete g.update; };
+      this.off = () => { delete g.update; delete rig._look; delete load0.feed; };
     },
     stop() { this.off(); const w = this.worst, r = (x) => +x.toFixed(2); return { frames: w.frames, over: r(w.over), top: r(w.top), topMl: r(w.topMl), up: r(w.up), air: w.air, born: r(w.born), extra: r(w.extra), into: r(w.into), lead: r(w.bornMl ? w.lead / w.bornMl : 0), ml: r(g.spoon.ml) }; },
   };

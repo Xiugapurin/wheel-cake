@@ -115,6 +115,8 @@ let bad = 0;
 await G(() => { window.__clipOn = true; });
 
 const only = process.env.ONLY?.split(',');
+// CAMS=front,left takes only some of the directions `grid` looks from, so that it can run in halves.
+const seen = (cams) => cams.filter(([name]) => !process.env.CAMS || process.env.CAMS.split(',').includes(name));
 const run = async (name, fn) => { if (!only || only.includes(name)) { console.log('==', name); await fn(); } };
 
 // One stroke, frame by frame.
@@ -210,7 +212,7 @@ await run('column', async () => {
 await run('grid', async () => {
   const cams = [['front', 0, 55, 0.42], ['left', -1.4, 35, 0.42], ['right', 1.3, 30, 0.45], ['low-back', 2.6, 18, 0.45]];
   const spots = [['centre', 0, 0], ['far-left', -1, -1], ['far-right', 1, -1], ['near-left', -1, 1], ['near-right', 1, 1]];
-  for (const [cam, az, el, dist] of cams) {
+  for (const [cam, az, el, dist] of seen(cams)) {
     for (const [label, sx, sz] of spots) {
       await enter(4);
       await view(az, el, dist); await wait(900);

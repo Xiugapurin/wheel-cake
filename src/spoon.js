@@ -346,6 +346,8 @@ export class SpoonRig {
     const steps = Math.max(1, Math.min(24, Math.ceil(Math.max(Math.hypot(run, my) / 0.003, dt / 0.012))));
     // The same move in the spoon's own frame, per step.
     const move = { x: (mx * X.x + my * X.y + mz * X.z) / steps, y: (mx * N.x + my * N.y + mz * N.z) / steps, z: (mx * Z.x + my * Z.y + mz * Z.z) / steps };
+    const back = this._qi.copy(q).invert().multiply(from.q ?? q), twice = 2 * Math.sign(back.w) / steps;
+    move.turn = { x: back.x * twice, y: back.y * twice, z: back.z * twice }; load.up.set(X.y, N.y, Z.y);
     const col = (x) => (x / s.hx * 0.5 + 0.5) * nx, row = (z) => (z / s.hz * 0.5 + 0.5) * nz;
     const ring = [], bins = this._bins ??= new Float64Array(BINS * 4), look = this._ring ??= new Float32Array(RING);
     for (let n = 1; n <= steps; n++) {
@@ -405,7 +407,7 @@ export class SpoonRig {
         if (Math.hypot(pos.getX(v) - x, pos.getZ(v) - z) < 0.006 && pos.getY(v) > y) pos.setY(v, Math.max(FLOOR, y));
       }
     }
-    this.carved = { x: cx, y: cy, z: cz };
+    this.carved = { x: cx, y: cy, z: cz, q: q.clone() };
     s.dug = s.cut = true;             // the pan redoes its normals once it has caved in, see healPan
   }
 
