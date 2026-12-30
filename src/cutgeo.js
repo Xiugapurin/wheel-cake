@@ -199,7 +199,8 @@ function blob(ctx, x, y, rx, ry, rot, n, rough, rnd, round) {
   ctx.closePath();
 }
 // What the knife shows of each kind of loose piece, `rx` by `ry` pixels: how much of the face they
-// cover, and how one is drawn.
+// cover, how one is drawn, how far inside the filling's edge its middle stays (`inset`, in half
+// widths) and how close two may lie (`apart`, 1 where they just touch).
 const SLICES = {
   pearl: { cover: 0.5, inset: 0.6, apart: 0.92, draw(ctx, x, y, rx, ry, rnd) {
     const r = rx * (0.72 + 0.28 * rnd());
