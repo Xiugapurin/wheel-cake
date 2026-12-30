@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYOUT } from '../layout.js';
+import { CAKE_DIM } from '../cake.js';
 import { canvasTex, worldUV } from '../core/materials.js';
 import { mulberry32, heightField, heightToGrayTexture } from '../core/noise.js';
 import { SPICES } from './catalog.js';
@@ -205,9 +206,11 @@ export class Spices {
   _surface(x, z) {
     let best = null;
     for (const c of this.game.tray) {
-      if (c.moving || Math.hypot(c.x - x, c.z - z) > c.r + 0.001) continue;
+      const off = Math.hypot(c.x - x, c.z - z);
+      if (c.moving || off > c.r + 0.001) continue;
       this.ray.set(this._v.set(x, c.y + c.h + 0.02, z), DOWN);
-      const hit = this.ray.intersectObject(c.group, true)[0];
+      // Over the middle only the upper crust can be on top; testing the filling too is ten times the work.
+      const crust = c.lid && off < CAKE_DIM.R * 0.8 ? this.ray.intersectObject(c.lid.body, false)[0] : null, hit = crust ?? this.ray.intersectObject(c.group, true)[0];
       if (hit && (!best || hit.point.y > best.to.y)) {
         const normal = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
         if (normal.y < 0) normal.negate();
