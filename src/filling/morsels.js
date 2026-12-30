@@ -158,7 +158,7 @@ export class Strings extends Rider {
         const len = a.distanceTo(b);
         if (len > s.snap) s.loose += dt;
         s.sag += (Math.min(a.y - 0.0012, len * (0.16 + 0.2 * smoothstep(this.age, 0, 4))) - s.sag) * Math.min(1, dt * 6);
-        const back = 1 - Math.exp(-s.loose * 9), mid = s.fat / (1 + len / 0.009);
+        const back = 1 - Math.exp(-s.loose * 9), mid = lerp(s.fat / (1 + len / 0.009), s.fat * 0.75, back);
         [a, b].forEach((from, side) => {
           const far = side ? a : b;
           m.copy(this.out[side]).applyQuaternion(this.cut.halves[side].quaternion);
