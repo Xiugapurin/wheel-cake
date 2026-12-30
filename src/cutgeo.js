@@ -226,8 +226,9 @@ const SLICES = {
     ctx.restore();
     ctx.strokeStyle = 'rgba(150,60,30,0.25)'; ctx.lineWidth = 1.2; blob(ctx, x, y, rx * k, ry * k, rot, 9, 0, rnd, true); ctx.stroke();
   } },
-  cheese: { cover: 0.2, draw(ctx, x, y, rx, ry, rnd) {
-    blob(ctx, x, y, rx, ry * 0.8, (rnd() - 0.5) * 0.9, 8, 0.25, rnd, true); ctx.fillStyle = wash(ctx, x, y, rx, '#ffb43c', '#ea8408'); ctx.fill();
+  cheese: { cover: 0.3, draw(ctx, x, y, rx, ry, rnd) {
+    const tilt = (rnd() - 0.5) * 0.9, w = rx * (0.45 + 0.5 * rnd()), h = (1.3 + rnd() * 1.4) * PX;
+    blob(ctx, x, y, w, h, tilt, 9, 0.3, rnd, true); ctx.fillStyle = wash(ctx, x, y, w, '#ffb23a', '#ee8b0c'); ctx.fill();
   } },
   herb: { cover: 0.02, draw(ctx, x, y, rx, ry, rnd) { ctx.fillStyle = rnd() < 0.5 ? '#3f7d24' : '#6da53a'; ctx.beginPath(); ctx.ellipse(x, y, rx, Math.max(ry, 2.5), rnd() * 3.14, 0, 7); ctx.fill(); } },
 };

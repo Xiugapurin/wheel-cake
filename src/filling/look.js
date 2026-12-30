@@ -15,6 +15,13 @@ const lump = (seg, rings) => {
   g.computeVertexNormals();
   return g;
 };
+// A shred of grated cheese, softened by the heat: a bent string with thin ends.
+const shred = (seg, sides) => {
+  const g = new THREE.CylinderGeometry(1, 1, 2, sides, seg).rotateZ(Math.PI / 2), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), k = 0.35 + 0.65 * Math.sqrt(Math.max(0, 1 - x ** 4)); p.setXYZ(i, x, p.getY(i) * k - 0.9 * x * x, p.getZ(i) * k + 2.6 * x * x - 1 + 0.5 * Math.sin(x * 5)); }
+  g.computeVertexNormals();
+  return g;
+};
 // Cooked lobster: white meat that is red where the shell was.
 const meat = (x, y, z) => {
   const red = THREE.MathUtils.smoothstep(x * 0.75 + y * 0.5 + 0.3 * noise3(x * 2.2, y * 2.2, z * 2.2), 0.12, 0.42);
@@ -38,7 +45,7 @@ export const PIECES = {
     { geo: () => new THREE.DodecahedronGeometry(1, 0), hard: true, size: [0.0042, 0.0016, 0.0034], vary: 1.1, sink: 0.25, perPan: 80, perPortion: 5, tint: '#0c0807', rough: 0.86, slice: 'shard' },
     { geo: () => new THREE.IcosahedronGeometry(1, 0), hard: true, size: [0.0011, 0.0008, 0.001], vary: 1.2, sink: 0.2, perPan: 420, perPortion: 20, tint: '#110b09', rough: 0.9, slice: 'crumb' },
   ],
-  cheesepotato: [{ geo: () => rbox(0.95, 3), low: () => rbox(0.95, 2), size: [0.0056, 0.0021, 0.0042], vary: 1, sink: 0.34, perPan: 30, perPortion: 2, tint: '#f29312', rough: 0.24, slice: 'cheese', proud: 0 }],
+  cheesepotato: [{ geo: () => shred(10, 6), low: () => shred(6, 5), size: [0.0062, 0.0009, 0.0011], vary: 0.9, sink: 0.3, perPan: 120, perPortion: 6, tint: '#f08c0c', rough: 0.26, slice: 'cheese', proud: 0 }],
   lobster: [
     { geo: () => lump(16, 11), low: () => lump(11, 8), size: [0.0072, 0.0042, 0.0052], vary: 0.6, sink: 0.26, perPan: 62, perPortion: 4.2, tint: meat, rough: 0.28, slice: 'meat' },
     { geo: () => new THREE.OctahedronGeometry(1, 0), hard: true, size: [0.0014, 0.0005, 0.0009], vary: 0.8, sink: 0.1, perPan: 70, perPortion: 5, tint: '#4d8a2c', rough: 0.5, slice: 'herb' },
