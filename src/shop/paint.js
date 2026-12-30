@@ -36,7 +36,7 @@ export function coat(part, material, { edge, world = false, gloss = 0.24 }) {
           float chip = -0.0012 + 0.0048 * smoothstep(0.52, 0.72, rough), aa = clamp(fwidth(e), 0.0002, 0.003);
           gCoat = smoothstep(chip - aa * 0.5, chip + aa * 0.5, e);
           // Dark undercoat shows as a thin line round every chip; oil and dust stay where a wipe misses.
-          vec3 c = uCoat * (0.88 + 0.24 * broad) * mix(0.72, 1.0, smoothstep(-0.004, 0.026, e + (rough - 0.5) * 0.07)) * mix(0.35, 1.0, max(smoothstep(chip + 0.0002, chip + 0.0008, e), smoothstep(0.0003, 0.0009, aa)));
+          vec3 c = uCoat * (0.88 + 0.24 * broad) * mix(0.8, 1.0, smoothstep(-0.004, 0.026, e + (rough - 0.5) * 0.07)) * mix(0.35, 1.0, max(smoothstep(chip + 0.0002, chip + 0.0008, e), smoothstep(0.0003, 0.0009, aa)));
           diffuseColor.rgb = mix(diffuseColor.rgb, c, gCoat);
         }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
