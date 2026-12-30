@@ -15,7 +15,8 @@ const SINK = 0.3, SPREAD = 0.45, RISE = 0.1;    // fastest it settles, spreads a
 const CLIMB = 0.16;                             // fastest it goes up when the bowl pushes it as well (m/s)
 const YIELD = 0.00012;                          // a paste pushed less than this in one step stays put (m)
 const GATHER = 8;                               // how fast a crumb runs into its neighbour (ml/s)
-const SLIVER = 0.1;                             // less than this does not last by itself: too small to touch what is round it (ml)
+const BIT = 0.03;                               // less than this is no portion of its own: too small to touch what is round it (ml)
+const SLIVER = 0.1;                             // a crumb left with less than this goes over whole (ml)
 export const RING = 12;                         // directions in which the tub's surface is looked up round the bowl
 const SLUMP = FLAVORS.map((f) => BODY[f.id].slump);
 
@@ -47,9 +48,9 @@ export class SpoonLoad extends Pile {
     let p = this.growing.get(key);
     if (!p || p.f !== f || p.v >= p.full || p.loose || Math.hypot(p.x - x, p.y - y, p.z - z) > 0.011) {
       const near = this._next({ f, v: ml, x, y, z });
-      if (near && ml < SLIVER) return this._join(near, { x, y, z }, ml);
+      if (near && ml < BIT) return this._join(near, { x, y, z }, ml);
       const bits = this.bits.get(key), all = ml + (bits?.f === f ? bits.ml : 0);
-      if (all < SLIVER) { this.bits.set(key, { f, ml: all }); return; }
+      if (all < BIT) { this.bits.set(key, { f, ml: all }); return; }
       this.bits.delete(key); ml = all;
       p = makePart(f, 0, x, y, z);
       p.full = PIECE * (1 + (Math.random() - 0.5) * lerp(0.9, 0.4, SLUMP[f]));
