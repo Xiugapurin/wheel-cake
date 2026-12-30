@@ -72,7 +72,7 @@ The ticket shows how many cakes of which flavours a customer wants (one to six, 
 
 ## Shop
 
-Coins buy three kinds of things: colours for the grill, the batter pot, the filling tubs, the heat lamp and the awning; more fillings; and jars of chili powder, black pepper, sesame and cilantro. Click a colour's swatch to try it on, 購買 to buy it; a colour you own can be put on and taken off for free at any time. Coins and purchases are kept in the browser.
+Coins buy three kinds of things: new looks (gradients, colours that move, wood, stone, hammered metal, plain paint) for the grill, the batter pot, the filling tubs, the heat lamp and the awning; more fillings; and jars of chili powder, black pepper, sesame and cilantro. Click a look's swatch to try it on, 購買 to buy it; a look you own can be put on and taken off for free at any time. Coins and purchases are kept in the browser.
 
 ## How it works
 
@@ -100,7 +100,7 @@ Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to
 - `src/service/`: serving customers. `index.js` is the sequence from arriving to leaving, `orders.js` makes and judges orders, `customer.js` moves an animal, `bag.js`, `coins.js` and `ui.js` (ticket, choices at a cake, verdict) are what it says; `config.js` holds every number worth tuning and the list of animals
 - `src/customers/`: the animals themselves
 - `src/ui.js`: bottom key bar, top badges, confirm dialog
-- `src/shop/`: coins and purchases. `store.js` keeps them, `catalog.js` lists what is for sale, `panel.js` is the purse and the shop, `paint.js` recolours the equipment, `spices.js` holds the jars and what falls out of them, `grains.js` the pieces themselves, `pictures.js` the shop's pictures
+- `src/shop/`: coins and purchases. `store.js` keeps them, `catalog.js` lists what is for sale, `panel.js` is the purse and the shop, `paint.js` repaints the equipment, `finish.js` draws gradients, moving colours and materials, `spices.js` holds the jars and what falls out of them, `grains.js` the pieces themselves, `pictures.js` the shop's pictures
 - `src/touch/`: phones and tablets. `index.js` turns fingers into what the mouse does, `views.js` fits the stations to the screen, `hud.js` holds the buttons
 - `src/spoon.js`: filling spoon pose, scooping, scrape marks and how a dug tub levels out
 - `src/clearance.js`: top-down height map of the stall that keeps the held spoon from passing through anything
