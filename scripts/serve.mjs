@@ -26,6 +26,8 @@ async function open() {
   await G(() => { window.__dbg.service.pace = 4; });
   await page.waitForTimeout(1500);
   const until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 60000 });
+  // Waits in game time: with slow frames the game runs behind the clock.
+  const rest = async (s) => { const t = await G(() => window.__game.time); await until(([t, s]) => window.__game.time - t >= s, [t, s]); };
   const state = (s) => until((s) => window.__game.service.state === s, s);
   const still = () => until(() => window.__game.tray.every((c) => !c.moving) && window.__game.service.bag.still);
   const click = async (p) => { await page.mouse.move(p.x, p.y, { steps: 5 }); await page.waitForTimeout(120); await page.mouse.down(); await page.waitForTimeout(50); await page.mouse.up(); await page.waitForTimeout(150); };
@@ -36,11 +38,11 @@ async function open() {
   const seen = (id) => G((id) => { const e = document.getElementById(id), r = e.getBoundingClientRect(); return { on: e.classList.contains('on'), text: e.innerText.replace(/\s+/g, ' ').trim(), off: [...e.querySelectorAll('button')].filter((b) => b.disabled).map((b) => b.textContent), fits: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; }, id);
   const bar = () => G(() => document.getElementById('prompts').innerText.replace(/\s+/g, ' '));
   const shot = (name) => page.screenshot({ path: `${prefix}-${name}.png` });
-  return { page, G, snap, until, state, still, click, cake, bag, spawn, put, seen, bar, shot };
+  return { page, G, snap, until, rest, state, still, click, cake, bag, spawn, put, seen, bar, shot };
 }
 
 if (parts.includes('choices')) {
-  const { page, G, snap, until, state, still, click, cake, bag, spawn, put, seen, bar, shot } = await open();
+  const { page, G, snap, until, rest, state, still, click, cake, bag, spawn, put, seen, bar, shot } = await open();
   // The first customer starts gently, and every later order keeps to the rules.
   await state('waiting');
   await page.waitForTimeout(500);
@@ -99,7 +101,7 @@ if (parts.includes('choices')) {
   ok(await G(() => window.__game.tray.every((c) => c.group.parent === window.__game.dyn && Math.abs(c.group.scale.x - 1) < 1e-6)), 'at their own size');
   ok((await snap()).bag === 0 && !(await seen('bag-tag')).on, 'and the bag is empty'); await shot('poured-back');
   // A cake from the bag can still go to the board.
-  await click(await cake(0)); await choose(page, '放到砧板'); await page.waitForTimeout(1500);
+  await click(await cake(0)); await choose(page, '放到砧板'); await rest(1);
   ok(await G(() => window.__game.cutting.item?.stage === 'whole' && window.__game.cutting.viewing), 'the other choice brings it to the board');
   await page.context().close();
 }
