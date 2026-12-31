@@ -12,6 +12,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 // Where a cake in hand may be: over the grill, clear of the lamp and of the posts.
 const HAND = { x: [-0.68, 0.3], y: [1.17, 1.54], z: 0.13, near: -0.1 };
 const BELOW = 0.26;                  // how far under the pointer it is held (half screens), so that it does not hide its target
+const NEARLY = 0.05;                 // the hand has got to where the pointer is (m)
 const WIND = 0.11;                   // seconds an arm swings back
 const SNAP = { mouse: 26, touch: 52 };   // px beside a customer that still count as on them
 const FAR = 4.4;                     // how far from the stall a miss may land
@@ -24,7 +25,7 @@ export class Throws {
     this.service = service; this.cake = null; this.air = []; this.hits = [];
     this.root = new THREE.Group(); this.root.name = 'throws';
     this.bits = new Bits(this.root);
-    this.hand = new THREE.Vector3(); this.aim = null; this.thrown = 0; this.landed = [];
+    this.hand = new THREE.Vector3(); this.goal = new THREE.Vector3(); this.due = null; this.aim = null; this.thrown = 0; this.landed = [];
   }
   get game() { return this.service.game; }
   get sounds() { return this.service.sounds; }
@@ -41,7 +42,7 @@ export class Throws {
     g.tray.splice(at, 1); g._settleTray();
     if (!this.root.parent) this.service.scene.add(this.root);
     this.bits.warm(this.service.prepare);
-    this.was = { x: cake.x, y: cake.y, z: cake.z }; this.cake = cake; this.since = 0; this.hand.copy(cake.group.position); this.from = cake.group.position.clone(); this.q0 = cake.group.quaternion.clone();
+    this.was = { x: cake.x, y: cake.y, z: cake.z }; this.cake = cake; this.since = 0; this.due = null; this.hand.copy(cake.group.position); this.from = cake.group.position.clone(); this.q0 = cake.group.quaternion.clone();
     g.selectTool('cake'); this.sounds.rustle();
     g.touch?.throwing();
   }
@@ -49,7 +50,7 @@ export class Throws {
   next() { const c = this.can && [...this.game.tray].reverse().find((c) => !c.moving); if (c) { this.service.pop.close(); this.take(c); } return !!c; }
   putBack() {
     const c = this.cake, g = this.game; if (!c) return;
-    this.cake = null; this.aim = null;
+    this.cake = null; this.aim = null; this.due = null;
     const { x, y, z } = this.was;
     g._fly(c, Math.abs((g._supportAt(c, x, z) ?? Infinity) - y) < 1e-4 ? this.was : null);
   }
@@ -109,8 +110,15 @@ export class Throws {
     const c = this.cake, g = this.game;
     if (!c) return false;
     if (picked?.tray || picked?.trayItem) { g.selectTool(null); return true; }
-    const aim = this._target(ray, g.touch ? SNAP.touch : SNAP.mouse), from = c.group.position.clone(), half = c.h / 2;
-    this.cake = null; g.tool = null;
+    const aim = this._target(ray, g.touch ? SNAP.touch : SNAP.mouse);
+    // The hand trails the pointer. Let go of on the way there, a cake meant to go past somebody would
+    // cross in front of them and hit them after all.
+    if (!aim.guest && !g.touch && this.hand.distanceTo(this._place(g.ndc.x, g.ndc.y - BELOW)) > NEARLY) { this.due = { ray: { ray: ray.ray.clone() }, x: g.ndc.x, y: g.ndc.y - BELOW }; return true; }
+    return this._launch(ray, aim);
+  }
+  _launch(ray, aim = this._target(ray, this.game.touch ? SNAP.touch : SNAP.mouse)) {
+    const c = this.cake, from = c.group.position.clone(), half = c.h / 2;
+    this.cake = null; this.due = null; this.game.tool = null;
     const mid = this._mid(c, new THREE.Vector3()), far = mid.distanceTo(aim.point ?? aim.part.mesh.localToWorld(_w.copy(aim.at)));
     this.air.push({ cake: c, aim, was: aim.guest ? aim.part.mesh.localToWorld(aim.at.clone()) : null, half, r: this.size(c), from, mid, q0: c.group.quaternion.clone(), t: 0, lob: null, last: clamp(0.3 + 0.17 * far, 0.42, 1), spin: lookAt(c).ml > 1 ? 1 : 2 });
     this.thrown++; this.sounds.whoosh();
@@ -119,18 +127,22 @@ export class Throws {
   _mid(c, out) { return out.set(0, c.h / 2, 0).applyQuaternion(c.group.quaternion).add(c.group.position); }
   _pose(c, mid, q) { c.group.quaternion.copy(q); c.group.position.copy(mid).sub(_v.set(0, c.h / 2, 0).applyQuaternion(q)); c.group.updateMatrixWorld(); }
 
-  // Follows the pointer, a little below it.
-  _hold(dt) {
-    const c = this.cake, g = this.game, cam = g.camera, t = g.touch, ray = this._ray ??= new THREE.Raycaster();
-    this.since += dt;
-    if (g.away) return;
-    const ndc = t && !t.one ? _w.set(t.home.x, t.home.y, 0) : _w.set(g.ndc.x, g.ndc.y - BELOW, 0);
-    ray.setFromCamera(ndc, cam);
-    const { origin: o, direction: d } = ray.ray; let k = (HAND.z - o.z) / d.z;
+  // Where the hand belongs for a point of the screen.
+  _place(x, y) {
+    const g = this.game, t = g.touch, ray = this._ray ??= new THREE.Raycaster();
+    ray.setFromCamera(_w.set(x, y, 0), g.camera);
+    const { origin: o, direction: d } = ray.ray, p = this.goal; let k = (HAND.z - o.z) / d.z;
     // Seen from close above, as on a phone, that would be too high: further out along the same line it is not.
     if (t && d.y < 0 && o.y + d.y * k > HAND.y[1]) k = Math.min((HAND.y[1] - o.y) / d.y, (HAND.near - o.z) / d.z);
-    const p = k > 0 ? _o.copy(o).addScaledVector(d, k) : _o.set(0.1, 1.3, HAND.z);
-    p.x = clamp(p.x, ...HAND.x); p.y = clamp(p.y, ...HAND.y); p.z = Math.min(p.z, HAND.z);
+    if (k > 0) p.copy(o).addScaledVector(d, k); else p.set(0.1, 1.3, HAND.z);
+    return p.set(clamp(p.x, ...HAND.x), clamp(p.y, ...HAND.y), Math.min(p.z, HAND.z));
+  }
+  // Follows the pointer, a little below it.
+  _hold(dt) {
+    const c = this.cake, g = this.game, t = g.touch, { due } = this;
+    this.since += dt;
+    if (g.away) { this.due = null; return; }
+    const p = due ? this._place(due.x, due.y) : t && !t.one ? this._place(t.home.x, t.home.y) : this._place(g.ndc.x, g.ndc.y - BELOW);
     // Up from the tray, and only then across.
     const rise = smoothstep(this.since, 0, 0.3), s = 1 - Math.exp(-dt * (10 + 14 * rise));
     this.hand.x += (p.x - this.hand.x) * s * (0.25 + 0.75 * rise); this.hand.y += (Math.max(p.y, HAND.y[0]) - this.hand.y) * s; this.hand.z += (p.z - this.hand.z) * s * (0.25 + 0.75 * rise);
@@ -138,7 +150,8 @@ export class Throws {
     c.group.quaternion.slerp(_q, 1 - Math.exp(-dt * 9)); c.group.position.copy(this.hand).sub(_v.set(0, c.h / 2, 0).applyQuaternion(c.group.quaternion));
     this.aim = null;
     const at = t ? t.one && !t.pair : g.pointerSeen;
-    if (at) { ray.setFromCamera(g.ndc, cam); this.aim = this._over(ray); }
+    if (at) { this._ray.setFromCamera(g.ndc, g.camera); this.aim = this._over(this._ray); }
+    if (due && this.hand.distanceTo(p) <= NEARLY) this._launch(due.ray);
   }
   // Whether the pointer is on a customer; cheaper than working out where a cake would go.
   _over(ray) {
