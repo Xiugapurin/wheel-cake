@@ -93,7 +93,7 @@ export class Game {
     const mine = (f) => (e) => { if (!this.touch || e.pointerType === 'mouse') f(e); };
     dom.addEventListener('pointerdown', mine((e) => this._down(e)));
     window.addEventListener('pointermove', mine((e) => this._move(e)));
-    window.addEventListener('pointerup', mine(() => this._up()));
+    window.addEventListener('pointerup', mine((e) => { if (e.button === 2 && this.turn && !this.turn.far && this.tool === 'cake') this.selectTool(null); this.turn = null; this._up(); }));
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       const k = e.key.toLowerCase();
@@ -102,6 +102,7 @@ export class Game {
       if (k === 'enter') this.service.enter();
       if (k === 'x' && !this.tool) this._wipe();
       if (k === 'c' && this._freeView() && this.tray.length) this._askClearTray();
+      if (k === '5' && this._freeView()) this.service.throws.next();
       if (k === '4' && !this.tool && this.mode === 'grill') this.cutting.pickUpKnife();
       if (k === 'z' && !this.tool) { if (this.cutting.viewing) this.cutting.eat(); else this.cutting.clear(); }
       if (k === 'm') this.sound.setEnabled(!this.sound.enabled);
@@ -111,13 +112,14 @@ export class Game {
   // ---------- tools ----------
   selectTool(id) {
     if (id) this.cutting.leave();
+    if (this.tool === 'cake' && id !== 'cake') this.service.throws.putBack();
     if (this.held && id !== 'pick') this._putBack();
     if (this.tool === 'fill' && id !== 'fill' && !this.tipping) this._emptySpoon();
     // Wanted back while it is still being emptied, it finishes that first.
     if (id === 'fill' && this.tool !== 'fill' && !this.tipping) this.spoonRig.pickUp();
     this.tool = id;
     this.acting = false;
-    if (id) this.sound.clink();
+    if (id && id !== 'cake') this.sound.clink();
   }
   _emptySpoon() { this.spoon.empty(); this.spoonRig.setHeap(0); }
 
@@ -168,7 +170,7 @@ export class Game {
     this.dom.focus();
     this._setNdc(e);
     if (e.button === 2 || e.button === 1) {
-      if (this.mode === 'scoop') this._exitScoop(false); else this.rig.startDrag(e.clientX, e.clientY);
+      if (this.mode === 'scoop') this._exitScoop(false); else { this.rig.startDrag(e.clientX, e.clientY); this.turn = { x: e.clientX, y: e.clientY, far: false }; }
       return;
     }
     if (e.button !== 0) return;
@@ -198,6 +200,7 @@ export class Game {
   _click() {
     if (this.service.pop.close()) return true;
     if (this.mode === 'scoop') { this._exitScoop(false); return true; }
+    if (this.tool === 'cake') { this.ray.setFromCamera(this.ndc, this.camera); return this.service.throws.fire(this.ray, this._pickScene()); }
     if (this.cutting.knifeState === 'busy') return false;
     if (this.cutting.pointerDown(this.ray)) return true;
     const p = this._pickScene();
@@ -219,6 +222,7 @@ export class Game {
   _move(e) {
     this.pointerSeen = true;
     this._setNdc(e);
+    if (this.turn && Math.hypot(e.clientX - this.turn.x, e.clientY - this.turn.y) > 5) this.turn.far = true;
     if (this.rig.dragging) this.rig.moveDrag(e.clientX, e.clientY);
   }
   _up() {
@@ -949,18 +953,19 @@ export class Game {
     const carrying = this.tool === 'fill' && this.spoon.ml > 1;
     // While the knife is cutting, Esc waits.
     if (this.cutting.knifeState !== 'busy' && this.tool === 'fill') P.push({ keys: ['Esc'], text: carrying ? '倒掉' : '放下' });
-    else if (this.cutting.knifeState !== 'busy' && this.tool) P.push({ keys: ['Esc'], text: this.held ? '放回' : '放下' });
+    else if (this.cutting.knifeState !== 'busy' && this.tool) P.push({ keys: ['Esc'], text: this.held || this.tool === 'cake' ? '放回' : '放下' });
     if (this.tool && !scoop && !carrying) P.push({ keys: ['1', '2', '3'], text: '換工具' });
     P.push(...this.service.prompts());
     if (this._freeView()) {
       P.push({ keys: ['1'], text: '油刷' }, { keys: ['2'], text: '麵糊' }, { keys: ['3'], text: '鐵籤' });
+      if (this.tray.length && this.service.guest) P.push({ keys: ['5'], text: '拿餅來丟' });
       if (this.tray.length) P.push({ keys: ['C'], text: '回收紅豆餅' });
       if (this.messy) P.push({ keys: ['X'], text: '清理鐵板' });
     }
     P.push({ gap: true }, { keys: ['W', 'A', 'S', 'D'], text: '移動' });
     if (!scoop && this.rig.turned) P.push({ keys: ['R'], text: '回正' });
     this.prompts.set(P);
-    this.badge.set(scoop ? '長按拖曳挖餡' : this.spices.holding ? '在盤子上長按拖曳撒佐料' : null);
+    this.badge.set(scoop ? '長按拖曳挖餡' : this.spices.holding ? '在盤子上長按拖曳撒佐料' : this.tool === 'cake' ? (this.service.guest ? '點客人，丟過去！' : '點哪裡就丟哪裡') : null);
   }
 
   // ---------- helpers for automated checks ----------

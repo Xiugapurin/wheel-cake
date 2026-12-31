@@ -11,6 +11,7 @@ export { SPECIES };
 // parts.legs[], parts.tail. An arm is one skin bent by its three joints, so elbow and hand hold no mesh.
 // Index 0 is at -x. What a species lacks is an empty list or null.
 const NECK = 0.13, HEAD = 1.15;       // the head turns about the neck, NECK below the middle of the face
+const HEAD_MESH = [56, 36], BODY_MESH = [36, 24];   // vertices round and from pole to pole
 const DARK = '#140d0b', MOODS = ['wait', 'happy', 'normal', 'upset'];
 const PAW = blend([[[0, -0.02, 0], [0.036, 0.034, 0.03]], [[0, -0.043, 0.004], [0.013, 0.014, 0.017], 0.012], [[0.021, -0.038, 0.004], [0.013, 0.014, 0.017], 0.012, 1]]);
 const FOOT = blend([[[0, 0, 0.026], [0.058, 0.038, 0.082]], [[0, 0.022, 0], [0.046, 0.042, 0.046], 0.04]]);
@@ -58,12 +59,12 @@ export function* buildAnimal(id) {
   const add = (g, mat, geo, m) => { if (m) geo.applyMatrix4(m); let h = heaps.get(g); if (!h) heaps.set(g, h = {}); (h[mat] ??= []).push(geo); };
 
   const F = S.build, A = F.arm, body = group(root), bodyF = blend(F.body);
-  add(body, 'fur', yield* skin.blob(bodyF, [0, F.middle, 0], ...(F.mesh ?? [36, 24]), [512, 512], S.paintBody, S.puffBody));
+  add(body, 'fur', yield* skin.blob(bodyF, [0, F.middle, 0], ...(F.mesh ?? BODY_MESH), [512, 512], S.paintBody, S.puffBody));
 
   const head = group(root, [0, F.face - NECK, 0]), skull = group(head, [0, NECK, 0], [-0.2, 0, 0]), headF = blend(S.head), E = S.eyes, [ex, ey] = E.at, [rx, ry] = E.r;
   skull.scale.setScalar(HEAD);
   const rosy = hex(S.blush), bx = ex + 0.031, by = ey - 0.044;
-  add(skull, 'fur', yield* skin.blob(headF, [0, 0, 0], 56, 36, [1024, 384], (x, y, z) => mix(S.paintHead(x, y, z), rosy, z > 0 ? 0.72 * step(0.045, 0.075, z) * spot(Math.abs(x), y, bx, by, 0.02, 0.0135, 0.5) : 0), S.puffHead));
+  add(skull, 'fur', yield* skin.blob(headF, [0, 0, 0], ...HEAD_MESH, [1024, 384], (x, y, z) => mix(S.paintHead(x, y, z), rosy, z > 0 ? 0.72 * step(0.045, 0.075, z) * spot(Math.abs(x), y, bx, by, 0.02, 0.0135, 0.5) : 0), S.puffHead));
 
   // The point of the face at (x, y), and the way it faces
   const onFace = (x, y, lift = 0) => {
@@ -230,6 +231,10 @@ export function* buildAnimal(id) {
   // features lie on the skin and would only stripe it with shadows
   for (const g of [...face.lids, ...face.shut, ...face.brows, ...Object.values(face.mouths), ...Object.values(face.extra)]) g.traverse((o) => { o.castShadow = false; });
 
+  // Head and torso are regular grids round a middle, so a point of their skin can be looked up by direction.
+  const grid = (g, middle, [nu, nv]) => ({ mesh: g.children.find((o) => o.material === M.fur), middle, nu, nv });
+  const skins = { head: grid(skull, [0, 0, 0], HEAD_MESH), body: grid(body, [0, F.middle, 0], F.mesh ?? BODY_MESH) };
+
   M.fur.map = skin.texture();
   const setMood = (mood) => {
     const happy = mood === 'happy';
@@ -241,5 +246,5 @@ export function* buildAnimal(id) {
   };
   setMood('wait');
   const dispose = () => { root.traverse((q) => { q.geometry?.dispose(); q.skeleton?.dispose(); }); M.fur.map.dispose(); for (const k in M) M[k].dispose(); };
-  return { id, name: S.name, group: root, parts: { head, ears, arms, legs, tail, face }, setMood, dispose };
+  return { id, name: S.name, group: root, parts: { head, ears, arms, legs, tail, face }, skins, setMood, dispose };
 }

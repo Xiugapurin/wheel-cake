@@ -64,7 +64,7 @@ if (parts.includes('choices')) {
   const all = () => G(() => { const g = window.__game; return JSON.stringify([g.tray.length, g.service.bag.count, g.tool, g.mode, g.cutting.item && 1, g.rig.goal]); });
   const before = await all();
   await click(await cake(1)); let pop = await seen('pop'); await shot('choices');
-  ok(pop.on && pop.fits && pop.text === '裝袋 放到砧板' && !pop.off.length, `a cake offers the bag and the board (${JSON.stringify(pop)})`);
+  ok(pop.on && pop.fits && pop.text === '裝袋 放到砧板 拿起來丟' && !pop.off.length, `a cake offers the bag and the board (${JSON.stringify(pop)})`);
   await page.keyboard.press('Escape'); await page.waitForTimeout(150);
   ok(!(await seen('pop')).on && await all() === before, 'Esc closes it and changes nothing');
   await click(await cake(1)); await click(await G(() => { const p = window.__game.proxies.find((m) => m.userData.tool === 'batter').position; return window.__game.worldScreen(p.x, p.y, p.z); }));

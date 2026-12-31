@@ -9,7 +9,7 @@ const KAI = '"Kaiti TC","BiauKai","DFKai-SB",serif';
 const TAU = Math.PI * 2;
 
 // Street geometry (metres). The stall stands on the asphalt; shopfronts face it from -Z.
-const KERB_A = -3.0, KERB_B = 3.6, KERB_H = 0.14, KERB_W = 0.16;
+const { z: KERB_A, h: KERB_H } = LAYOUT.kerb, KERB_B = 3.6, KERB_W = 0.16;
 const FRONT_A = -7.0, FRONT_B = 6.9;
 const REFL_LAYER = 1;
 

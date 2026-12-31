@@ -6,9 +6,10 @@ import { KINDS, Animals } from './animals.js';
 import { PaperBag } from './bag.js';
 import { Coins } from './coins.js';
 import { ServiceSounds } from './sounds.js';
-import { Ticket, Popover, BagTag, Verdict } from './ui.js';
+import { Ticket, Popover, BagTag, Verdict, Mark } from './ui.js';
 import { makeOrder, orderSize, lookAt, judge } from './orders.js';
-import { speak } from './speech.js';
+import { speak, wail } from './speech.js';
+import { Throws } from '../throw/index.js';
 
 const { smoothstep } = THREE.MathUtils;
 
@@ -24,12 +25,14 @@ export class Service {
     this.served = 0;
     this.order = null; this.next = null; this.result = null;
     this.guest = null; this.kind = null;
+    this.prepare = prepare;
     this.animals = new Animals(phone ? 1 : KINDS.length, async (group) => { group.visible = false; scene.add(group); await prepare(group); });
     this.nextKind = this._pickKind();
     this.bags = [new PaperBag(M), new PaperBag(M)];
     for (const b of this.bags) { b.group.visible = false; scene.add(b.group); }
     this.coins = new Coins(scene);
     this.ticket = new Ticket(); this.pop = new Popover(); this.tag = new BagTag(); this.verdict = new Verdict();
+    this.throws = new Throws(this); this.mark = new Mark();
     this._v = new THREE.Vector3();
   }
   // Everything the first customer needs, while the game is still loading.
@@ -46,7 +49,7 @@ export class Service {
   // Cakes that look out over the rim, as an upright cylinder (see Game._standing).
   get standing() { const { at: [x, y, z], w } = LAYOUT.bag; return this.bagReady && this.bag.count > 3 ? [{ x, z, r: w / 2, top: y + this.bag.top }] : []; }
   // What moves about and must not end up in the height map of the stall.
-  get movable() { return [...this.bags.filter((b) => b !== this.bag).map((b) => b.group), ...[...this.animals.ready.values()].map((m) => m.group), this.coins.mesh]; }
+  get movable() { return [...this.bags.filter((b) => b !== this.bag).map((b) => b.group), ...[...this.animals.ready.values()].map((m) => m.group), this.coins.mesh, this.throws.root]; }
 
   // ---------- who comes, and for what ----------
   _pickKind() {
@@ -150,6 +153,12 @@ export class Service {
     this.bag.group.visible = true;
     this.bag.unfold(g.tweens, () => { this.bagReady = true; });
   }
+  // A cake has hit the customer; `kind` is what it does (see src/throw/effects.js).
+  struck(kind) {
+    const judging = this.state === 'judging';
+    this.guest.flinch(kind, !judging);
+    this.verdict.quip(wail(kind, this.kind));
+  }
   _judge() {
     const { result: r, guest, store } = this;
     // What a purse cannot pay is let go.
@@ -162,6 +171,7 @@ export class Service {
     this._to('judging');
   }
   _goneHome() {
+    this.throws.release(this.guest); this.verdict.quip(null);
     const bag = this.given;
     if (bag) {
       for (const c of bag.empty(this.game.dyn)) { this.game.dyn.remove(c.group); c.base.dispose(); c.lid?.dispose(); }
@@ -186,7 +196,7 @@ export class Service {
     if (!c) return false;
     this.pop.show({
       at: () => (!g.tool && g.mode === 'grill' && g.tray.includes(c) && !c.moving ? this._at(c.x, c.y + c.h, c.z) : null),
-      items: () => [{ text: '裝袋', off: !this.canBag, run: () => this.put(c) }, { text: '放到砧板', off: g.cutting.busy, run: () => g.cutting.take(c) }],
+      items: () => [{ text: '裝袋', off: !this.canBag, run: () => this.put(c) }, { text: '放到砧板', off: g.cutting.busy, run: () => g.cutting.take(c) }, { text: '拿起來丟', run: () => this.throws.take(c) }],
     });
     return true;
   }
@@ -213,14 +223,17 @@ export class Service {
       if (this.verdict.on && this.t > 1.1) { this.verdict.hide(); g.touch?.guest(false); }
       if (guest.gone) this._goneHome();
     }
+    this.throws.update(dt * fast);
     this.coins.update(dt * fast);
+    this.verdict.tick(dt);
   }
   // After the camera has been placed: what floats over the scene.
   draw() {
     const g = this.game, close = g.mode === 'scoop' || g.cutting.viewing;
     this.pop.update();
     this.tag.update(this.bag.count, close || !this.bagReady || this.pop.open ? null : this._overBag(0.034));
-    if (this.verdict.on && this.guest) {
+    this.mark.update(this.throws, g);
+    if (this.verdict.open && this.guest) {
       const h = this.guest.headPoint(this._v).clone(), edge = h.clone().add(new THREE.Vector3(this.guest.wide, 0, 0).applyQuaternion(g.camera.quaternion));
       const p = g.worldScreen(h.x, h.y, h.z), q = g.worldScreen(edge.x, edge.y, edge.z), half = Math.hypot(q.x - p.x, q.y - p.y);
       this.verdict.update(p, half, half * this.guest.tall / this.guest.wide);

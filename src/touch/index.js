@@ -53,16 +53,21 @@ export class Touch {
   guest(on) {
     const rig = this.game.rig;
     if (on) { this.before = rig.station; this.show('guest'); return; }
-    if (this.before && rig.station === 'guest' && !rig.turned) this.show(this.before);
+    // With a cake in hand they are still being looked at.
+    if (this.before && rig.station === 'guest' && !rig.turned && !this.game.service.throws.active) this.show(this.before);
     this.before = null;
   }
+  // A cake is thrown from where one sees whom it is for.
+  throwing() { this.jars = false; this.aim = null; if (this.game.rig.station !== 'guest') this.game.rig.show('guest'); }
+  // Where a cake waits in the hand while no finger aims it, as the pointer would be: low in the middle.
+  get home() { const r = this.hud.stage.getBoundingClientRect(); return { x: (r.left + r.right) / window.innerWidth - 1, y: 1 - 2 * (r.bottom - r.height * 0.13) / window.innerHeight }; }
   greet() { this._say('客人來了'); }
   _say(text) { this.said = { text, till: performance.now() + SAY }; }
   // Away from the grill a tool only stands in the way, unless it is carrying something.
-  // The spices are the plate's, everything else is the grill's.
+  // The spices are the plate's, a cake to throw is the customer's, everything else is the grill's.
   _tidy() {
     const g = this.game;
-    const at = g.spices.holding ? 'plate' : 'grill';
+    const at = g.spices.holding ? 'plate' : g.tool === 'cake' ? 'guest' : 'grill';
     if (g.rig.station !== at && g.tool && g.tool !== 'fill' && !g.held) g.selectTool(null);
     if (g.rig.station !== 'plate') this.jars = false;
     if (g.rig.station !== 'grill') this.asked = -1;
@@ -127,7 +132,8 @@ export class Touch {
     this._follow(true);
     g._updateCursor();
     if (g.mode === 'scoop') return;
-    if (g.cutting.knifeState === 'held') g.cutting.pointerDown(g.ray);
+    if (g.tool === 'cake') g.service.throws.fire(g.ray);
+    else if (g.cutting.knifeState === 'held') g.cutting.pointerDown(g.ray);
     else g._use(g._pickScene());
     this._tidy();
   }
@@ -166,7 +172,8 @@ export class Touch {
 
   // Before the game's own update, which reads the pointer.
   update() {
-    const g = this.game, o = this.one;
+    const g = this.game, o = this.one, s = g.service;
+    g.rig.track(s.guest && (s.throws.active || g.rig.trail) ? s.guest.headPoint(this._at ??= new THREE.Vector3()) : null);
     this._follow();
     const wait = REST[g.spices.holding ? 'spice' : g.tool];
     if (!o || o.busy || !wait || performance.now() - o.t0 < wait) return;
@@ -198,7 +205,7 @@ export class Touch {
   }
   _acts() {
     const g = this.game, c = g.cutting, loaded = g.tool === 'fill' && g.spoon.ml > 1;
-    const down = { text: loaded ? '倒掉' : g.held ? '放回' : '放下', off: !g.tool, run: () => g.selectTool(null) };
+    const down = { text: loaded ? '倒掉' : g.held || g.tool === 'cake' ? '放回' : '放下', off: !g.tool, run: () => g.selectTool(null) };
     if (g.mode === 'scoop') return [{ text: '返回', run: () => g._exitScoop(false) }, ...(loaded ? [{ text: '倒掉', run: () => g._exitScoop(true) }] : [])];
     if (c.viewing) {
       const whole = c.item?.stage === 'whole', busy = c.busy;
@@ -210,7 +217,7 @@ export class Touch {
       ];
     }
     const at = g.rig.station, s = g.service, give = { text: '送出', on: s.canHand, off: !s.canHand, run: () => s.handOver() };
-    if (at === 'guest') return g.tool ? [down] : s.bag.count ? [give, { text: '倒回', off: !s.canPour, run: () => s.pourBack() }] : [];
+    if (at === 'guest') return g.tool ? [down] : [...(s.bag.count ? [give, { text: '倒回', off: !s.canPour, run: () => s.pourBack() }] : []), ...(g.tray.length ? [{ text: '丟餅', run: () => s.throws.next() }] : [])];
     if (at === 'tubs') return g.tool ? [down] : [];
     if (at === 'plate') {
       const owned = g.spices.owned;
@@ -238,6 +245,7 @@ export class Touch {
     if (at === 'tubs') return g.held ? null : g.tool ? '可以再加一種餡料' : '點一種餡料';
     if (at === 'plate' && this.jars) return g.spices.holding ? '長按拖曳撒佐料' : '選一罐佐料';
     if (at === 'plate') return g.held ? '點盤子放下' : g.tray.length && !g.tool ? '點紅豆餅，裝袋或切開' : null;
+    if (g.tool === 'cake') return g.service.guest ? '點客人，丟過去！' : '點哪裡就丟哪裡';
     if (at === 'guest') return g.service.state !== 'waiting' || g.tool || g.service.bag.count ? null : '到盤子把紅豆餅裝袋';
     if (g.tool === 'oil') return '長按拖曳抹油';
     if (g.tool === 'batter') return '長按倒麵糊，倒在手指上方';

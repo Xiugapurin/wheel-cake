@@ -304,7 +304,7 @@ for (const [name, w, h] of [['upright', 390, 664], ['sideways', 844, 340]]) {
   ok((await box('ticket')).on && await G(() => document.querySelector('#hud .tabs button:last-child').classList.contains('called')), `${name}: a customer shows by a ticket and a mark on their tab`);
   await shot('called');
   await press('盤子');
-  await tap(await cake(0)); ok((await box('pop')).text === '裝袋 放到砧板', `${name}: a tap on a cake offers bag and board`); await shot('choices');
+  await tap(await cake(0)); ok((await box('pop')).text === '裝袋 放到砧板 拿起來丟', `${name}: a tap on a cake offers bag and board`); await shot('choices');
   await tap(await P.at(0.62, 0.845, -0.02)); ok(!(await box('pop')).on && await G(() => window.__game.tray.length === 3 && !window.__game.service.bag.count), `${name}: a tap beside it closes that`);
   for (let k = 1; k <= 3; k++) { await tap(await cake(0)); await P.choose('裝袋'); await serving(k); }
   ok((await box('bag-tag')).text === '3/6', `${name}: three in the bag`);

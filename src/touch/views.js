@@ -42,7 +42,25 @@ export class StationRig extends CameraRig {
     STATIONS.tubs = tubs(owned);
     if (this.framed === was) this.show('tubs');
   }
-  show(name) { this.station = name; this._frame(STATIONS[name]); }
+  show(name) { this.station = name; this.trail = null; this._frame(STATIONS[name]); }
+  startDrag(x, y) { super.startDrag(x, y); if (this.trail) this.trail.let = true; }
+  // Looks after a customer who is on the move: `at` is where they are, null when it no longer
+  // matters. The camera hardly leaves its place, which is free of posts and signs, but turns.
+  track(at) {
+    if (this.station !== 'guest') return;
+    const s = STATIONS.guest;
+    if (!at) { if (this.trail) { const free = this.trail.let; this.trail = null; if (!free) this._frame(s); } return; }
+    if (!this.trail) {
+      if (this.turned || Math.abs(at.x - s.at.x) < 0.06) return;
+      const { el, dist } = this.focusHome;
+      this.trail = { let: false, to: this.focusTarget.clone(), from: this.focusTarget.clone().add(new THREE.Vector3(0, dist * Math.sin(el), dist * Math.cos(el))) };
+    }
+    const { to, from } = this.trail; if (this.trail.let) return;
+    const dx = Math.max(-3, at.x - s.at.x), x = to.x + dx, z = to.z + (at.z - s.at.z) * Math.min(1, Math.abs(dx)), y = to.y + Math.min(0, at.y - 1.24) * 0.8, cx = from.x + Math.max(-0.42, dx * 0.5);
+    this.focusTarget = new THREE.Vector3(x, y, z);
+    const a = cx - x, b = from.y - y, c = from.z - z, dist = Math.hypot(a, b, c);
+    this.goal = { az: Math.atan2(a, c), el: Math.asin(b / dist), dist }; this.focusHome = { ...this.goal };
+  }
   focus(target, dist, elDeg, az, size) { this._frame({ at: target, ...size, el: elDeg }); }
   unfocus(next = this.station) { this.show(next); }
   reset() { this._frame(this.framed); }
@@ -92,6 +110,7 @@ export class StationRig extends CameraRig {
     const g = this.goal, h = this.focusHome;
     if (!h) return;
     g.el = Math.max(g.el, EL_LOW);
+    if (this.trail && !this.trail.let) return;
     g.dist = THREE.MathUtils.clamp(g.dist, h.dist * 0.5, Math.max(h.dist * 0.5, Math.min(h.dist * 1.6, this._under(g.el))));
   }
 

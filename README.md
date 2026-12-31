@@ -39,6 +39,7 @@ The bar at the bottom of the screen lists only the keys that do something right 
 | Bag a cake | With no tool in hand, click anything on the display tray (a cake, a single shell, a lump of filling) and choose 裝袋. The paper bag beside the tray holds six; click it to pour everything back onto the tray |
 | Serve a customer | Enter, or click the bag and choose 送出 |
 | Cut a cake | Click it on the display tray and choose 放到砧板; press 4 (or click the knife) to pick up the knife, then click the cake. The knife goes back to its place after the cut |
+| Throw a cake at a customer | Click anything on the display tray and choose 拿起來丟, or press 5 to take the last one; then click whoever is there, on their way in, waiting or already leaving. The ring at the pointer closes in when it is on them. Esc, a right click or a click on the tray puts the cake back where it lay |
 | Eat a cake | Z while a cake is on the board |
 | Put a cake back on the tray | Click an uncut cake on the board while not holding the knife |
 | Put down the tool / leave the board | Esc |
@@ -55,6 +56,7 @@ The camera moves between four stations, 餡料 (tubs), 鐵板 (griddle), 盤子 
 | Tap | What a click does: open a tub, empty the spoon into a cup, lift, close, plate, bag, cut |
 | Tap a cup with an empty hand, or where the tool in hand has nothing to do | Says how done it is; the same cup again takes the word away |
 | Press and drag with a tool in hand | Works the tool, which rides just above the finger so that it stays in view. The batter starts after a third of a second, leaving time to aim. A shell or a loaded spoon is put to use where it is let go |
+| 丟餅, at the customer, or 拿起來丟 at a cake on the plate | Takes a cake in hand; tap the customer, or press and drag, aiming with the ring above the finger, and let go. The view follows someone who is walking away. 放回, or going to another station, puts it back |
 | 佐料, at the plate | Offers the spice jars you own; with one in hand, press and drag over the cakes |
 | The purse, top right | Opens the shop |
 | Drag with an empty hand, or two fingers at any time | Turns the view; pinching zooms. 回正 sets it straight again |
@@ -75,6 +77,29 @@ The ticket shows how many cakes of which flavours a customer wants (one to six, 
 | 70 or better | The full price |
 | 50 or better | Half |
 | Less | Nothing, and they ask for half the price back, or whatever is left in your purse |
+
+## Throwing cakes
+
+Anything on the display tray can be thrown over the glass at a customer, whenever one is in sight. What happens then depends on what is in it:
+
+| Cake | What it does |
+|---|---|
+| 紅豆 | A hail of beans, shaken off like water |
+| 奶油 | A thick mask that slides down the face |
+| 芋頭 | The shell sticks to the face and comes off on long strings |
+| 花生 | A cloud of powder, and two sneezes |
+| 菜脯 | Shreds go up like confetti and come down on the head |
+| 巧克力 | Runs down to the chin at once |
+| 珍奶 | Pearls bounce on the head and all over the ground |
+| OREO | Marshmallow swells up like bubble gum and bursts |
+| 起司薯泥 | Goes off on a string of cheese and comes back, twice |
+| 龍蝦沙拉 | A small lobster gets hold of the nose |
+| Several flavours | A wheel of colours, and stars round the head |
+| No filling | Knocks on the head, hops up and knocks again |
+| Burnt | Goes up in soot and leaves a black face |
+| Undercooked | Lands like a pancake; batter drips off in strings |
+
+It is a joke and nothing more: the customer cries out, wears it for a few seconds and goes on with what they were doing. Order, verdict and payment stay as they are; the cake is gone. A miss ends on the ground out there.
 
 ## Shop
 
@@ -105,7 +130,8 @@ Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to
 - `src/cutgeo.js`: splits a cake along the cut plane and draws the cross-section
 - `src/ooze.js`: rheology of fillings and raw batter, viscoplastic film flow on the cut face and board (GPU height field)
 - `src/knife.js`: cutting board and knife models
-- `src/service/`: serving customers. `index.js` is the sequence from arriving to leaving, `orders.js` makes and judges orders, `speech.js` is what customers say, `customer.js` moves an animal, `bag.js`, `coins.js` and `ui.js` (ticket, choices at a cake, verdict) are what it says; `config.js` holds every number worth tuning and the list of animals
+- `src/service/`: serving customers. `index.js` is the sequence from arriving to leaving, `orders.js` makes and judges orders, `speech.js` is what customers say, `customer.js` moves an animal, `bag.js`, `coins.js` and `ui.js` (ticket, choices at a cake, verdict) are what it says; `reactions.js` is how they take being hit, `config.js` holds every number worth tuning and the list of animals
+- `src/throw/`: throwing cakes. `index.js` is the hand, the aim and the flight, `path.js` the curve over the glass and round the posts, `effects.js` what each kind of cake does where it hits, `skin.js` filling that sticks to a head or the ground and runs down it, `bits.js` everything that flies about, `props.js` strings, lobster and bubble
 - `src/customers/`: the animals themselves
 - `src/ui.js`: bottom key bar, top badges, confirm dialog
 - `src/shop/`: coins and purchases. `store.js` keeps them, `catalog.js` lists what is for sale, `panel.js` is the purse and the shop, `paint.js` repaints the equipment, `finish.js` draws gradients, moving colours and materials, `spices.js` holds the jars and what falls out of them, `grains.js` the pieces themselves, `pictures.js` the shop's pictures
