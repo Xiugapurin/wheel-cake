@@ -1,9 +1,12 @@
 // Strips of consecutive moments of a throw, stepped by hand so that no frame is missed (screenshots
 // only; needs ffmpeg). T are seconds before and after the hit; writes shots/strip/KIND-ANIMAL-VIEW-STATE.png.
-// Usage: KIND=lobster,taro ANIMAL=penguin VIEW=desk|up|side STATE=waiting|leaving WALKED=90 AT=0,-0.02
+// Usage: KIND=lobster,taro ANIMAL=penguin VIEW=desk|up|side STATE=waiting|coming|leaving WALKED=90 AT=0,-0.02
 //        CAM=az,el,dist CLIP=560,0,560,460 T=0.04,0.16,0.32,0.55 COLS=6 W=330 node scripts/strip.mjs
 // AT is where it is aimed, in metres from the face: far enough off it is a miss. BACK=1 puts the cake
 // back on the tray instead (T from the moment it is let go of), TOUCH=1 throws it with a finger.
+// CHASE=1 makes it the cake that takes the last of their health; BAG=1 has them served first, so that
+// they are hit with the bag in their paws (STATE=waiting: while they judge it); BAG=half the same with
+// cakes they pay half for, so that there is still something in the purse.
 import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
@@ -46,28 +49,41 @@ const kinds = (process.env.KIND ?? 'redbean').split(','), animal = process.env.A
 const T = (process.env.T ?? '-0.55,-0.4,-0.25,-0.1,0.03,0.1,0.2,0.35,0.5,0.7,0.9,1.15,1.4,1.7,2.1,2.6').split(',').map(Number), cols = +(process.env.COLS ?? 4), tag = process.env.TAG ?? '';
 const SPEC = { mixed: { fill: { redbean: 25, custard: 25, taro: 25 } }, empty: { fillingMl: 0 }, burnt: { done: 1.9, fillingMl: 40 }, raw: { done: 0.25, fillingMl: 40, flavor: 'custard' } };
 const { b, p, G, step, freeze } = await open(view), cdp = await p.context().newCDPSession(p);
-const lift = async () => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); return G(() => { const f = window.__game.service.throws.air[0]; return [f.last + 0.11, !!f.aim.guest]; }); };
+// A throw past somebody leaves the hand only once that has got there.
+const away = () => G(() => { const { air } = window.__game.service.throws; for (let i = 0; i < 120 && !air.length; i++) window.__step(1 / 60); const f = air[0]; return [f.last + 0.11 - f.t, !!f.aim.guest]; });
+const lift = async () => { await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); return away(); };
 if (process.env.CAM) await G((c) => { const [az, el, dist] = c.split(',').map(Number), r = window.__dbg.rig; r.goal = { az: az * Math.PI / 180, el: el * Math.PI / 180, dist }; r.cur = { ...r.goal }; }, process.env.CAM);
 await G((a) => { window.__dbg.service.pace = 4; window.__dbg.setOrder({ lines: [{ flavor: 'redbean', n: 2 }], band: 'golden', kind: a }); }, animal);
 await p.waitForFunction((a) => window.__game.service.kind === a && window.__game.service.state === 'waiting', animal, { timeout: 90000 });
 await G(() => { window.__dbg.service.pace = 1; window.__game.service.pop.close(); });
 await freeze();
+const reach = async (f, a) => { for (let i = 0; i < 400 && !(await G(f, a)); i++) await G(() => { for (let k = 0; k < 6; k++) window.__step(1 / 60); }); };
+if (process.env.BAG) {
+  await G((o) => { for (let k = 0; k < 2; k++) window.__dbg.spawnCake({ flavor: 'redbean', fillingMl: 60, ...o }); }, process.env.BAG === 'half' ? { done: 1.8 } : {}); await step(60);
+  await G(() => { const g = window.__game; for (const c of [...g.tray]) g.service.put(c); }); await step(120);
+  await G(() => window.__game.service.handOver()); await reach((s) => window.__game.service.state === s, state === 'leaving' ? 'leaving' : 'judging');
+}
+if (state === 'coming') {
+  await G((a) => { const s = window.__game.service; s._to('leaving'); s.guest.leave(); s.ticket.hide(); window.__dbg.setOrder({ lines: [{ flavor: 'redbean', n: 2 }], band: 'golden', kind: a }); }, animal);
+  await reach(() => window.__game.service.state === 'coming'); await reach((x) => window.__game.service.guest.group.position.x > x, +(process.env.FROM ?? -1.1));
+}
 for (const kind of kinds) {
   await G(([kind, o]) => { window.__game.clearTray(); window.__dbg.spawnCake(o ?? { flavor: kind, fillingMl: 60 }); }, [kind, SPEC[kind]]);
   await step(60);
-  if (state === 'leaving') await G(() => { const s = window.__dbg.service; s._to('leaving'); s.guest.leave(); s.ticket.hide(); });
+  if (state === 'leaving' && !process.env.BAG) await G(() => { const s = window.__dbg.service; s._to('leaving'); s.guest.leave(); s.ticket.hide(); });
   if (state === 'leaving') await step(+(process.env.WALKED ?? 90));
+  if (process.env.CHASE) await G(() => { const s = window.__game.service; s.health = Math.min(s.health, 10); });
   await G(() => window.__game.service.throws.take(window.__game.tray[window.__game.tray.length - 1]));
   await step(40);
   const at = await G(([dx, dy]) => { const g = window.__game, h = g.service.guest.headPoint(new window.__dbg.THREE.Vector3()); return g.worldScreen(h.x + dx, h.y + dy, h.z); }, (process.env.AT ?? '0,-0.02').split(',').map(Number));
   await G((at) => { const g = window.__game; g.pointerSeen = true; g._setNdc({ clientX: at.x, clientY: at.y }); }, at);
   await step(8);
   if (process.env.TOUCH) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: at.x, y: at.y }] }); await step(3); }
-  const fly = process.env.BACK ? await G(() => { window.__game.selectTool(null); return [0, false]; }) : process.env.TOUCH ? await lift() : await G(() => { const g = window.__game; g.ray.setFromCamera(g.ndc, g.camera); g.service.throws.fire(g.ray); const f = g.service.throws.air[0]; return [f.last + 0.11, !!f.aim.guest]; });
+  const fly = process.env.BACK ? await G(() => { window.__game.selectTool(null); return [0, false]; }) : process.env.TOUCH ? await lift() : await G(() => { const g = window.__game; g.ray.setFromCamera(g.ndc, g.camera); g.service.throws.fire(g.ray); }).then(away);
   let now = -fly[0]; const files = []; let k = 0;
   for (const t of T) { const n = Math.max(0, Math.round((t - now) * 60)); await step(n); now += n / 60; const f = `${OUT}f-${tag}${kind}-${view}-${state}-${k++}.png`; await p.screenshot({ path: f, ...(process.env.CLIP ? { clip: Object.fromEntries(process.env.CLIP.split(',').map((v, i) => [['x', 'y', 'width', 'height'][i], +v])) } : {}) }); files.push(f); }
-  tile(files, `${OUT}${tag}${kind}-${animal}-${view}-${state}${process.env.BACK ? '-back' : process.env.TOUCH ? '-touch' : ''}.png`, cols, null, +(process.env.W ?? 480));
+  tile(files, `${OUT}${tag}${kind}-${animal}-${view}-${state}${process.env.BACK ? '-back' : process.env.TOUCH ? '-touch' : ''}${process.env.BAG ? `-bag${process.env.BAG}` : ''}${process.env.CHASE ? '-chase' : ''}.png`, cols, null, +(process.env.W ?? 480));
   console.log(kind, fly, JSON.stringify(await G(() => window.__game.service.throws.landed.at(-1))));
-  if (state === 'waiting') await step(420, 1 / 30); else break;
+  if (state === 'waiting' && !process.env.CHASE && !process.env.BAG) await step(420, 1 / 30); else break;
 }
 await b.close();

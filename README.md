@@ -99,7 +99,9 @@ Anything on the display tray can be thrown over the glass at a customer, wheneve
 | Burnt | Goes up in soot and leaves a black face |
 | Undercooked | Lands like a pancake; batter drips off in strings |
 
-It is a joke and nothing more: the customer cries out, wears it for a few seconds and goes on with what they were doing. Order, verdict and payment stay as they are; the cake is gone. A miss ends on the ground out there.
+The customer cries out, wears it for a few seconds and goes on with what they were doing. Order, verdict and payment stay as they are; the cake is gone. A miss ends on the ground out there.
+
+Only so much of it, though. Every customer has a health bar, shown under the chin while you hold a cake to throw and for three seconds after a hit. A closed cake takes a fifth of it, a filled piece 12 %, a bare shell 10 % and a burnt cake a quarter. When it is empty they toss you their purse (into the coin tray if they are in front of it, else down at their feet), let go of the bag if they have one, and run. The purse holds 80 % of the price of their order less what they have already paid, so chasing somebody off never brings more than serving them; whoever has paid in full has only the bag to drop. It does not count as a sale, nobody asks for their money back, and the next customer comes as usual.
 
 ## Shop
 
@@ -130,7 +132,7 @@ Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to
 - `src/cutgeo.js`: splits a cake along the cut plane and draws the cross-section
 - `src/ooze.js`: rheology of fillings and raw batter, viscoplastic film flow on the cut face and board (GPU height field)
 - `src/knife.js`: cutting board and knife models
-- `src/service/`: serving customers. `index.js` is the sequence from arriving to leaving, `orders.js` makes and judges orders, `speech.js` is what customers say, `customer.js` moves an animal, `bag.js`, `coins.js` and `ui.js` (ticket, choices at a cake, verdict) are what it says; `reactions.js` is how they take being hit, `config.js` holds every number worth tuning and the list of animals
+- `src/service/`: serving customers. `index.js` is the sequence from arriving to leaving, `orders.js` makes and judges orders, `speech.js` is what customers say, `customer.js` moves an animal, `bag.js`, `coins.js` and `ui.js` (ticket, choices at a cake, verdict, health bar, coins on their way to the purse in the corner) are what it says; `loot.js` is what somebody who is chased off leaves behind, `reactions.js` is how they take being hit, `config.js` holds every number worth tuning and the list of animals
 - `src/throw/`: throwing cakes. `index.js` is the hand, the aim and the flight, `path.js` the curve over the glass and round the posts, `effects.js` what each kind of cake does where it hits, `skin.js` filling that sticks to a head or the ground and runs down it, `bits.js` everything that flies about, `props.js` strings, lobster and bubble
 - `src/customers/`: the animals themselves
 - `src/ui.js`: bottom key bar, top badges, confirm dialog

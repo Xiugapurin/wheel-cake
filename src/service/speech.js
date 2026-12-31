@@ -34,6 +34,12 @@ export const OUCH = {
   burnt: ['咳咳！變黑炭！', '冒煙了，咳咳！', '誰關的燈？咳！'],
   raw: ['噫～黏糊糊！', '還沒烤啦～噫！', '這是麵糊吧！'],
 };
+// And when they have had enough: what they leave there and then says the rest.
+export const BEG = {
+  purse: ['錢包給你啦！', '別丟了，我走！', '救命，錢都給你！', '投降！快收下！', '我錯了，拿去！'],
+  bag: ['餅也不要了！', '都還你，別丟！', '餅還你，我走！', '不吃了，救命！'],
+  both: ['餅也不要了！', '都給你，別丟！', '錢包和餅都給你！', '不吃了，救命！'],
+};
 export const CALLS = { cat: '喵！', shiba: '汪！', rabbit: '啾！', capybara: '噗…', penguin: '嘎！', pig: '齁！', sheep: '咩～', koala: '嗚…' };
 const COUNT = ['', '一', '兩', '三', '四', '五', '六'];
 
@@ -42,4 +48,5 @@ export const speak = (notes, rnd = Math.random) => notes.map(([what, n]) => {
   const ways = SAID[what];
   return ways[Math.floor(rnd() * ways.length)].replace('{n}', COUNT[n] ?? n);
 });
+export const beg = (what, kind, rnd = Math.random) => { const ways = BEG[what]; return (CALLS[kind] ?? '') + ways[Math.floor(rnd() * ways.length)]; };
 export const wail = (what, kind, rnd = Math.random) => (CALLS[kind] ?? '') + OUCH[what][Math.floor(rnd() * OUCH[what].length)];

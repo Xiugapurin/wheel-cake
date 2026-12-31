@@ -63,6 +63,19 @@
   #say.upset p:not(.cry){color:#a02a1c}
   #say .cry{font-weight:600;color:#7a3d00}
   #say .cry+p{margin-top:5px;padding-top:5px;border-top:1.5px dashed #d8c6a4}
+  #hp{position:fixed;left:0;top:0;z-index:3;pointer-events:none;box-sizing:border-box;width:146px;height:21px;padding:3.5px 4px 3.5px 19px;border:1.5px solid rgba(255,255,255,.7);border-radius:999px;background:rgba(15,11,8,.82);box-shadow:0 2px 8px rgba(0,0,0,.45);opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s .25s}
+  #hp.on{opacity:1;visibility:visible;transition:opacity .15s}
+  #hp svg{position:absolute;left:-8px;top:-4px;width:26px;height:26px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6))}
+  #hp div{position:relative;height:100%;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.13)}
+  #hp i{position:absolute;left:0;top:0;bottom:0;border-radius:999px}
+  #hp .was{background:#fff3d6;transition:width .45s .35s ease-out}
+  #hp .now{background:#7fc64a;transition:width .12s,background-color .3s}
+  #hp[data-level=low] .now{background:#f2b13a}
+  #hp[data-level=last] .now{background:#ee5a3c}
+  #hp.new i{transition:none}
+  .touch #hp{width:112px;height:18px;padding:3px 4px 3px 17px}
+  .touch #hp svg{left:-7px;width:22px;height:22px}
+  .coin.fly{position:fixed;left:0;top:0;z-index:6;pointer-events:none;filter:drop-shadow(0 2px 4px rgba(0,0,0,.45))}
   #mark{position:fixed;left:0;top:0;visibility:hidden;z-index:4;pointer-events:none}
   #mark.on{visibility:visible}
   #mark::before{content:"";position:absolute;left:-23px;top:-23px;width:42px;height:42px;border:2.5px dashed rgba(255,255,255,.85);border-radius:50%;filter:drop-shadow(0 0 3px rgba(0,0,0,.9));transition:transform .15s,border-color .15s}
@@ -104,7 +117,7 @@
   .coin{width:22px;height:22px;flex:none}
   #purse .go{display:inline-flex;align-items:center;gap:8px;margin-left:4px;padding-left:12px;border-left:1px solid rgba(255,255,255,.3)}
   #purse kbd,#shop kbd{font:inherit;font-size:12.5px;min-width:22px;height:22px;padding:0 6px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;border:1.5px solid rgba(255,255,255,.85);border-radius:6px;background:rgba(0,0,0,.28);text-shadow:none}
-  .shopping #ticket,.shopping #pop,.shopping #say,.shopping #bag-tag,.shopping #done-tag,.shopping #mark,.shopping #purse,.shopping #prompts,.shopping #badge,.shopping #hud{visibility:hidden}
+  .shopping #ticket,.shopping #pop,.shopping #say,.shopping #bag-tag,.shopping #done-tag,.shopping #mark,.shopping #hp,.shopping .coin.fly,.shopping #purse,.shopping #prompts,.shopping #badge,.shopping #hud{visibility:hidden}
   #shop{position:fixed;inset:0;z-index:7;visibility:hidden;transition:visibility 0s .25s}
   #shop.on{visibility:visible;transition:none}
   #shop .sheet{position:absolute;top:20px;right:20px;max-height:calc(100% - 40px);width:min(440px,46vw);box-sizing:border-box;display:flex;flex-direction:column;padding:16px 18px 0;border:1.5px solid rgba(255,255,255,.4);border-radius:20px;background:rgba(20,14,10,.84);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);transform:translateX(calc(100% + 24px));transition:transform .25s ease-out;overflow:hidden}
