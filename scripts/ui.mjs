@@ -112,6 +112,26 @@ await page.keyboard.press('Escape'); await page.waitForTimeout(500);
 await click(await at(spots.pans[1][0], spots.pans[1][1] - 0.02, spots.pans[1][2])); await page.waitForTimeout(600);
 await page.keyboard.press('Escape'); await page.waitForTimeout(600);
 ok(!(await badge()).on && (await G(() => window.__game.tool)) === null, 'Esc leaves the scoop view and removes the badge');
+
+// ---- pressing before the view has got to the tub ----
+for (const i of [0, 5]) {
+  const [x, y, z] = spots.pans[i], tub = await at(x, y - 0.02, z), dig = () => G(() => { const g = window.__game; return { mode: g.mode, digs: g.scraping, there: !g.arriving }; });
+  await hover(tub); await page.mouse.down(); await page.mouse.up();
+  await page.waitForFunction(() => { const g = window.__game; if (g.mode !== 'scoop') return false; g._scoopFrame(); return !g._overPan(); });
+  const early = await dig(); await page.mouse.down(); const now = await dig();
+  ok(!early.there && now.mode === 'scoop' && !now.digs, `tub ${i}: a press while it slides away does not leave (${JSON.stringify([early, now])})`);
+  await page.waitForFunction(() => !window.__game.arriving); await page.waitForTimeout(200);
+  ok((await dig()).mode === 'scoop', `tub ${i}: nor does holding on until the view is there`);
+  const to = await at(x, y - 0.02, z); await page.mouse.move(to.x, to.y, { steps: 6 }); await page.waitForFunction(() => window.__game.scraping);
+  await page.mouse.up(); ok(!(await dig()).digs, `tub ${i}: digging starts over the filling and ends with the press`);
+  // A filled spoon goes back by itself.
+  await page.waitForFunction(() => { const g = window.__game; return g.leave <= 0 || g.mode === 'grill'; }); await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await page.waitForFunction(() => window.__game.mode === 'grill' && !window.__game.tool && window.__dbg.rig.settled);
+  await hover(tub); await page.mouse.down(); await page.mouse.up(); await page.waitForFunction(() => { const g = window.__game; return g.mode === 'scoop' && !g.arriving; });
+  ok(await G(() => { const g = window.__game; g._scoopFrame(); return !g._overPan(); }), `tub ${i}: the pointer is beside it by then`);
+  await page.mouse.down(); await page.mouse.up(); ok((await dig()).mode === 'grill', `tub ${i}: and now a click there leaves as ever`);
+  await page.waitForTimeout(900);
+}
+await page.waitForTimeout(900);
 // Far more than the bowl holds: still digging, and never told to stop.
 await click(await at(pan1[0], pan1[1] - 0.02, pan1[2])); await page.waitForTimeout(900);
 const loads = [];

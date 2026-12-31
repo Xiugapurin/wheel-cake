@@ -47,7 +47,7 @@ export class Game {
     this.ndc = new THREE.Vector2(0, 0);
     this.cursor = new THREE.Vector3(gc.x, gc.y, gc.z);
     this.plane = new THREE.Plane(UP, -gc.y);
-    this.scoopPt = new THREE.Vector3(); this.leave = 0;
+    this.scoopPt = new THREE.Vector3(); this.leave = 0; this.arriving = this.waits = false;
     this.drops = new Drops(scene);
     this.spoon = new SpoonLoad(this.tools.fill.obj.userData.load);
     this.spoon.onDrop = (p) => this._shedFromSpoon(p);
@@ -184,8 +184,8 @@ export class Game {
   _press() {
     if (this.mode === 'scoop') {
       this._scoopFrame();
-      if (this._overPan()) this._dig();
-      return this.scraping;
+      if (this._overPan()) this._dig(); else this.waits = this.arriving;
+      return this.scraping || this.waits;
     }
     this._updateCursor();
     if (this.spices.holding) return this.spices.press();
@@ -195,11 +195,11 @@ export class Game {
     this.sound.hiss();
     return true;
   }
-  _dig() { this.scraping = true; this.leave = 0; this.sound.plop(); }
+  _dig() { this.scraping = true; this.waits = false; this.leave = 0; this.sound.plop(); }
   // Does what a single click does here; `ray` is already set. True when the click was used.
   _click() {
     if (this.service.pop.close()) return true;
-    if (this.mode === 'scoop') { this._exitScoop(false); return true; }
+    if (this.mode === 'scoop') { if (!this.arriving) this._exitScoop(false); return true; }
     if (this.tool === 'cake') { this.ray.setFromCamera(this.ndc, this.camera); return this.service.throws.fire(this.ray, this._pickScene()); }
     if (this.cutting.knifeState === 'busy') return false;
     if (this.cutting.pointerDown(this.ray)) return true;
@@ -227,7 +227,7 @@ export class Game {
   }
   _up() {
     this.spices.release();
-    this.acting = false; this.rig.endDrag(); this.pressedHot = false;
+    this.acting = this.waits = false; this.rig.endDrag(); this.pressedHot = false;
     if (this.scraping) {
       this.scraping = false;
       // A beat to level the spoon and lift it clear before heading back to the grill.
@@ -259,11 +259,14 @@ export class Game {
   _enterScoop(i) {
     if (this.tool !== 'fill') this.selectTool('fill');
     this.mode = 'scoop'; this.pan = i; this.scraping = false; this.leave = 0;
+    // Until the view has got there the tub slides away from under the pointer, so a press beside it
+    // is no wish to leave: it `waits` for the tub to come.
+    this.arriving = true; this.waits = false;
     const c = this.pans[i].getWorldPosition(new THREE.Vector3());
     this.rig.focus(new THREE.Vector3(c.x, c.y - 0.02, c.z), 0.4, 60, 0, LAYOUT.pans);
   }
   _exitScoop(discard) {
-    this.mode = 'grill'; this.pan = -1; this.scraping = false; this.leave = 0;
+    this.mode = 'grill'; this.pan = -1; this.scraping = this.arriving = this.waits = false; this.leave = 0;
     const empty = discard || this.spoon.ml < 1;
     this.rig.unfocus(empty ? undefined : 'grill');
     if (empty) this.selectTool(null);
@@ -747,6 +750,8 @@ export class Game {
     if (!this.clearance) this._bakeClearance();
     if (this.mode === 'scoop') {
       this._scoopFrame();
+      if (this.arriving && this.rig.settled) this.arriving = false;
+      if (this.waits && this._overPan()) this._dig();
       if (this.leave > 0 && (this.leave -= dt) <= 0) this._exitScoop(false);
     }
     this._continuous(dt);

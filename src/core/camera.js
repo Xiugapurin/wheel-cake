@@ -79,6 +79,11 @@ export class CameraRig {
     const g = this.goal, h = this.restPose;
     return Math.abs(g.az - h.az) > 0.02 || Math.abs(g.el - h.el) > 0.02 || Math.abs(g.dist - h.dist) > 0.02 || this.panGoal.lengthSq() > 1e-4;
   }
+  // Whether the view has got to where it is going, as far as the eye can tell.
+  get settled() {
+    const c = this.cur, g = this.goal;
+    return Math.abs(c.az - g.az) < 0.02 && Math.abs(c.el - g.el) < 0.02 && Math.abs(c.dist - g.dist) < 0.01 && Math.abs((this.focusTarget ? 1 : 0) - this.focusK) < 0.02;
+  }
   unfocus() {
     if (!this.focusTarget) return;
     this.focusTarget = null;
