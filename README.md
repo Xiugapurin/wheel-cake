@@ -46,6 +46,7 @@ The bar at the bottom of the screen lists only the keys that do something right 
 | Sprinkle spice | Click a jar in front of the display tray, then press-drag over the tray; the longer you shake, the more comes out. Spice stays on the cakes |
 | Open and close the shop | B, or the purse in the top right corner; Esc closes it too |
 | Clear the griddle / clear the display tray (asks first) / mute | X / C / M |
+| Settings: the password that holds your progress, and the volumes | The gear in the top right corner; Esc closes it |
 
 ### On a phone or tablet
 

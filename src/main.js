@@ -9,6 +9,7 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { CameraRig } from './core/camera.js';
 import { StationRig } from './touch/views.js';
 import { Hud } from './touch/hud.js';
+import { Settings } from './settings/panel.js';
 import { Touch } from './touch/index.js';
 import { initMaterials, loadEnvironment, texturesReady } from './core/materials.js';
 import { buildGrill } from './grill.js';
@@ -212,6 +213,8 @@ const stock = () => {
 };
 stock();
 store.on(({ bought }) => { if (bought?.startsWith('flavor:')) stock(); });
+// Before the shop, which would open on a B typed into the password.
+game.settings = new Settings({ game, store, parent: hud?.corner });
 game.shop = new Shop({ game, store, renderer, parent: hud?.el });
 
 // Trade resolution for frame rate: step the pixel ratio down when frames run long

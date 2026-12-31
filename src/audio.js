@@ -3,6 +3,10 @@ const BASE = import.meta.env.BASE_URL + 'assets/audio/';
 const FADE_IN = Float32Array.from({ length: 32 }, (_, i) => Math.sin((i / 31) * Math.PI / 2));
 const FADE_OUT = Float32Array.from({ length: 32 }, (_, i) => Math.cos((i / 31) * Math.PI / 2));
 
+// Heard all the time, whatever the player does; everything else is an effect.
+const BACKGROUND = ['market', 'burner'];
+const KEY = 'wheel-cake:volume';
+
 const OOZE_HALF = 2;               // ml/s of filling at which the ooze is at half level
 const OOZE_SECONDS = 2, OOZE_FADE = 0.6;  // how long a cut cake is heard running, fade included
 
@@ -46,6 +50,8 @@ export class Sound {
     this.raw = { loops: {}, shots: {} };
     this.loops = {}; this.shots = {}; this.last = {};
     this.stats = { files: 0, decoded: 0, failed: [], played: {}, cut: null };
+    this.volume = { background: 1, effects: 1 };   // of a slider, 0 to 1
+    try { for (const [name, v] of Object.entries(JSON.parse(localStorage.getItem(KEY)))) if (name in this.volume && v >= 0 && v <= 1) this.volume[name] = v; } catch { /* as loud as ever */ }
     this.ready = this._fetchAll();
   }
 
@@ -75,8 +81,10 @@ export class Sound {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     const ctx = this.ctx = new AC();
-    this.master = ctx.createGain(); this.master.gain.value = this.enabled ? 1 : 0;
-    this.master.connect(ctx.destination);
+    // `master` carries every effect, `background` what never stops; muting closes `out`, behind both.
+    this.out = ctx.createGain(); this.out.gain.value = this.enabled ? 1 : 0;
+    this.out.connect(ctx.destination);
+    for (const [bus, name] of [['master', 'effects'], ['background', 'background']]) { this[bus] = ctx.createGain(); this[bus].gain.value = this._gain(name); this[bus].connect(this.out); }
     await this.ready;
     const decode = async (buf, label) => {
       try { const b = await ctx.decodeAudioData(buf.slice(0)); this.stats.decoded++; return b; }
@@ -84,7 +92,7 @@ export class Sound {
     };
     for (const [name, buf] of Object.entries(this.raw.loops)) {
       const b = await decode(buf, name);
-      if (b) this.loops[name] = new Loop(ctx, b, this.master);
+      if (b) this.loops[name] = new Loop(ctx, b, BACKGROUND.includes(name) ? this.background : this.master);
     }
     for (const [name, list] of Object.entries(this.raw.shots)) {
       this.shots[name] = (await Promise.all(list.filter(Boolean).map((buf, i) => decode(buf, `${name}-${i + 1}`)))).filter(Boolean);
@@ -94,7 +102,15 @@ export class Sound {
   }
 
   pause() { this.ctx?.suspend(); }
-  setEnabled(on) { this.enabled = on; if (this.master) this.master.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.05); }
+  setEnabled(on) { this.enabled = on; if (this.out) this.out.gain.setTargetAtTime(on ? 1 : 0, this.ctx.currentTime, 0.05); }
+  // Squared, half way along a slider sounds about half as loud.
+  _gain(name) { return this.volume[name] ** 2; }
+  setVolume(name, v) {
+    this.volume[name] = v;
+    const bus = name === 'effects' ? this.master : this.background;
+    bus?.gain.setTargetAtTime(this._gain(name), this.ctx.currentTime, 0.03);
+    try { localStorage.setItem(KEY, JSON.stringify(this.volume)); } catch { /* until the page is left */ }
+  }
 
   update() {
     if (!this.ctx) return;
