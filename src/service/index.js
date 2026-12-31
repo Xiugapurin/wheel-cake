@@ -275,12 +275,13 @@ export class Service {
     this.pop.update();
     this.tag.update(this.bag.count, close || !this.bagReady || this.pop.open ? null : this._overBag(0.034));
     this.mark.update(this.throws, g);
-    this._drawHealth(close);
     if (this.verdict.open && this.guest) {
       const h = this.guest.headPoint(this._v).clone(), edge = h.clone().add(new THREE.Vector3(this.guest.wide, 0, 0).applyQuaternion(g.camera.quaternion));
       const p = g.worldScreen(h.x, h.y, h.z), q = g.worldScreen(edge.x, edge.y, edge.z), half = Math.hypot(q.x - p.x, q.y - p.y);
       this.verdict.update(p, half, half * this.guest.tall / this.guest.wide);
     }
+    // It keeps clear of the balloon, so that has to be where it belongs first.
+    this._drawHealth(close);
   }
   _drawHealth(close) {
     const { guest, throws } = this;
