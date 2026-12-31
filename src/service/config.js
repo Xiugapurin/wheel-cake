@@ -22,6 +22,8 @@ export const SERVICE = {
     golden: { name: '金黃', from: 0.85, to: 1.17, tint: '#de7433' },
     dark: { name: '深焦', from: 1.17, to: 1.6, tint: '#94512a' },
   },
+  // What lies below and above them, which nobody orders.
+  spoilt: { raw: { name: '未熟', tint: '#f7eccb' }, burnt: { name: '烤焦', tint: '#2a1a14' } },
   judge: {
     // The wrong flavour alone has to end below `half`, and a burnt cake below `full`.
     flavor: 0.51, doneness: 0.31, amount: 0.18,

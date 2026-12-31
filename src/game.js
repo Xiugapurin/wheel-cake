@@ -12,6 +12,7 @@ import { HeightMap } from './clearance.js';
 import { runJobs } from './core/jobs.js';
 import { PourAim } from './pour.js';
 import { Spices } from './shop/spices.js';
+import { Gauges, DoneTag, cupDoneness, steamAt } from './doneness.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const TOOL_KEYS = { 1: 'oil', 2: 'batter', 3: 'pick' };
@@ -63,6 +64,8 @@ export class Game {
     this.pourAim = new PourAim({ scene, center: gc, holes: this.holes, batter, stream: this.stream });
     this._buildTrayHit();
     this.spices = new Spices(this, M);
+    this.gauges = new Gauges(this.holes, this.plateY, scene, batter.renderer.toneMappingExposure); this.doneTag = new DoneTag();
+    this._done = this.holes.map(() => ({ done: 0, side: -1, level: 0, lid: -1, under: 0 }));
     this._bind();
     cutting.attach(this);
     service.attach(this);
@@ -753,14 +756,32 @@ export class Game {
     this.sound.oozeFlow = this.cutting.ooze.flow;
     this.sound.update();
     this.service.draw();
+    this._tagDoneness();
     if (this.touch) this.touch.draw(); else this._prompts();
     this._syncCursor();
+  }
+
+  // How done the cup under the pointer, or the one a finger asked about, is in a word.
+  _tagDoneness() {
+    const t = this.touch, free = this.mode === 'grill' && !this.away && !this.cutting.viewing && !this.acting && !this.service.pop.open;
+    const i = !free ? -1 : t?.asked >= 0 ? t.asked : this.pointerSeen ? this.hover : -1, h = this.holes[i];
+    const d = h && !h.busy ? cupDoneness(h, this.batter.stats[i], this._done[i]) : null;
+    if (t && free && !d) t.asked = -1;
+    this.gauges.pick(d ? i : -1);
+    this.doneTag.show(d, d && this._edgeBelow(h), t ? t.lowest : this.prompts.el.offsetTop - 6);
+  }
+  // The point of the grill's edge that is straight below a cup in the picture.
+  _edgeBelow(h) {
+    const at = this.worldScreen(h.pos.x, this.plateY, h.pos.z), w = GRILL.plateW / 2, d = GRILL.plateD / 2;
+    const c = [[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, z]) => this.worldScreen(this.gc.x + x, this.plateY, this.gc.z + z));
+    c.forEach((a, i) => { const b = c[(i + 1) % 4]; if (a.x !== b.x && (a.x - at.x) * (b.x - at.x) <= 0) at.y = Math.max(at.y, a.y + (b.y - a.y) * (at.x - a.x) / (b.x - a.x)); });
+    return at;
   }
 
   // Everything fixed on the stall, as a height map the spoon is kept above.
   _bakeClearance() {
     const c = LAYOUT.counter, cp = LAYOUT.canopy;
-    const hide = [this.dyn, ...this.service.movable, this.stream, this.steam.points, ...Object.values(this.tools).filter((t) => !t.standing).map((t) => t.holder)];
+    const hide = [this.dyn, ...this.service.movable, this.stream, this.steam.points, this.gauges.mesh, ...Object.values(this.tools).filter((t) => !t.standing).map((t) => t.holder)];
     for (const p of this.pans) hide.push(p.userData.scoop.fill, ...p.userData.scoop.chunks);
     const columns = [];
     for (const x of cp.postX) for (const z of cp.postZ) columns.push([x, z, 0.03]);
@@ -810,11 +831,14 @@ export class Game {
   _cook(dt) {
     let sizzle = 0;
     const rate = 1 / COOK.secondsToGolden, stats = this.batter.stats;
+    this.baking = false;
     for (const hole of this.holes) {
       const s = hole.shell, st = stats[hole.i];
       this.batter.solid[hole.i] = s ? 1 : 0;
       this.grill.setOil(hole.i, st.oil);
       let wet = 0, done = 0, lidOn = false;
+      const cup = cupDoneness(hole, st, this._done[hole.i]);
+      this.gauges.set(hole.i, cup, dt); this.baking ||= !!cup;
       if (s) {
         s.setDone(s.done + dt * rate);
         wet = Math.max(0, 1.25 - s.done * 0.7) * s.fill; done = s.done; lidOn = !!s.lid;
@@ -833,9 +857,11 @@ export class Game {
         if (Math.random() < dt * Math.min(5, spill.heat * 0.5)) { const at = spill.parts[Math.floor(Math.random() * spill.parts.length)]; this.steam.emit(hole.pos.x + at.x, this.plateY + 0.01, hole.pos.z + at.z, 1); }
       }
       sizzle += wet;
-      const p = (lidOn ? 0.35 : 1) * wet * dt * 3.2 + (done > COOK.burntAt ? dt * 4 : 0);
-      if (Math.random() < p) this.steam.emit(hole.pos.x, this.plateY + 0.012, hole.pos.z, done > COOK.burntAt ? 1.6 : 1);
+      // The steam tells how far the side in the mould is; a lid holds a good part of it back.
+      if (cup) { const s = steamAt(cup.under); if (Math.random() < s.rate * (lidOn && cup.under < COOK.burntAt ? 0.6 : 1) * dt) this.steam.emit(hole.pos.x, this.plateY + 0.012, hole.pos.z, s.size, s.vel, s.look); }
+      else if (Math.random() < wet * dt * 3.2 + (done > COOK.burntAt ? dt * 4 : 0)) this.steam.emit(hole.pos.x, this.plateY + 0.012, hole.pos.z, done > COOK.burntAt ? 1.6 : 1);
     }
+    this.gauges.turn(this.rig.cur.az);
     this.sound.sizzleLevel = Math.min(1, sizzle / 4);
   }
 
@@ -939,6 +965,7 @@ export class Game {
 
   // ---------- helpers for automated checks ----------
   holeScreen(i) { const p = this.holes[i].pos; return this.worldScreen(p.x, this.plateY, p.z); }
+  beadScreen(i) { const p = this.gauges.bead(i, this.camera, new THREE.Vector3()); return this.worldScreen(p.x, p.y, p.z); }
   worldScreen(x, y, z) {
     const p = new THREE.Vector3(x, y, z).project(this.camera);
     const r = this.dom.getBoundingClientRect();

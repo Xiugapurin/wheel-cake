@@ -18,6 +18,7 @@ function puffTexture() {
   return t;
 }
 
+const PLAIN = [1, 1, 1, 1];
 // Soft steam wisps. Particles live in a ring buffer; all motion is done in the
 // vertex shader from spawn position/time so the CPU only writes on emit.
 export class Steam {
@@ -30,14 +31,16 @@ export class Steam {
     g.setAttribute('position', this.aPos);
     g.setAttribute('aSpawn', this.aSpawn);
     g.setAttribute('aVel', this.aVel);
+    this.aLook = new THREE.BufferAttribute(new Float32Array(max * 4), 4);   // tint, and how dense
+    g.setAttribute('aLook', this.aLook);
     g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1, 0), 10);
     this.mat = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.NormalBlending,
       uniforms: { uTime: { value: 0 }, uTex: { value: puffTexture() }, uScale: { value: 600 }, uTint: { value: new THREE.Color(1.0, 0.93, 0.84) }, uOpacity: { value: 0.075 } },
       vertexShader: /* glsl */`
-        attribute vec4 aSpawn; attribute vec3 aVel;
+        attribute vec4 aSpawn, aLook; attribute vec3 aVel;
         uniform float uTime; uniform float uScale;
-        varying float vA; varying float vRot;
+        varying float vA; varying float vRot; varying vec4 vLook;
         void main() {
           float age = uTime - aSpawn.x;
           float t = clamp(age / aSpawn.y, 0.0, 1.0);
@@ -50,19 +53,20 @@ export class Steam {
           gl_Position = projectionMatrix * mv;
           float size = aSpawn.z * (0.25 + 2.0 * t);
           gl_PointSize = size * uScale / max(0.05, -mv.z);
-          vA = (age < 0.0 || t >= 1.0) ? 0.0 : smoothstep(0.02, 0.4, t) * (1.0 - t) * (1.0 - t);
-          vRot = s + age * 0.4;
+          // Dense puffs show at once, over the cup they come from and not the one behind it.
+          vA = (age < 0.0 || t >= 1.0) ? 0.0 : smoothstep(0.02, mix(0.4, 0.12, min(1.0, aLook.a / 20.0)), t) * (1.0 - t) * (1.0 - t);
+          vRot = s + age * 0.4; vLook = aLook;
         }`,
       fragmentShader: /* glsl */`
         uniform sampler2D uTex; uniform vec3 uTint; uniform float uOpacity;
-        varying float vA; varying float vRot;
+        varying float vA; varying float vRot; varying vec4 vLook;
         void main() {
           if (vA <= 0.001) discard;
           vec2 c = gl_PointCoord - 0.5;
           float cs = cos(vRot), sn = sin(vRot);
           vec2 uv = vec2(c.x * cs - c.y * sn, c.x * sn + c.y * cs) + 0.5;
-          float a = texture2D(uTex, uv).a * vA * uOpacity;
-          gl_FragColor = vec4(uTint, a);
+          float a = texture2D(uTex, uv).a * vA * uOpacity * vLook.a;
+          gl_FragColor = vec4(uTint * vLook.rgb, a);
         }`,
     });
     this.points = new THREE.Points(g, this.mat);
@@ -70,18 +74,20 @@ export class Steam {
     this.points.renderOrder = 10;
     scene.add(this.points);
   }
-  emit(x, y, z, strength = 1, vel = null) {
+  // `look` is [red, green, blue, density], on top of the tint and opacity all of it has.
+  emit(x, y, z, strength = 1, vel = null, look = PLAIN) {
     const i = this.head; this.head = (this.head + 1) % this.max;
     this.aPos.setXYZ(i, x + (Math.random() - 0.5) * 0.03, y, z + (Math.random() - 0.5) * 0.03);
     if (vel) this.aVel.setXYZ(i, ...vel); else this.aVel.setXYZ(i, (Math.random() - 0.5) * 0.02, 0.07 + Math.random() * 0.07, (Math.random() - 0.5) * 0.02);
     this.aSpawn.setXYZW(i, this.time, 1.6 + Math.random() * 1.6, (0.06 + Math.random() * 0.06) * (0.6 + 0.4 * strength), Math.random());
+    this.aLook.setXYZW(i, look[0], look[1], look[2], look[3]);
     this.dirty = true;
   }
   update(dt, renderer) {
     this.time += dt;
     this.mat.uniforms.uTime.value = this.time;
     this.mat.uniforms.uScale.value = renderer.domElement.height * 0.9;
-    if (this.dirty) { this.aPos.needsUpdate = this.aVel.needsUpdate = this.aSpawn.needsUpdate = true; this.dirty = false; }
+    if (this.dirty) { this.aPos.needsUpdate = this.aLook.needsUpdate = this.aVel.needsUpdate = this.aSpawn.needsUpdate = true; this.dirty = false; }
   }
 }
 

@@ -35,6 +35,7 @@ The bar at the bottom of the screen lists only the keys that do something right 
 | Scoop filling | Click a filling tub to zoom in, then press-drag to scrape. The spoon digs in along the drag direction; the longer you scrape, the deeper it goes and the more comes up. There is no limit, but an overloaded spoon sheds filling over its rim until it can carry the rest. Release to carry it back to the griddle; clicking another tub on the way adds that flavour on top |
 | Add filling | With a loaded spoon, click a cup: on batter, on a baked shell, on filling already there, or straight into an empty cup. Add as many spoonfuls of as many flavours as you like |
 | Lift a shell / close a cake / move to the tray | Click a cup with the skewer. A shell comes out with whatever filling is on it, and filling without a shell comes out on its own; click the display tray to lay it down as it is, or another shell to close the two into a cake |
+| See how done a cup is | Every cup with batter in it has a gauge at its right rim (see Doneness below); point at the cup for the word |
 | Bag a cake | With no tool in hand, click anything on the display tray (a cake, a single shell, a lump of filling) and choose 裝袋. The paper bag beside the tray holds six; click it to pour everything back onto the tray |
 | Serve a customer | Enter, or click the bag and choose 送出 |
 | Cut a cake | Click it on the display tray and choose 放到砧板; press 4 (or click the knife) to pick up the knife, then click the cake. The knife goes back to its place after the cut |
@@ -52,12 +53,17 @@ The camera moves between four stations, 餡料 (tubs), 鐵板 (griddle), 盤子 
 | Action | Fingers |
 |---|---|
 | Tap | What a click does: open a tub, empty the spoon into a cup, lift, close, plate, bag, cut |
+| Tap a cup with an empty hand, or where the tool in hand has nothing to do | Says how done it is; the same cup again takes the word away |
 | Press and drag with a tool in hand | Works the tool, which rides just above the finger so that it stays in view. The batter starts after a third of a second, leaving time to aim. A shell or a loaded spoon is put to use where it is let go |
 | 佐料, at the plate | Offers the spice jars you own; with one in hand, press and drag over the cakes |
 | The purse, top right | Opens the shop |
 | Drag with an empty hand, or two fingers at any time | Turns the view; pinching zooms. 回正 sets it straight again |
 
 Sound starts with the 開始 button. Phones load half-size pictures (about 9 MB in all) and draw without ambient occlusion.
+
+## Doneness
+
+The arc beside a cup runs from raw at the near end to burnt at the far end, in the colours the ticket uses: 未熟, 淺焦, 金黃, 深焦, 烤焦. The bead shows where the cup is now and is filled with the colour of its level. In a closed cake it shows what a customer will find: both shells together, or the spoilt one if either is raw or burnt; a thin white mark shows the lower shell, which goes on baking. The word under the grill names both shells when they differ. Steam tells the same from afar: more and more of it up to golden, then brownish, and dark smoke once a cup burns.
 
 ## Customers
 
@@ -91,6 +97,7 @@ Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to
 - `src/main.js`: renderer, lights, post-processing, main loop
 - `src/game.js`: tools, cup state, interaction
 - `src/batter.js`: batter fluid simulation (GPU height field) and its rendering
+- `src/doneness.js`: how done each cup is, by the customers' thresholds: the gauge at its rim, the word, and what its steam looks like
 - `src/cake.js`: cake shells built from the simulation, baking shader
 - `src/filling/`: filling. `pile.js` moves and closes heaps, `surface.js` draws the skin round them, `look.js` holds the material and loose pieces, `load.js` is what rides on the spoon, `spills.js` what fell off it, `morsels.js` the loose pieces and strings of a cut cake
 - `src/cutting.js`: cutting board, knife and the cutting flow

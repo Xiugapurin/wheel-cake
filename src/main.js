@@ -26,6 +26,7 @@ import { jobStats, runThrough } from './core/jobs.js';
 import { skinStats } from './filling/pile.js';
 import { Store } from './shop/store.js';
 import { Service } from './service/index.js';
+import { judge, lookAt } from './service/orders.js';
 import { followPaint } from './shop/paint.js';
 import { clock as paintClock } from './shop/finish.js';
 import { Shop } from './shop/panel.js';
@@ -338,7 +339,7 @@ function* bakeLocalEnvironment(hdri) {
   const cubeCam = new THREE.CubeCamera(0.12, 80, cubeRT);
   cubeCam.position.set(gc.x + 0.1, gc.y + 0.28, gc.z);
   cubeCam.coordinateSystem = renderer.coordinateSystem; cubeCam.updateCoordinateSystem(); cubeCam.updateMatrixWorld();
-  const hidden = [grill.root, game.dyn, steam.points, ...Object.values(toolset.tools).map((t) => t.holder), toolset.oilCup, toolset.dish, ...service.movable, service.bag.group];
+  const hidden = [grill.root, game.dyn, steam.points, game.gauges.mesh, ...Object.values(toolset.tools).map((t) => t.holder), toolset.oilCup, toolset.dish, ...service.movable, service.bag.group];
   const lit = hdri?.env ?? scene.environment, pmrem = new THREE.PMREMGenerator(renderer);
   try {
     for (let face = 0; face < 6; face++) {
@@ -379,7 +380,7 @@ if (fingers) canvas.addEventListener('webglcontextlost', async () => {
 });
 
 window.__game = game;
-window.__dbg = { scene, camera, rig, renderer, composer, stall, grill, batter, cutting, service, setOrder: (o) => service.setOrder(o), spawnCake: (o) => spawnCake(game, o), get fps() { return fps; }, get idle() { return idle; }, jobStats, skinStats, THREE };
+window.__dbg = { scene, camera, rig, renderer, composer, stall, grill, batter, cutting, service, setOrder: (o) => service.setOrder(o), judge: (order, cakes) => judge(order, cakes.map(lookAt)), spawnCake: (o) => spawnCake(game, o), get fps() { return fps; }, get idle() { return idle; }, jobStats, skinStats, THREE };
 
 (async () => {
   let hdri = null;

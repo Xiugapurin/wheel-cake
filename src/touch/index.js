@@ -19,6 +19,7 @@ export class Touch {
     this.aim = null;                 // { x, y } in px that the tool is on its way to or follows
     this.said = null;
     this.jars = false;               // the buttons at the plate offer the spice jars
+    this.asked = -1;                 // the cup whose doneness is shown in a word
     const dom = game.dom;
     dom.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') this._down(e); });
     dom.addEventListener('pointermove', (e) => { if (this.fingers.has(e.pointerId)) this._move(e); });
@@ -64,6 +65,7 @@ export class Touch {
     const at = g.spices.holding ? 'plate' : 'grill';
     if (g.rig.station !== at && g.tool && g.tool !== 'fill' && !g.held) g.selectTool(null);
     if (g.rig.station !== 'plate') this.jars = false;
+    if (g.rig.station !== 'grill') this.asked = -1;
   }
 
   // ---------- fingers ----------
@@ -129,11 +131,18 @@ export class Touch {
     else g._use(g._pickScene());
     this._tidy();
   }
+  // Whether a tap on a cup has nothing to do there, so that it can ask how done it is.
+  _asks(h) {
+    const g = this.game;
+    return g.tool === 'pick' ? g._pickIntent(h).kind === 'none' : g.tool === 'fill' ? !g._takes(h) : !g.service.pop.open;
+  }
   _tap(x, y) {
-    const g = this.game, c = g.cutting, had = g.tool, { x: nx, y: ny } = g.ndc;
+    const g = this.game, c = g.cutting, had = g.tool, { x: nx, y: ny } = g.ndc, last = this.asked;
+    this.asked = -1;
     this._point(x, y);
     g._updateCursor();
     if (g.mode === 'scoop' && this._overTub()) { g.ndc.set(nx, ny); return; }
+    if (g.mode === 'grill' && !c.viewing && g.hover >= 0 && g.hover !== last && this._asks(g.holes[g.hover])) this.asked = g.hover;
     if (had === 'pick') { const why = g.hover >= 0 && g._pickIntent(g.holes[g.hover]).why; if (why) this._say(why); }
     // There is no pointer to show that a cake on the board goes back to the plate when tapped.
     if (c.viewing && c.knifeState === 'rest' && c._overCake(g.ray)) c.pickUpKnife();
@@ -176,6 +185,9 @@ export class Touch {
       if (!o.busy) o.busy = g._press();
     } else if (g.tool !== 'fill') o.busy = g._press();
   }
+
+  // How far down the picture is free, on a screen of any shape.
+  get lowest() { return this.hud.stage.getBoundingClientRect().bottom + 14; }
 
   // ---------- buttons ----------
   // Takes a tool up into the middle of the view.
@@ -231,7 +243,7 @@ export class Touch {
     if (g.tool === 'batter') return '長按倒麵糊，倒在手指上方';
     if (g.tool === 'fill') return '點一格放餡料';
     if (g.tool === 'pick') return g.held ? '點一格蓋上，或放到盤子' : g.holes.some((h) => h.shell?.lid) ? '點紅豆餅放到盤子' : '點一格挑起餅殼';
-    return null;
+    return g.baking ? '點一格看焦度' : null;
   }
   draw() {
     const g = this.game, close = g.mode === 'scoop' || g.cutting.viewing;
