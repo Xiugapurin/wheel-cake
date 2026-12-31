@@ -190,7 +190,11 @@ for (const [name, w, h] of [['upright', 390, 664], ['sideways', 844, 340]]) {
   // Filling: two flavours on one spoon.
   await press('餡料'); ok(await G(() => window.__game.tool === null), `${name}: the pot is put down on the way to the tubs`);
   const scoop = async (i) => {
-    await tap(await P.tub(i)); await P.settle();
+    await tap(await P.tub(i));
+    // The view is sent on its way once more, so that this does not hang on how fast it gets there.
+    const early = await G((i) => { const g = window.__game; g._enterScoop(i); g.touch._tap(innerWidth / 2, 4); return { mode: g.mode, over: g.touch._overTub() }; }, i);
+    ok(early.mode === 'scoop' && !early.over, `${name}: a tap beside tub ${i} on the way there does not leave it (${JSON.stringify(early)})`);
+    await P.settle();
     ok(await G((i) => window.__game.mode === 'scoop' && window.__game.pan === i, i), `${name}: a tap opens tub ${i}`);
     const m = below(await P.tub(i)), d = 55;
     await tap({ x: m.x, y: m.y - LIFT }); ok(await G(() => window.__game.mode === 'scoop'), `${name}: a tap in the tub does not close it`);
