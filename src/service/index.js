@@ -27,7 +27,7 @@ export class Service {
     this.kinds = KINDS;
     this.state = 'away'; this.t = 0; this.pause = SERVICE.wait.first;
     this.pace = 1;                   // customers live this much faster; scripts turn it up
-    this.served = 0;
+    this.served = store.served;
     this.order = null; this.next = null; this.result = null;
     this.guest = null; this.kind = null;
     this.prepare = prepare;
@@ -205,7 +205,7 @@ export class Service {
     const { result: r, guest, store } = this;
     // What a purse cannot pay is let go.
     r.paid = store.earn(r.coins); this.paid = Math.max(0, r.paid);
-    this.served++;
+    this.served = store.serve();
     guest.mood(r.mood); guest.do(r.mood);
     this.verdict.show(r, r.paid);
     this.sounds.verdict(r.mood);

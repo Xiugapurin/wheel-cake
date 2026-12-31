@@ -78,14 +78,14 @@ export class Shop {
     // A tool in hand would hang in the picture; what it carries stays in hand.
     if (g.tool && g.tool !== 'fill' && !g.held) g.selectTool(null);
     g.away = true;
-    this.el.classList.add('on'); document.body.classList.add('shopping');
+    this.el.classList.add('on'); document.body.classList.add('covered');
     this._draw(); this._look();
     this.list.scrollTop = 0;
   }
   hide() {
     if (!this.open) return;
     this._try(null);
-    this.el.classList.remove('on'); document.body.classList.remove('shopping');
+    this.el.classList.remove('on'); document.body.classList.remove('covered');
     this.game.away = false; this.game.rig.showcase(null);
     if (this.el.contains(document.activeElement)) document.activeElement.blur();
   }

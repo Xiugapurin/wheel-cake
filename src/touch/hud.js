@@ -14,7 +14,7 @@ export class Hud {
     this.tabs = make('tabs', this.el);
     this.mute = make('round', this.corner, 'button');
     this.mute.innerHTML = SPEAKER;
-    this.level = make('round', this.corner, 'button');
+    this.level = make('round turned', this.corner, 'button');
     this.level.textContent = '回正';
     this.go = null;
     for (const [id, text] of TABS) {

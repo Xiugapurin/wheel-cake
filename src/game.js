@@ -36,7 +36,7 @@ export class Game {
     }));
     this.tool = null;
     this.touch = null;               // the Touch layer on a phone or tablet
-    this.away = false;               // the camera is showing the shop's goods; the pointer means nothing here
+    this.away = false;               // the shop or the settings are open; the pointer means nothing here
     this.mode = 'grill';
     this.pan = -1;
     this.held = null;
