@@ -14,6 +14,7 @@ import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { choose } from './measure.mjs';
 import { OUCH, BEG } from '../src/service/speech.js';
+import { CAKE_PRICE } from '../src/shop/catalog.js';
 
 const prefix = process.argv[2] ?? 'shots/throw';
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
@@ -321,7 +322,7 @@ if (parts.includes('chase')) {
 if (parts.includes('chase')) {
   // The odd moments, stepped without drawing.
   const { ctx, G } = await open();
-  const rows = await G(async (cakes) => {
+  const rows = await G(async ([cakes, prices]) => {
     const d = window.__dbg, g = window.__game, s = d.service, t = s.throws, T = d.THREE, DT = 1 / 60, rows = []; let from = '', purse = 0;
     s.pace = 1; g._updateFilling = () => {}; g.pointerSeen = true;
     const step = () => { g.tweens.update(DT); g.time += DT; if (s.state !== 'dropping') from = s.state; s.update(DT); }, run = (f, what) => { for (let i = 0; i < 6000 && !f(); i++) step(); if (!f()) throw new Error(`stuck at ${s.state}: ${what}`); };
@@ -356,13 +357,15 @@ if (parts.includes('chase')) {
     c.fly(30, hand, () => landed[0]++); for (let i = 0; i < 40; i++) c.update(DT);
     c.fly(-18, hand, () => landed[1]++); c.spill(37, new T.Vector3(0.07, 0.86, -0.3), 0.1, (p, n) => sent.push(n));
     for (let i = 0; i < 400; i++) { c.update(DT); most = Math.max(most, c.mesh.count); }
-    return { rows, coins: { landed, sent, most, left: c.batches.length, shown: c.mesh.count } };
-  }, CAKES);
+    // Every order of one flavour, against everything a customer may have paid by then.
+    const worth = [], was = [s.order, s.paid]; for (const [flavor, each] of Object.entries(prices)) for (let n = 1; n <= 6; n++) for (const share of [0, 0.5, 1, 1.3]) { const price = n * each; s.order = { lines: [{ flavor, n }], band: 'golden' }; s.paid = Math.round(price * share); worth.push({ flavor, n, price, paid: s.paid, left: s.left }); } [s.order, s.paid] = was;
+    return { rows, worth, coins: { landed, sent, most, left: c.batches.length, shown: c.mesh.count } };
+  }, [CAKES, CAKE_PRICE]);
   for (const r of rows.rows) console.log(`  ${r.name}: ${r.drops.map((d) => `${d.n} coins${d.bag ? ' and the bag' : ''} at ${d.x.toFixed(2)} from ${d.from}`).join('; ') || 'nothing dropped'} after ${r.wait.toFixed(2)} s, ${r.earned} earned, up to ${r.top.toFixed(2)} m/s`);
   const by = (name) => rows.rows.find((r) => r.name === name);
   for (const r of rows.rows.filter((r) => r.name !== 'served as ever')) {
     const all = `(${JSON.stringify(r)})`; ok(r.drops.length === 1, `${r.name}: drops everything once ${all}`);
-    ok(r.earned === r.drops[0].n && r.earned === Math.max(12, 48 - Math.max(0, r.paid ?? 0)), `${r.name}: the coins are the price less what was paid ${all}`);
+    ok(r.earned === r.drops[0].n && r.earned === Math.max(0, 48 - Math.max(0, r.paid ?? 0)), `${r.name}: the coins are the price less what was paid ${all}`);
     ok(r.sale === 0 && r.state === 'away' && r.next, `${r.name}: no sale, and somebody else is next ${all}`);
     ok(r.back < 1e-6 && r.top > 1.5, `${r.name}: runs, and never back towards the stall ${all}`);
     ok(r.bags === 1 && r.ready && !r.given, `${r.name}: one bag is left, on the counter ${all}`);
@@ -370,7 +373,10 @@ if (parts.includes('chase')) {
   }
   ok(by('the bag on its way').drops[0].bag && by('the bag on its way').drops[0].holding && by('the bag on its way').drops[0].from === 'peeking', `they wait for the bag before they drop it (${JSON.stringify(by('the bag on its way'))})`);
   ok(by('looking into the bag').drops[0].from === 'peeking', 'and never judge what they drop'); ok(['paid in full and a tip', 'paid half', 'paid back'].every((k) => by(k).held && by(k).drops[0].bag), 'money that is in a paw gets where it is going first');
-  ok(by('paid in full and a tip').earned === 12 && by('paid half').earned === 18 && by('paid back').earned === 48, 'at least a fifth of the price is left in the purse');
+  ok(by('paid in full and a tip').earned === 0 && by('paid half').earned === 18 && by('paid back').earned === 48, 'whoever has paid in full has only the bag to drop');
+  // Chasing somebody off never brings more than serving them, whatever they ordered and have paid.
+  const most = by('served as ever').earned; for (const r of rows.rows) ok(r.earned + Math.max(0, r.paid ?? 0) <= most, `${r.name}: worth no more than a sale, ${most} (${JSON.stringify(r)})`);
+  ok(rows.worth.length > 200, 'every size of order'); for (const w of rows.worth) ok(w.paid + w.left <= Math.max(w.price, w.paid), `nobody is worth more chased off than served (${JSON.stringify(w)})`);
   ok(by('hit again').more === 'leaving' && by('hit again').health === 0, 'cakes thrown after somebody who runs hit, and change nothing');
   ok(!by('served as ever').drops.length && by('served as ever').earned === 78 && by('served as ever').sale === 1, `the next one pays as ever (${JSON.stringify(by('served as ever'))})`);
   const c = rows.coins; ok(c.landed[0] === 5 && c.landed[1] === 3 && c.sent.reduce((a, b) => a + b, 0) === 37 && c.most > 10 && !c.left && !c.shown, `three lots of coins at once all get there (${JSON.stringify(c)})`);
@@ -386,22 +392,22 @@ if (parts.includes('chase')) {
     const step = () => { g.tweens.update(DT); g.time += DT; s.update(DT); }, run = (f, what) => { for (let i = 0; i < 6000 && !f(); i++) step(); if (!f()) throw new Error(`stuck at ${s.state}: ${what}`); };
     const { near } = window.__solids(new Set([g.dyn, ...s.movable, ...s.bags.map((b) => b.group), g.steam.points]), [-4.8, -0.05, -1.2], [1, 1.5, 0.1]);
     const under = (o, root) => { for (; o; o = o.parent) if (o === root) return true; return false; }, points = (root, every, fn) => root.traverse((o) => { if (!o.isMesh || !o.material.visible) return; const n = o.geometry.attributes.position.count; for (let k = 0; k < n; k += every) fn(o.getVertexPosition(k, v).applyMatrix4(o.matrixWorld), o, k); });
-    for (const kind of only ?? [...s.kinds]) for (const [where, x, bag] of [['waiting', null, false], ['judging', null, true], ['leaving', -0.25, true], ['leaving', -1.2, true], ['leaving', -2.9, false], ['coming', -3.2, false]]) {
+    for (const kind of only ?? [...s.kinds]) for (const [where, x, bag] of [['waiting', null, false], ['judging', null, true], ['judging', null, 'paid'], ['leaving', -0.25, true], ['leaving', -1.2, true], ['leaving', -1.2, 'paid'], ['leaving', -2.9, false], ['coming', -3.2, false]]) {
       await new Promise((r) => setTimeout(r));
       if (s.guest) run(() => s.state === 'away' && !s.loot.active, 'away'); if (!s.animals.ready.has(kind)) await s.animals.now(kind);
       s.setOrder({ kind, lines: [{ flavor: 'redbean', n: 4 }], band: 'golden' }); run(() => s.state === 'coming', 'coming'); s.pause = 1e9; const guest = s.guest, { group } = guest;
       if (where !== 'coming') run(() => s.state === 'waiting', 'waiting');
-      if (bag) { g.clearTray(); for (let k = 0; k < 4; k++) d.spawnCake(cakes.redbean); run(() => g.tray.every((c) => !c.moving), 'tray'); for (const c of [...g.tray]) s.put(c); run(() => s.canHand, 'bag'); s.handOver(); run(() => s.state === (where === 'judging' ? 'judging' : 'leaving'), where); if (where === 'judging') run(() => !s.coins.inPaw, 'paid'); } else if (where === 'leaving') { guest.leave(); s._to('leaving'); s.ticket.hide(); }
+      if (bag) { g.clearTray(); for (let k = 0; k < 4; k++) d.spawnCake(bag === 'paid' ? cakes.redbean : { flavor: 'redbean', fillingMl: 60, done: 1.8 }); run(() => g.tray.every((c) => !c.moving), 'tray'); for (const c of [...g.tray]) s.put(c); run(() => s.canHand, 'bag'); s.handOver(); run(() => s.state === (where === 'judging' ? 'judging' : 'leaving'), where); if (where === 'judging') run(() => !s.coins.inPaw, 'paid'); } else if (where === 'leaving') { guest.leave(); s._to('leaving'); s.ticket.hide(); }
       if (x !== null) run(() => (where === 'coming' ? group.position.x > x : group.position.x < x), x);
       s.health = 1; s.struck('redbean', { closed: true, ml: 60 }); run(() => s.loot.active, 'dropping');
-      const row = { kind, where: x === null ? where : `${where} at ${x}`, glass: Infinity, purse: Infinity, paper: Infinity, coin: Infinity, stall: Infinity, into: -1, bagIn: -1, slip: 0, way: 0, top: 0, rise: 0, drop: 0, sink: 0, frames: 0, high: 0 };
+      const row = { kind, where: `${where}${x === null ? '' : ` at ${x}`}${bag === 'paid' ? ', paid in full' : ''}`, bag, purseless: !s.loot.drops[0].mesh, glass: Infinity, purse: Infinity, paper: Infinity, coin: Infinity, stall: Infinity, into: -1, bagIn: -1, slip: 0, way: 0, top: 0, rise: 0, drop: 0, sink: 0, frames: 0, high: 0 };
       let soles = new Map(), last = null, y = null; const purse = s.loot.drops[0].mesh, sack = bag ? s.loot.drops[0].bag.group : null, inv = new T.Matrix4(), low = (k, q, at) => { if (q < row[k]) { row[k] = q; row[`${k}At`] = `${at} ${s.state} ${s.t.toFixed(2)} s`; } }, high = (k, q, at) => { if (q > row[k]) { row[k] = q; row[`${k}At`] = `${at} ${s.state} ${s.t.toFixed(2)} s`; } };
       while (s.state !== 'away' || s.loot.active) {
         step(); row.frames++;
         // three bends a skin by a matrix that only updateMatrixWorld brings up to date.
         d.scene.updateMatrixWorld(true);
-        const flying = purse.parent && purse.visible && s.loot.active && s.loot.drops[0].from, fell = sack && s.loot.active && s.loot.drops[0].bag?.from && s.loot.drops[0].t - s.loot.drops[0].bag.at > 0.08;
-        if (purse.parent && purse.visible) { const pts = []; points(purse, 3, (p) => { if (p.y < TOP + 0.006) low('purse', Math.max(p.z - NEAR, FAR - p.z), 'purse'); pts.push(p.clone()); }); const t = s.loot.drops[0].t; if (flying && t < s.loot.drops[0].down - 0.03) low('stall', near(pts)[0], near(pts)[1]?.name || 'stall'); }
+        const flying = purse?.parent && purse.visible && s.loot.active && s.loot.drops[0].from, fell = sack && s.loot.active && s.loot.drops[0].bag?.from && s.loot.drops[0].t - s.loot.drops[0].bag.at > 0.08;
+        if (purse?.parent && purse.visible) { const pts = []; points(purse, 3, (p) => { if (p.y < TOP + 0.006) low('purse', Math.max(p.z - NEAR, FAR - p.z), 'purse'); pts.push(p.clone()); }); const t = s.loot.drops[0].t; if (flying && t < s.loot.drops[0].down - 0.03) low('stall', near(pts)[0], near(pts)[1]?.name || 'stall'); }
         if (sack && s.loot.active) points(sack, 5, (p) => { if (p.y < TOP) low('paper', Math.max(p.z - NEAR, FAR - p.z), 'bag'); });
         const m = s.coins.mesh; for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, inv); if (Math.hypot(...inv.elements.slice(0, 3)) < 0.1) continue; v.setFromMatrixPosition(inv); if (v.z < NEAR + 0.013 && v.z > FAR - 0.013) low('coin', v.y - TOP, 'coin'); }
         if (!s.guest) continue;
@@ -426,6 +432,7 @@ if (parts.includes('chase')) {
   console.log(`escapes: ${rows.length}, ${rows.reduce((n, r) => n + r.frames, 0)} frames. In mm from the glass: animals ${say('glass')}, purse ${say('purse')}, bag ${say('paper')}, coins over it ${say('coin')}; purse ${say('stall')} from the stall and ${say('into', -1)} into a body, bag ${say('bagIn', -1)}; feet slide ${mm(Math.max(...rows.map((r) => r.slip / r.way / 2)))} a metre and sink ${say('sink', -1)}; ${Math.min(...rows.map((r) => r.top)).toFixed(2)} m/s at least; up ${low('rise', -1).rise.toFixed(1)} and down ${low('drop', -1).drop.toFixed(1)} m/s at most`);
   for (const r of rows) {
     const who = `${r.kind}, ${r.where}`, all = `(${JSON.stringify(r)})`;
+    ok(r.purseless === (r.bag === 'paid'), `${who}: a purse, unless there is nothing left to put in it ${all}`);
     ok(r.glass > 0 && r.purse > 0 && r.paper > 0 && r.coin > 0, `${who}: nothing goes through the glass ${all}`);
     ok(r.stall > 0.004, `${who}: the purse clears everything on the stall ${all}`);
     ok(r.into < 0.006 && r.bagIn < 0.012, `${who}: nor does it or the bag go through anybody ${all}`);

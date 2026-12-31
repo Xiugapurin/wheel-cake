@@ -9,7 +9,7 @@ export const SERVICE = {
   // What a hit takes off the 100 everybody comes with: by a closed cake, a filled piece, a bare
   // shell, and a closed cake that is burnt.
   harm: { whole: 20, piece: 12, shell: 10, burnt: 25 },
-  loot: { rate: 0.8, least: 0.2 },   // of the order's price: what somebody chased off leaves, less what they have paid
+  loot: 0.8,                         // of the order's price: what somebody chased off leaves, less what they have paid
   hand: { happy: [0.05, 1.45], normal: [0.05, 1.45], upset: [0.1, 2.4] },   // seconds of an answer in which a paw is held out for the money
   wait: { first: 2, next: 3 },       // seconds nobody stands there
   bagHolds: 6,

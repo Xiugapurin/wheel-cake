@@ -8,6 +8,7 @@ const { clamp, lerp, smoothstep } = THREE.MathUtils;
 const GLASS = LAYOUT.guard, BAG = LAYOUT.bag, WALK = LAYOUT.platform;
 const SHOWN = 0.2, FLY = 0.66, FALL = 0.42;   // seconds until the purse is out of the pocket, over the glass, or down to the feet
 const OPEN = 0.2, GONE = 0.35;       // between landing and the first coin, and for shrinking away
+const LIE = 0.9;                     // and for which a bag without a purse stays on the ground
 const UP = 0.12, ACROSS = 0.62;      // share of the way over the glass at which it sets off across, and has got there
 const LET = 0.05;                    // seconds the paws take to open round a bag
 const PULL = 7;                      // m/s², a little slower than real, so the eye can follow
@@ -37,10 +38,10 @@ export class Loot {
     this.drops = []; this.root = new THREE.Group(); this.root.name = 'loot';
   }
   get active() { return this.drops.length > 0; }
-  // `guest` gives up `amount` coins and lets go of `bag`, if there is one; `emptied` is called once that is out of the way.
+  // `guest` gives up `amount` coins, in a purse if there are any, and lets go of `bag`, if there is one; `emptied` is called once that is out of the way.
   drop(guest, amount, bag, emptied) {
     if (!this.root.parent) this.scene.add(this.root);
-    const mesh = purse(); mesh.visible = false; this.root.add(mesh);
+    const mesh = amount ? purse() : null; if (mesh) { mesh.visible = false; this.root.add(mesh); }
     this.drops.push({ guest, amount, mesh, t: 0, spin: Math.random() < 0.5 ? 1 : -1, bag: bag && { group: bag.group, emptied, t: 0, from: null }, from: null, down: Infinity, end: Infinity });
   }
   // Down on the ground in front of them, `ahead` of the middle of their body and `aside`.
@@ -98,7 +99,7 @@ export class Loot {
     const t = d.t - b.at, k = Math.min(1, t / b.last), since = t - b.last, e = smoothstep(k, 0, 1);
     g.position.set(b.from.x + (b.to.x - b.from.x) * e, b.from.y + (b.to.y - b.from.y) * k * k, b.from.z + (b.to.z - b.from.z) * e);
     g.quaternion.slerpQuaternions(b.q, b.turn, k);
-    if (since > 0 && !b.down) { b.down = true; this.sounds.thud(); }
+    if (since > 0 && !b.down) { b.down = true; this.sounds.thud(); if (!d.mesh) d.end = d.t + LIE; }
     const flat = since > 0 ? 0.16 * Math.exp(-since * 8) * Math.cos(since * 20) : 0, left = 1 - smoothstep(d.t, d.end, d.end + GONE);
     g.scale.set((1 + flat * 0.4) * left, Math.max(0.01, (1 - flat) * left), (1 + flat * 0.4) * left);
   }
@@ -106,9 +107,9 @@ export class Loot {
     if (!this.active) return;
     this.drops = this.drops.filter((d) => {
       const was = d.t; d.t += dt;
-      this._purse(d, was); if (d.bag) this._bag(d);
+      if (d.mesh) this._purse(d, was); if (d.bag) this._bag(d);
       if (d.t < d.end + GONE) return true;
-      d.mesh.removeFromParent(); for (const m of d.mesh.children) { m.geometry.dispose(); m.material.dispose(); }
+      d.mesh?.removeFromParent(); for (const m of d.mesh?.children ?? []) { m.geometry.dispose(); m.material.dispose(); }
       if (d.bag) { d.bag.group.scale.setScalar(1); d.bag.emptied(); }
       return false;
     });

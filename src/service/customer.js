@@ -242,7 +242,7 @@ export class Customer {
     let rate = 12;
     // A bag has to get past the paws first.
     if (act === 'drop' && this.laden && t < 0.26) { this._grip(arm, this.hold, 0.05, goal); rate = 20; }
-    else if (this.running || act === 'turn' && !this.holding || act === 'drop' && !(pays && t < TOSS)) {
+    else if (this.running || act === 'turn' && !this.holding || act === 'drop' && !(pays && this.tosses && t < TOSS)) {
       arm.out(this.raise - 0.3 + 0.26 * Math.sin(this.time * 21 + (pays ? 0 : 2.2)), 0.1, goal); rate = 24;
       // Turning away, an arm held out would sweep through the glass.
       const { x, z } = this.group.position; if (this.running && x > -1.1) goal.lerp(arm.idle, 1 - smoothstep(-z, 0.76, 0.83));

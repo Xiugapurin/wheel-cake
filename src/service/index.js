@@ -177,17 +177,18 @@ export class Service {
   _drop() {
     const { guest } = this;
     this.rout = 'on'; this._to('dropping');
-    this.verdict.hide(); this.verdict.quip(beg(guest.holding, this.kind)); this.ticket.hide();
+    this.verdict.hide(); this.verdict.quip(beg(!guest.holding ? 'purse' : this.left ? 'both' : 'bag', this.kind)); this.ticket.hide();
     guest.panic();
     // Whoever comes next is usually chosen when somebody reaches the glass.
     if (this.nextKind === this.kind) { this.nextKind = this._pickKind(); this.animals.want(this.nextKind); }
   }
-  // The purse and whatever they hold. What is left of the price in it is never more than a sale would
-  // have brought.
+  // What is in their purse: with what they have paid never more than a sale brings, so whoever has
+  // paid in full has only the bag to give up.
+  get left() { return Math.max(0, Math.round(orderPrice(this.order) * SERVICE.loot) - this.paid); }
   _letGo() {
-    const { guest, given } = this, { rate, least } = SERVICE.loot, price = orderPrice(this.order), bag = guest.holding ? given : null;
-    guest.do('drop');
-    this.loot.drop(guest, Math.max(Math.round(price * least), Math.round(price * rate) - this.paid), bag, () => this._emptied(bag));
+    const { guest, given, left } = this, bag = guest.holding ? given : null;
+    guest.do('drop'); guest.tosses = left > 0;
+    this.loot.drop(guest, left, bag, () => this._emptied(bag));
   }
   // A coin has jumped out of a purse at `at` and goes on across the screen.
   _collect(at, n) {
