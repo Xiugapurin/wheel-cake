@@ -332,7 +332,8 @@ await part('bought', async () => {
   await page.keyboard.press('3');
   for (const i of [4, 5, 6, 7]) { await click(await hole(i + 4)); await click(await hole(i)); await waitFor((s) => s.holes[i].lid && !s.holes[i].busy, `cake ${i} closed`); }
   const closed = (await snap()).holes;
-  for (const [k, id] of BOUGHT.entries()) check(closed[4 + k].gap > 0 && Math.abs(closed[4 + k].fillingMl - heaps[id].fillingMl) < 25, `${id} stays between the shells (${heaps[id].fillingMl} → ${closed[4 + k].fillingMl} ml)`);
+  // Some of what was shed over the plate has fallen into these cups as well, so only their own filling counts.
+  for (const [k, id] of BOUGHT.entries()) check(closed[4 + k].gap > 0 && Math.abs((closed[4 + k].flavors[id] ?? 0) - heaps[id].flavors[id]) < 25, `${id} stays between the shells (${JSON.stringify(heaps[id].flavors)} → ${JSON.stringify(closed[4 + k].flavors)})`);
   await waitFor((s) => [4, 5, 6, 7].every((i) => s.holes[i].done >= 1), 'bases golden'); await shot('closed');
   for (const i of [4, 5, 6, 7]) await click(await hole(i));
   await page.keyboard.press('Escape'); await waitFor((s) => s.tray === 4, 'four cakes on the plate'); await page.waitForTimeout(900);

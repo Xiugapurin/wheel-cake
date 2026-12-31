@@ -238,9 +238,11 @@ if (parts.includes('spices')) {
     ok((await total(P))[k][spice] > 2, `${spice} on ${k === 13 ? 'an open cake' : 'a bare shell'}`);
   }
   await page.mouse.move(720, 500); await P.rest(1);
+  // Cakes lie anywhere, so which of them nothing has fallen on is only known now.
+  const bare = await G(() => window.__game.tray.findIndex((c, i) => i > 3 && c.lid && !Object.values(c.spices ?? {}).some((n) => n > 0))); ok(bare > 3, 'a cake is left that nothing has fallen on');
   const spiced = await look(), diff = (k) => { let n = 0; for (let j = 0; j < clean[k].length; j += 4) if ([0, 1, 2].some((c) => Math.abs(clean[k][j + c] - spiced[k][j + c]) > 30)) n++; return n * 4 / clean[k].length; };
-  console.log(`changed on the tops of the four sprinkled cakes: ${[0, 1, 2, 3].map((k) => (diff(k) * 100).toFixed(0) + '%').join(' ')}, on a clean one ${(diff(4) * 100).toFixed(0)}%`);
-  for (const k of [0, 1, 2, 3]) ok(diff(k) > 0.04 && diff(k) > diff(4) * 3, `${SPICES[k].name} shows on the cake from the default view (${diff(k).toFixed(3)})`);
+  console.log(`changed on the tops of the four sprinkled cakes: ${[0, 1, 2, 3].map((k) => (diff(k) * 100).toFixed(0) + '%').join(' ')}, on a clean one ${(diff(bare) * 100).toFixed(0)}%`);
+  for (const k of [0, 1, 2, 3]) ok(diff(k) > 0.04 && diff(k) > diff(bare) * 3, `${SPICES[k].name} shows on the cake from the default view (${diff(k).toFixed(3)})`);
   const paper = await G(() => window.__game.spices.paper.list.length); ok(paper > 5, `a little falls beside, onto the paper (${paper} pieces)`);
   // Every piece lies on its cake: a ray from just above it meets the cake right there.
   const float = await G(() => {
