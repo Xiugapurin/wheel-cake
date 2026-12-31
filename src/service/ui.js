@@ -22,10 +22,11 @@ const MARGIN = 8, STRIP = 108;       // the order lies across the top of an upri
 const topEdge = () => (document.documentElement.classList.contains('touch') && window.innerHeight > window.innerWidth ? STRIP : MARGIN);
 
 // Keeps a floating element beside a point of the window: above it if there is room, else below or,
-// with `side`, to its left at that distance, `down` below the point.
+// with `side`, to its left at that distance, `down` below the point. An upright screen has no room
+// to the left: there it stays above, over the hat if it has to.
 function float(el, { x, y }, gap, side = 0, down = 0) {
   const w = el.offsetWidth, h = el.offsetHeight, W = window.innerWidth, H = window.innerHeight, least = topEdge(), above = y - gap - h;
-  const beside = side && (above < least || W > H), left = beside ? x - side - w : x - w / 2, top = beside ? y + down - h / 2 : above < least ? y + gap : above;
+  const beside = side && W > H, left = beside ? x - side - w : x - w / 2, top = beside ? y + down - h / 2 : above < least && !side ? y + gap : above;
   el.style.transform = `translate(${Math.round(Math.min(W - w - MARGIN, Math.max(MARGIN, left)))}px,${Math.round(Math.min(H - h - MARGIN, Math.max(least, top)))}px)`;
 }
 
@@ -78,7 +79,7 @@ export class Verdict {
   show({ mood, lines }, coins) {
     this.on = true;
     const money = coins ? `<div class="money ${coins > 0 ? 'in' : 'out'}"><i class="coin"></i>${coins > 0 ? '+' : '−'}${Math.abs(coins)}</div>` : mood === 'upset' ? '<div class="money none">沒有錢可以賠</div>' : '';
-    this.el.innerHTML = `<p>${lines.join('<br>')}</p>${money}`;
+    this.el.innerHTML = `<p>${lines.map((l) => `<span>${l}</span>`).join('<br>')}</p>${money}`;
     this.el.className = `on ${mood}`;
   }
   hide() { this.on = false; this.el.classList.remove('on'); }

@@ -84,6 +84,7 @@
   .touch #pop{padding:7px;gap:8px}
   .touch #pop button{font-size:16px;min-height:44px;padding:0 18px}
   .touch #say{max-width:230px;padding:8px 14px}
+  @media (orientation:portrait){.touch #say{display:flex;align-items:center;gap:4px 12px;width:max-content;max-width:calc(100vw - 16px);box-sizing:border-box}.touch #say p{font-size:16px;letter-spacing:.02em}.touch #say br{display:none}.touch #say span{display:inline-block}.touch #say .money{margin:0;font-size:18px;white-space:nowrap}}
   #purse{position:fixed;top:20px;right:24px;z-index:5;display:inline-flex;align-items:center;gap:8px;height:42px;padding:0 8px 0 10px;border:1.5px solid rgba(255,255,255,.55);border-radius:999px;background:rgba(0,0,0,.34);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);font:inherit;font-size:16px;color:inherit;letter-spacing:.04em;cursor:pointer;text-shadow:0 1px 3px rgba(0,0,0,.9)}
   #purse:hover,#purse:focus-visible{background:rgba(70,50,28,.6);outline:none}
   #purse b,#shop b{font-weight:600;font-variant-numeric:tabular-nums;display:inline-block}
