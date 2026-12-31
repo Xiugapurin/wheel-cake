@@ -5,16 +5,19 @@
 //   back      every way of putting the cake back, and a view turned with a cake in hand
 //   path      stepped without drawing: the cake against everything on the stall on every frame, and the
 //             customer and all the bits against the glass, for every animal and kind (KINDS=cat,pig to pick)
+//   chase     throwing until their health is gone: what each kind takes off, when and where the bar shows,
+//             the drop and the exact coins, every odd moment for it, several lots of coins at once, and
+//             stepped without drawing the escape of every animal against glass, stall and ground (KINDS)
 //   phone     the same by finger, upright and sideways
 // Usage: URL=http://127.0.0.1:5183/?shot=1 node scripts/throw.mjs [outPrefix]   (ONLY=fillings,back)
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { choose } from './measure.mjs';
-import { OUCH } from '../src/service/speech.js';
+import { OUCH, BEG } from '../src/service/speech.js';
 
 const prefix = process.argv[2] ?? 'shots/throw';
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
-const parts = (process.env.ONLY ?? 'fillings,states,back,path,phone').split(',');
+const parts = (process.env.ONLY ?? 'fillings,states,back,chase,path,phone').split(',');
 const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const errors = [];
 let checks = 0;
@@ -22,6 +25,23 @@ const ok = (cond, label) => { checks++; assert.ok(cond, label); };
 const FILLINGS = ['redbean', 'custard', 'taro', 'peanut', 'radish', 'chocolate', 'bubbletea', 'oreo', 'cheesepotato', 'lobster'];
 const CAKES = { ...Object.fromEntries(FILLINGS.map((f) => [f, { flavor: f, fillingMl: 60 }])), mixed: { fill: { redbean: 25, custard: 25, taro: 25 } }, empty: { fillingMl: 0 }, burnt: { flavor: 'taro', fillingMl: 40, done: 1.9 }, raw: { flavor: 'custard', fillingMl: 40, done: 0.25 } };
 const ONE = { lines: [{ flavor: 'redbean', n: 2 }], band: 'golden' };
+
+// Gives the page `__solids(skip, low, high)`: everything that stands still in a box round the stall, as
+// triangles in cells; `near(points)` is how near the nearest of it is, up to one cell away.
+const installSolids = () => {
+  window.__solids = (skip, low, high) => {
+    const d = window.__dbg, T = d.THREE, w = new T.Vector3();
+    const CELL = 0.05, cells = new Map(), key = (x, y, z) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)},${Math.floor(z / CELL)}`, box = new T.Box3(new T.Vector3(...low), new T.Vector3(...high)), m = new T.Matrix4();
+    let count = 0;
+    const put = (o, mat) => { const p = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : p.count, at = (i) => new T.Vector3().fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(mat); for (let i = 0; i < n; i += 3) { const tri = new T.Triangle(at(i), at(i + 1), at(i + 2)), b = new T.Box3().setFromPoints([tri.a, tri.b, tri.c]); if (!b.intersectsBox(box)) continue; count++; b.intersect(box); for (let x = Math.floor(b.min.x / CELL); x <= Math.floor(b.max.x / CELL); x++) for (let y = Math.floor(b.min.y / CELL); y <= Math.floor(b.max.y / CELL); y++) for (let z = Math.floor(b.min.z / CELL); z <= Math.floor(b.max.z / CELL); z++) { const k = `${x},${y},${z}`; (cells.get(k) ?? cells.set(k, []).get(k)).push([tri, o]); } } };
+    d.scene.updateMatrixWorld(true);
+    const walk = (o) => { if (skip.has(o) || !o.visible) return; if (o.isMesh && o.material.visible !== false && !(o.material.transparent && o.material.opacity === 0)) { if (o.isInstancedMesh) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); put(o, m.premultiply(o.matrixWorld)); } else put(o, o.matrixWorld); } o.children.forEach(walk); };
+    walk(d.scene);
+    // How near the nearest solid thing is to any of the points, up to one cell away.
+    const near = (points) => { let best = [CELL, null]; for (const p of points) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (const [tri, o] of cells.get(key(p.x + i * CELL, p.y + j * CELL, p.z + k * CELL)) ?? []) { const l = tri.closestPointToPoint(p, w).distanceTo(p); if (l < best[0]) best = [l, o]; } return best; };
+    return { near, count };
+  };
+};
 
 async function open({ width = 1440, height = 900, touch = false } = {}) {
   const ctx = await browser.newContext(touch ? { viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } : { viewport: { width, height } });
@@ -32,6 +52,7 @@ async function open({ width = 1440, height = 900, touch = false } = {}) {
   if (touch) { const b = page.getByRole('button', { name: '開始' }); await b.waitFor({ timeout: 120000 }); await b.tap(); }
   await page.waitForFunction(() => window.__ready === true, null, { timeout: 60000 });
   const G = (fn, arg) => page.evaluate(fn, arg), until = (fn, arg) => page.waitForFunction(fn, arg, { timeout: 60000 });
+  await G(installSolids);
   await G(() => { const s = window.__dbg.service; s.pace = 4; s.pause = 1e9; });
   await page.waitForTimeout(1200);
   const rest = async (s) => { const t = await G(() => window.__game.time); await until(([t, s]) => window.__game.time - t >= s, [t, s]); };
@@ -51,7 +72,9 @@ async function open({ width = 1440, height = 900, touch = false } = {}) {
   const say = () => G(() => { const e = document.getElementById('say'), r = e.getBoundingClientRect(); return { on: e.classList.contains('on'), text: e.innerText.replace(/\s+/g, ''), fits: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, rows: [...e.querySelectorAll('p')].map((p) => Math.round(p.offsetHeight / parseFloat(getComputedStyle(p).lineHeight || 24) || p.offsetHeight / 24)) }; });
   const clean = () => until(() => { const t = window.__game.service.throws; return !t.active && !t.root.parent && !t.root.children.length; });
   const shot = (name) => page.screenshot({ path: `${prefix}-${name}.png` });
-  return { ctx, page, G, until, rest, state, settle, come, spawn, cake, face, click, held, take, hits, last, struck, say, clean, shot };
+  // For parts that are about something else than running out of health.
+  const heal = () => G(() => { window.__game.service.health = 100; });
+  return { ctx, page, G, until, rest, state, settle, come, spawn, heal, cake, face, click, held, take, hits, last, struck, say, clean, shot };
 }
 
 if (parts.includes('fillings')) {
@@ -67,7 +90,7 @@ if (parts.includes('fillings')) {
   });
   let n = 0;
   for (const [kind, o] of Object.entries(CAKES)) {
-    await P.spawn(o);
+    await P.spawn(o); await P.heal();
     await G(() => { Object.assign(window.__watch, { on: true, rows: [], bits: new Set(), props: 0, most: 0 }); window.__played = { ...window.__game.sound.stats.played }; });
     await P.take(); ok(await G(() => window.__game.tray.length === 0), `${kind}: the cake is off the tray`);
     const at = await P.face(); await page.mouse.move(at.x, at.y, { steps: 6 }); await page.waitForTimeout(150);
@@ -124,7 +147,7 @@ if (parts.includes('states')) {
   ok(hit.state === 'judging' && OUCH.redbean.some((l) => both.text.includes(l)) && await G(() => window.__game.service.result.lines.every((l) => document.getElementById('say').innerText.includes(l))) && both.fits, `the balloon holds the verdict and the cry (${verdict.text} → ${both.text})`);
   ok(await G(() => window.__game.service.guest.shown === window.__game.service.result.mood), 'and the face goes on telling the verdict');
   // On the way out, twice; it still ends with nobody there.
-  await P.state('leaving'); const speed = [];
+  await P.heal(); await P.state('leaving'); const speed = [];
   await until(() => window.__game.service.guest.group.position.x < -0.1);
   await until(() => !window.__game.service.guest.hurt);
   for (let k = 0; k < 6; k++) { speed.push(await G(() => window.__game.service.guest.speed)); await P.rest(0.1); }
@@ -174,15 +197,7 @@ if (parts.includes('path')) {
   const out = await G(async ([cakes, only]) => {
     const d = window.__dbg, g = window.__game, s = d.service, t = s.throws, T = d.THREE, DT = 1 / 60, TOP = 1.18, FAR = -0.426, END = [-0.93, 0.88], v = new T.Vector3(), w = new T.Vector3(), rows = [], paths = [];
     s.pace = 1; g._updateFilling = () => {};
-    // ---- everything solid of the stall round the way of a cake, as triangles in cells ----
-    const CELL = 0.05, cells = new Map(), key = (x, y, z) => `${Math.floor(x / CELL)},${Math.floor(y / CELL)},${Math.floor(z / CELL)}`, skip = new Set([g.dyn, ...s.movable, ...s.bags.map((b) => b.group), g.steam.points]), box = new T.Box3(new T.Vector3(-1.5, 0.79, -1.1), new T.Vector3(1.3, 1.75, 0.5)), m = new T.Matrix4();
-    let count = 0;
-    const put = (o, mat) => { const p = o.geometry.attributes.position, ix = o.geometry.index, n = ix ? ix.count : p.count, at = (i) => new T.Vector3().fromBufferAttribute(p, ix ? ix.getX(i) : i).applyMatrix4(mat); for (let i = 0; i < n; i += 3) { const tri = new T.Triangle(at(i), at(i + 1), at(i + 2)), b = new T.Box3().setFromPoints([tri.a, tri.b, tri.c]); if (!b.intersectsBox(box)) continue; count++; b.intersect(box); for (let x = Math.floor(b.min.x / CELL); x <= Math.floor(b.max.x / CELL); x++) for (let y = Math.floor(b.min.y / CELL); y <= Math.floor(b.max.y / CELL); y++) for (let z = Math.floor(b.min.z / CELL); z <= Math.floor(b.max.z / CELL); z++) { const k = `${x},${y},${z}`; (cells.get(k) ?? cells.set(k, []).get(k)).push([tri, o]); } } };
-    d.scene.updateMatrixWorld(true);
-    const walk = (o) => { if (skip.has(o) || !o.visible) return; if (o.isMesh && o.material.visible !== false && !(o.material.transparent && o.material.opacity === 0)) { if (o.isInstancedMesh) for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); put(o, m.premultiply(o.matrixWorld)); } else put(o, o.matrixWorld); } o.children.forEach(walk); };
-    walk(d.scene);
-    // How near the nearest solid thing is to any of the points, up to one cell away.
-    const near = (points) => { let best = [CELL, null]; for (const p of points) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (const [tri, o] of cells.get(key(p.x + i * CELL, p.y + j * CELL, p.z + k * CELL)) ?? []) { const l = tri.closestPointToPoint(p, w).distanceTo(p); if (l < best[0]) best = [l, o]; } return best; };
+    const m = new T.Matrix4(), skip = new Set([g.dyn, ...s.movable, ...s.bags.map((b) => b.group), g.steam.points]), { near, count } = window.__solids(skip, [-1.5, 0.79, -1.1], [1.3, 1.75, 0.5]);
     const rim = (c) => { const list = []; for (const [r, n] of [[c.r, 16], [c.r * 0.55, 8], [0, 1]]) for (let i = 0; i < n; i++) for (const y of [0, c.h / 2, c.h]) { const a = i / n * Math.PI * 2; list.push(new T.Vector3(Math.cos(a) * r, y, Math.sin(a) * r).applyMatrix4(c.group.matrixWorld)); } return list; };
     const under = (o, root) => { for (; o; o = o.parent) if (o === root) return true; return false; };
     // A picture of nothing: the way it is thrown must not depend on being drawn.
@@ -201,7 +216,7 @@ if (parts.includes('path')) {
         if (s.guest && t.air.length) for (const part of Object.values(s.guest.skin)) { const inv = part.mesh.matrixWorld.clone().invert(); for (const p of pts) row.skin = Math.max(row.skin, part.depth(p.clone().applyMatrix4(inv)) * 1.15); }
         if (was) row.jump = Math.max(row.jump, was.distanceTo(mid) / DT); was = mid.clone();
       };
-      const n = t.landed.length;
+      const n = t.landed.length; s.health = 100;
       t.take(c); for (let i = 0; i < 45; i++) { aim(...at()); step(); look(); }
       aim(...at()); g.ray.setFromCamera(g.ndc, d.camera); t.fire(g.ray, null);
       for (let i = 0; i < 120 && t.landed.length === n; i++) { step(); look(); }
@@ -262,6 +277,195 @@ if (parts.includes('path')) {
   for (const r of P.filter((r) => r.label.startsWith('street'))) ok(r.hit.on === 'ground' && r.air < 0.07, `${r.label}: comes down on something, not in the air (${JSON.stringify(r)})`);
   for (const r of out.rows) ok(r.glass > 0 && r.bits > 0 && !r.nan, `${r.kind}, ${r.name}: nothing goes through the glass (${JSON.stringify(r)})`);
   for (const r of out.rows) ok(r.paw < 0.006, `${r.kind}, ${r.name}: no crust goes through an arm (${JSON.stringify(r)})`);
+  await ctx.close();
+}
+
+if (parts.includes('chase')) {
+  // By mouse: what every kind of cake takes off, when the bar can be seen, and what happens at zero.
+  const P = await open(), { page, G, until } = P;
+  const now = () => G(() => { const s = window.__game.service, e = document.getElementById('hp'); return { health: s.health, bar: e.classList.contains('on'), wide: parseFloat(e.querySelector('.now').style.width), level: e.dataset.level, state: s.state, coins: s.store.coins, served: s.served, kind: s.kind }; });
+  await P.come('cat'); ok(!(await now()).bar, 'nobody carries a health bar about for no reason');
+  await P.spawn(CAKES.redbean); await P.take(); await P.rest(0.2); ok((await now()).bar && (await now()).wide === 100, 'with a cake in hand their health can be seen'); await P.shot('chase-full');
+  await page.keyboard.press('Escape'); await until(() => window.__game.tray.length === 1 && !window.__game.tray[0].moving); ok(!(await now()).bar, 'and not once the cake is back');
+  let n = 0, left = 100;
+  const hit = async () => { await P.take(); await P.click(await P.face()); await P.struck(++n); };
+  for (const [what, o, harm] of [['a whole cake', null, 20], ['a filled piece', { kind: 'open', flavor: 'redbean', fillingMl: 60 }, 12], ['a bare shell', { kind: 'shell' }, 10], ['a burnt cake', CAKES.burnt, 25], ['an undercooked cake', CAKES.raw, 20]]) {
+    if (o) await P.spawn(o);
+    await hit(); await P.rest(0.4); const s = await now(); left -= harm;
+    ok(s.health === left && s.wide === left && s.bar && s.level === (left > 50 ? 'good' : left > 25 ? 'low' : 'last'), `${what} takes ${harm} (${JSON.stringify(s)})`);
+    ok(s.state === 'waiting', `${what}: they stay`); await P.shot(`chase-${left}`);
+  }
+  const shown = await G(() => new Promise((done) => { const s = window.__game.service, out = [], look = () => { out.push([s.sore, document.getElementById('hp').classList.contains('on')]); if (s.sore > 3.4) done(out); else requestAnimationFrame(look); }; look(); }));
+  ok(shown.every(([t, on]) => (t < 2.9 ? on : t > 3.1 ? !on : true)) && shown.some(([, on]) => on), `the bar stays for three seconds after a hit, and then goes (${JSON.stringify(shown.filter((_, i) => i % 10 === 0))})`);
+  const before = await now(); await P.spawn(CAKES.redbean); await hit(); await P.state('dropping'); await P.rest(0.4); const said = await P.say(); await P.shot('chase-drop');
+  ok(BEG.purse.some((l) => said.text.includes(l)) && said.fits, `with nothing left they beg (${said.text})`);
+  ok(await G(() => !document.getElementById('ticket').classList.contains('on')), 'and the order goes with them');
+  await until(() => document.querySelectorAll('.coin.fly').length > 1); await P.shot('chase-coins');
+  await P.state('leaving'); await P.rest(0.7); const speed = await G(() => window.__game.service.guest.speed); ok(speed > 1.9, `they run (${speed.toFixed(2)} m/s)`);
+  ok(!(await now()).bar, 'without a bar'); await P.state('away'); await until(() => !window.__game.service.loot.active && !window.__game.service.till.busy); const after = await now();
+  ok(after.coins - before.coins === 24, `80 % of a price of 30 comes in, coin by coin (${after.coins - before.coins})`);
+  ok(await G(() => document.querySelector('#purse b').textContent === String(window.__game.store.coins)) && await G(() => !document.querySelector('.coin.fly')), 'and the purse in the corner says so');
+  ok(after.served === before.served, 'it does not count as a sale');
+  await P.state('coming'); const next = await now(); ok(next.kind !== 'cat' && next.health === 100, `somebody else comes, as usual (${JSON.stringify(next)})`);
+  const heard = await G(() => window.__game.sound.stats.played); ok(['purse', 'coin', 'scurry'].every((k) => heard[k] > 0), `all of it is heard (${Object.keys(heard)})`);
+  const tall = await G((lines) => { const v = window.__game.service.verdict, out = []; for (const l of lines) { v.quip(l); const p = v.el.querySelector('p'); if (p.offsetHeight > parseFloat(getComputedStyle(p).fontSize) * 2) out.push(l); } v.quip(null); return out; }, Object.values(BEG).flat().map((l) => '啾！' + l));
+  ok(!tall.length, `everything they beg fits on one line (${tall})`);
+  console.log(`chase: 5 kinds of hit, then "${said.text}" and ${after.coins - before.coins} coins`);
+  await P.ctx.close();
+}
+
+if (parts.includes('chase')) {
+  // The odd moments, stepped without drawing.
+  const { ctx, G } = await open();
+  const rows = await G(async (cakes) => {
+    const d = window.__dbg, g = window.__game, s = d.service, t = s.throws, T = d.THREE, DT = 1 / 60, rows = []; let from = '', purse = 0;
+    s.pace = 1; g._updateFilling = () => {}; g.pointerSeen = true;
+    const step = () => { g.tweens.update(DT); g.time += DT; if (s.state !== 'dropping') from = s.state; s.update(DT); }, run = (f, what) => { for (let i = 0; i < 6000 && !f(); i++) step(); if (!f()) throw new Error(`stuck at ${s.state}: ${what}`); };
+    const drop = s.loot.drop.bind(s.loot); let drops = []; s.loot.drop = (guest, n, bag, ...more) => { purse = g.store.coins; drops.push({ n, bag: !!bag, holding: guest.holding, from, x: guest.group.position.x }); drop(guest, n, bag, ...more); };
+    const lob = (o = cakes.redbean) => { d.spawnCake(o); const c = g.tray.at(-1); run(() => !c.moving, 'tray'); t.take(c); for (let i = 0; i < 12; i++) step(); const h = s.guest.headPoint(new T.Vector3()); h.project(d.camera); g.ndc.set(h.x, h.y); g.ray.setFromCamera(g.ndc, d.camera); const n = t.landed.length; t.fire(g.ray, null); run(() => t.landed.length > n, 'flight'); return t.landed.at(-1); };
+    const come = async (kind, order = { lines: [{ flavor: 'redbean', n: 4 }], band: 'golden' }) => { if (s.guest) { if (!['leaving', 'dropping'].includes(s.state)) { s.guest.leave(); s._to('leaving'); } run(() => s.state === 'away' && !s.loot.active, 'away'); } run(() => !t.active, 'bits'); if (!s.animals.ready.has(kind)) await s.animals.now(kind); g.clearTray(); drops = []; s.setOrder({ ...order, kind }); run(() => s.state === 'coming', 'coming'); s.pause = 1e9; };
+    const serve = (list) => { run(() => s.state === 'waiting', 'waiting'); for (const o of list) d.spawnCake(o); run(() => g.tray.every((c) => !c.moving), 'tray'); for (const c of [...g.tray]) s.put(c); run(() => s.canHand, 'bag'); s.handOver(); };
+    // Follows them to the end: which way they go, how often they drop anything and what it brings.
+    const end = (name, more = {}) => {
+      const served = s.served, kind = s.kind, row = { name, back: 0, top: 0, wait: 0, ...more }; let was = null;
+      for (let i = 0; i < 4000 && s.state !== 'away'; i++) { if (s.rout === 'due') row.wait += DT; if (s.state === 'leaving' && s.rout === 'on') { const { x } = s.guest.group.position; if (was !== null) row.back = Math.max(row.back, x - was); was = x; row.top = Math.max(row.top, s.guest.speed); } step(); }
+      run(() => !s.loot.active && !s.till.busy, 'loot');
+      Object.assign(row, { drops, earned: g.store.coins - purse, sale: s.served - served, state: s.state, next: s.nextKind !== kind, bags: s.bags.filter((b) => b.group.visible).length, given: !!s.given, ready: s.bagReady });
+      rows.push(row); return row;
+    };
+    const last = () => { s.health = 1; };
+    // Walking in: from the street, on the steps, and nearly there.
+    for (const x of [-4.4, -3.2, -2.35, -1.95, -0.6]) { await come(x < -3 ? 'pig' : 'cat'); run(() => s.guest.group.position.x > x - 0.3, x); last(); lob(); end(`coming at ${x}`); }
+    // The bag on its way; while they look into it; and after they have paid.
+    await come('shiba'); serve([cakes.redbean]); last(); s.struck('redbean', { closed: true, ml: 60 }); end('the bag on its way', { was: 'taking' });
+    await come('rabbit'); serve([cakes.redbean]); run(() => s.state === 'peeking', 'peeking'); last(); s.struck('redbean', { closed: true, ml: 60 }); end('looking into the bag');
+    g.store.earn(500);
+    for (const [name, list] of [['paid in full and a tip', Array(4).fill(cakes.redbean)], ['paid half', Array(4).fill({ flavor: 'redbean', fillingMl: 60, done: 1.8 })], ['paid back', Array(4).fill(cakes.taro)]]) { await come('koala'); serve(list); run(() => s.state === 'judging', 'judging'); const { paid } = s.result; last(); s.struck('redbean', { closed: true, ml: 60 }); const held = s.coins.inPaw; end(name, { paid, held }); }
+    // On the way out, up to where the street ends.
+    for (const x of [-0.3, -1.65, -2.1, -3.95, -4.4]) { await come('sheep'); run(() => s.state === 'waiting', 'waiting'); s.guest.leave(); s._to('leaving'); s.ticket.hide(); run(() => s.guest.group.position.x < x, x); last(); s.struck('redbean', { closed: true, ml: 60 }); end(`leaving at ${x}`); }
+    // Hit again while they drop everything, and while they run.
+    await come('penguin'); run(() => s.state === 'waiting', 'waiting'); last(); lob(); s.struck('lobster', { closed: true, ml: 60 }); run(() => s.state === 'dropping', 'dropping'); s.struck('mixed', { closed: true, ml: 60 }); run(() => s.state === 'leaving', 'leaving'); const more = lob(); end('hit again', { more: more.state, health: s.health });
+    // Two animals in a row can still be served as ever.
+    await come('cat'); serve(Array(4).fill(cakes.redbean)); purse = g.store.coins; end('served as ever');
+    // Money going both ways at once: neither batch disturbs the other.
+    const hand = (v) => v.set(0.05, 1.1, -0.6), landed = [0, 0, 0], sent = [], c = s.coins; let most = 0;
+    c.fly(30, hand, () => landed[0]++); for (let i = 0; i < 40; i++) c.update(DT);
+    c.fly(-18, hand, () => landed[1]++); c.spill(37, new T.Vector3(0.07, 0.86, -0.3), 0.1, (p, n) => sent.push(n));
+    for (let i = 0; i < 400; i++) { c.update(DT); most = Math.max(most, c.mesh.count); }
+    return { rows, coins: { landed, sent, most, left: c.batches.length, shown: c.mesh.count } };
+  }, CAKES);
+  for (const r of rows.rows) console.log(`  ${r.name}: ${r.drops.map((d) => `${d.n} coins${d.bag ? ' and the bag' : ''} at ${d.x.toFixed(2)} from ${d.from}`).join('; ') || 'nothing dropped'} after ${r.wait.toFixed(2)} s, ${r.earned} earned, up to ${r.top.toFixed(2)} m/s`);
+  const by = (name) => rows.rows.find((r) => r.name === name);
+  for (const r of rows.rows.filter((r) => r.name !== 'served as ever')) {
+    const all = `(${JSON.stringify(r)})`; ok(r.drops.length === 1, `${r.name}: drops everything once ${all}`);
+    ok(r.earned === r.drops[0].n && r.earned === Math.max(12, 48 - Math.max(0, r.paid ?? 0)), `${r.name}: the coins are the price less what was paid ${all}`);
+    ok(r.sale === 0 && r.state === 'away' && r.next, `${r.name}: no sale, and somebody else is next ${all}`);
+    ok(r.back < 1e-6 && r.top > 1.5, `${r.name}: runs, and never back towards the stall ${all}`);
+    ok(r.bags === 1 && r.ready && !r.given, `${r.name}: one bag is left, on the counter ${all}`);
+    const { x } = r.drops[0]; ok(x > -1.63 || x < -2.7, `${r.name}: nothing is dropped on the steps ${all}`);
+  }
+  ok(by('the bag on its way').drops[0].bag && by('the bag on its way').drops[0].holding && by('the bag on its way').drops[0].from === 'peeking', `they wait for the bag before they drop it (${JSON.stringify(by('the bag on its way'))})`);
+  ok(by('looking into the bag').drops[0].from === 'peeking', 'and never judge what they drop'); ok(['paid in full and a tip', 'paid half', 'paid back'].every((k) => by(k).held && by(k).drops[0].bag), 'money that is in a paw gets where it is going first');
+  ok(by('paid in full and a tip').earned === 12 && by('paid half').earned === 18 && by('paid back').earned === 48, 'at least a fifth of the price is left in the purse');
+  ok(by('hit again').more === 'leaving' && by('hit again').health === 0, 'cakes thrown after somebody who runs hit, and change nothing');
+  ok(!by('served as ever').drops.length && by('served as ever').earned === 78 && by('served as ever').sale === 1, `the next one pays as ever (${JSON.stringify(by('served as ever'))})`);
+  const c = rows.coins; ok(c.landed[0] === 5 && c.landed[1] === 3 && c.sent.reduce((a, b) => a + b, 0) === 37 && c.most > 10 && !c.left && !c.shown, `three lots of coins at once all get there (${JSON.stringify(c)})`);
+  await ctx.close();
+}
+
+if (parts.includes('chase')) {
+  // Every animal, frame by frame: everything they drop and do against the glass, the stall and themselves.
+  const { ctx, G } = await open();
+  const rows = await G(async ([cakes, only]) => {
+    const d = window.__dbg, g = window.__game, s = d.service, T = d.THREE, DT = 1 / 60, TOP = 1.18, NEAR = -0.396, FAR = -0.426, v = new T.Vector3(), w = new T.Vector3(), rows = [];
+    s.pace = 1; g._updateFilling = () => {};
+    const step = () => { g.tweens.update(DT); g.time += DT; s.update(DT); }, run = (f, what) => { for (let i = 0; i < 6000 && !f(); i++) step(); if (!f()) throw new Error(`stuck at ${s.state}: ${what}`); };
+    const { near } = window.__solids(new Set([g.dyn, ...s.movable, ...s.bags.map((b) => b.group), g.steam.points]), [-4.8, -0.05, -1.2], [1, 1.5, 0.1]);
+    const under = (o, root) => { for (; o; o = o.parent) if (o === root) return true; return false; }, points = (root, every, fn) => root.traverse((o) => { if (!o.isMesh || !o.material.visible) return; const n = o.geometry.attributes.position.count; for (let k = 0; k < n; k += every) fn(o.getVertexPosition(k, v).applyMatrix4(o.matrixWorld), o, k); });
+    for (const kind of only ?? [...s.kinds]) for (const [where, x, bag] of [['waiting', null, false], ['judging', null, true], ['leaving', -0.25, true], ['leaving', -1.2, true], ['leaving', -2.9, false], ['coming', -3.2, false]]) {
+      await new Promise((r) => setTimeout(r));
+      if (s.guest) run(() => s.state === 'away' && !s.loot.active, 'away'); if (!s.animals.ready.has(kind)) await s.animals.now(kind);
+      s.setOrder({ kind, lines: [{ flavor: 'redbean', n: 4 }], band: 'golden' }); run(() => s.state === 'coming', 'coming'); s.pause = 1e9; const guest = s.guest, { group } = guest;
+      if (where !== 'coming') run(() => s.state === 'waiting', 'waiting');
+      if (bag) { g.clearTray(); for (let k = 0; k < 4; k++) d.spawnCake(cakes.redbean); run(() => g.tray.every((c) => !c.moving), 'tray'); for (const c of [...g.tray]) s.put(c); run(() => s.canHand, 'bag'); s.handOver(); run(() => s.state === (where === 'judging' ? 'judging' : 'leaving'), where); if (where === 'judging') run(() => !s.coins.inPaw, 'paid'); } else if (where === 'leaving') { guest.leave(); s._to('leaving'); s.ticket.hide(); }
+      if (x !== null) run(() => (where === 'coming' ? group.position.x > x : group.position.x < x), x);
+      s.health = 1; s.struck('redbean', { closed: true, ml: 60 }); run(() => s.loot.active, 'dropping');
+      const row = { kind, where: x === null ? where : `${where} at ${x}`, glass: Infinity, purse: Infinity, paper: Infinity, coin: Infinity, stall: Infinity, into: -1, bagIn: -1, slip: 0, way: 0, top: 0, rise: 0, drop: 0, sink: 0, frames: 0, high: 0 };
+      let soles = new Map(), last = null, y = null; const purse = s.loot.drops[0].mesh, sack = bag ? s.loot.drops[0].bag.group : null, inv = new T.Matrix4(), low = (k, q, at) => { if (q < row[k]) { row[k] = q; row[`${k}At`] = `${at} ${s.state} ${s.t.toFixed(2)} s`; } }, high = (k, q, at) => { if (q > row[k]) { row[k] = q; row[`${k}At`] = `${at} ${s.state} ${s.t.toFixed(2)} s`; } };
+      while (s.state !== 'away' || s.loot.active) {
+        step(); row.frames++;
+        // three bends a skin by a matrix that only updateMatrixWorld brings up to date.
+        d.scene.updateMatrixWorld(true);
+        const flying = purse.parent && purse.visible && s.loot.active && s.loot.drops[0].from, fell = sack && s.loot.active && s.loot.drops[0].bag?.from && s.loot.drops[0].t - s.loot.drops[0].bag.at > 0.08;
+        if (purse.parent && purse.visible) { const pts = []; points(purse, 3, (p) => { if (p.y < TOP + 0.006) low('purse', Math.max(p.z - NEAR, FAR - p.z), 'purse'); pts.push(p.clone()); }); const t = s.loot.drops[0].t; if (flying && t < s.loot.drops[0].down - 0.03) low('stall', near(pts)[0], near(pts)[1]?.name || 'stall'); }
+        if (sack && s.loot.active) points(sack, 5, (p) => { if (p.y < TOP) low('paper', Math.max(p.z - NEAR, FAR - p.z), 'bag'); });
+        const m = s.coins.mesh; for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, inv); if (Math.hypot(...inv.elements.slice(0, 3)) < 0.1) continue; v.setFromMatrixPosition(inv); if (v.z < NEAR + 0.013 && v.z > FAR - 0.013) low('coin', v.y - TOP, 'coin'); }
+        if (!s.guest) continue;
+        const now = new Map(), bagInv = fell ? sack.matrixWorld.clone().invert() : null, purseInv = flying && s.loot.drops[0].t > 0.55 ? purse.matrixWorld.clone().invert() : null;
+        points(group, 2, (p, o, k) => {
+          if (sack && under(o, sack)) return;
+          if (p.y < TOP && p.y > 0.8 && p.x > -0.93) low('glass', FAR - p.z, guest.arms.some((a) => under(o, a.o)) ? 'arm' : under(o, guest.head.o) ? 'head' : 'body');
+          if (bagInv) { w.copy(p).applyMatrix4(bagInv); high('bagIn', Math.min(0.067 - Math.abs(w.x), 0.042 - Math.abs(w.z), 0.138 - w.y, w.y), guest.arms.some((a) => under(o, a.o)) ? 'arm' : under(o, guest.head.o) ? 'head' : guest.legs.some((l) => under(o, l.o)) ? 'leg' : 'body'); }
+          if (purseInv) { w.copy(p).applyMatrix4(purseInv); high('into', (1 - Math.hypot(w.x / 0.052, (w.y - 0.04) / 0.046, w.z / 0.035)) * 0.035, guest.arms.some((a) => under(o, a.o)) ? 'arm' : under(o, guest.head.o) ? 'head' : 'body'); }
+          if (guest.legs.some((l) => under(o, l.o))) { if (!guest.air) high('sink', guest.floor - p.y, 'foot'); if (!guest.air && p.y < guest.floor + 0.0015) now.set(o.uuid + k, p.clone()); }
+        });
+        // What touches the ground now and did a moment ago has not moved.
+        for (const leg of guest.legs) { let least = Infinity; leg.o.traverse((o) => { for (const [k, p] of now) if (k.startsWith(o.uuid) && soles.has(k)) least = Math.min(least, Math.hypot(p.x - soles.get(k).x, p.z - soles.get(k).z)); }); if (least < Infinity) { row.slip += least; row.stood = (row.stood ?? 0) + 1; } }
+        soles = now; const at = group.position; if (last) row.way += Math.hypot(at.x - last.x, at.z - last.z); last = at.clone(); row.top = Math.max(row.top, guest.speed);
+        if (y !== null) { high('rise', (at.y - y) / DT, 'up'); high('drop', (y - at.y) / DT, 'down'); } y = at.y;
+      }
+      rows.push(row);
+    }
+    return rows;
+  }, [CAKES, process.env.KINDS?.split(',') ?? null]);
+  const mm = (x) => (x * 1000).toFixed(0), low = (k, s = 1) => rows.reduce((a, b) => (b[k] * s < a[k] * s ? b : a)), say = (k, s) => { const r = low(k, s); return `${mm(r[k])} (${r.kind}, ${r.where}, ${r[`${k}At`]})`; };
+  console.log(`escapes: ${rows.length}, ${rows.reduce((n, r) => n + r.frames, 0)} frames. In mm from the glass: animals ${say('glass')}, purse ${say('purse')}, bag ${say('paper')}, coins over it ${say('coin')}; purse ${say('stall')} from the stall and ${say('into', -1)} into a body, bag ${say('bagIn', -1)}; feet slide ${mm(Math.max(...rows.map((r) => r.slip / r.way / 2)))} a metre and sink ${say('sink', -1)}; ${Math.min(...rows.map((r) => r.top)).toFixed(2)} m/s at least; up ${low('rise', -1).rise.toFixed(1)} and down ${low('drop', -1).drop.toFixed(1)} m/s at most`);
+  for (const r of rows) {
+    const who = `${r.kind}, ${r.where}`, all = `(${JSON.stringify(r)})`;
+    ok(r.glass > 0 && r.purse > 0 && r.paper > 0 && r.coin > 0, `${who}: nothing goes through the glass ${all}`);
+    ok(r.stall > 0.004, `${who}: the purse clears everything on the stall ${all}`);
+    ok(r.into < 0.006 && r.bagIn < 0.012, `${who}: nor does it or the bag go through anybody ${all}`);
+    ok(r.stood > 10 && r.slip / r.way / 2 < 0.03 && r.sink < 0.004, `${who}: running feet stand still, on the ground ${all}`);
+    ok(r.top > 2 && r.rise < 1.6 && r.drop < 4, `${who}: fast, and without a jolt ${all}`);
+  }
+  await ctx.close();
+}
+
+if (parts.includes('chase')) for (const [name, o] of [['1440x900', {}], ['1280x720', { width: 1280, height: 720 }], ['upright', { width: 390, height: 844, touch: true }], ['small', { width: 390, height: 664, touch: true }], ['sideways', { width: 844, height: 390, touch: true }]]) {
+  // The bar for every animal from the street to the glass and back: clear of face, order, balloon and buttons.
+  const { ctx, page, G } = await open(o);
+  const rows = await G(async ([cakes, only]) => {
+    const d = window.__dbg, g = window.__game, s = d.service, t = s.throws, T = d.THREE, DT = 1 / 30, v = new T.Vector3(), rows = [], { camera: cam, rig } = d;
+    s.pace = 1; g._updateFilling = () => {};
+    const step = () => { rig.update(DT); g.tweens.update(DT); g.time += DT; g.touch?.update(); s.update(DT); cam.updateMatrixWorld(); }, run = (f, what) => { for (let i = 0; i < 6000 && !f(); i++) step(); if (!f()) throw new Error(`stuck at ${s.state}: ${what}`); };
+    const rect = (e) => { const r = e.getBoundingClientRect(); return { x0: r.left, x1: r.right, y0: r.top, y1: r.bottom }; }, apart = (a, b) => Math.max(a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1), hp = document.getElementById('hp');
+    if (g.touch) { g.touch.show('guest'); for (let i = 0; i < 90; i++) step(); }
+    for (const kind of only ?? [...s.kinds]) {
+      await new Promise((r) => setTimeout(r));
+      if (s.guest) run(() => s.state === 'away' && !s.loot.active, 'away'); if (!s.animals.ready.has(kind)) await s.animals.now(kind);
+      s.setOrder({ kind, lines: [{ flavor: 'redbean', n: 2 }, { flavor: 'custard', n: 2 }, { flavor: 'taro', n: 1 }], band: 'golden' }); run(() => s.state === 'coming', 'coming'); s.pause = 1e9;
+      const row = { kind, face: Infinity, ticket: Infinity, say: Infinity, buttons: Infinity, seen: 0, hidden: 0, off: 0 }, p = s.guest.model.parts, least = (k, x) => { if (x < row[k]) { row[k] = x; row[`${k}At`] = `${s.state} ${s.t.toFixed(2)} s at ${s.guest.group.position.x.toFixed(2)}`; } };
+      const look = () => {
+        s.draw(); if (g.touch) g.touch.draw(); s.guest.group.updateMatrixWorld(true);
+        const f = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity }; for (const root of [...p.face.eyes, ...Object.values(p.face.mouths)]) root.traverseVisible((o) => { const q = o.isMesh && o.geometry.attributes.position; for (let i = 0; q && i < q.count; i += 2) { v.fromBufferAttribute(q, i).applyMatrix4(o.matrixWorld).project(cam); const x = (v.x + 1) / 2 * innerWidth, y = (1 - v.y) / 2 * innerHeight; f.x0 = Math.min(f.x0, x); f.x1 = Math.max(f.x1, x); f.y0 = Math.min(f.y0, y); f.y1 = Math.max(f.y1, y); } });
+        const h = s.guest.headPoint(new T.Vector3()).project(cam), inside = Math.abs(h.x) < 0.98 && Math.abs(h.y) < 0.98, on = hp.classList.contains('on');
+        if (!on) { if (inside) row.hidden++; return; } row.seen++;
+        const b = rect(hp); if (b.x0 < 0 || b.x1 > innerWidth || b.y0 < 0 || b.y1 > innerHeight) row.off++;
+        least('face', apart(b, f)); for (const id of ['ticket', 'say']) { const e = document.getElementById(id); if (e.classList.contains('on')) least(id, apart(b, rect(e))); }
+        for (const e of document.querySelectorAll('#hud button')) if (e.offsetParent) least('buttons', apart(b, rect(e)));
+      };
+      const hold = () => { g.clearTray(); d.spawnCake(cakes.redbean); run(() => !g.tray[0].moving, 'tray'); t.take(g.tray[0]); };
+      hold(); let n = 0; const cry = () => { if (n++ % 90 === 20) s.verdict.quip('嘎！膨…膨起來了！'); };
+      while (s.state !== 'waiting' || s.t < 1.5) { step(); cry(); look(); }
+      g.selectTool(null); for (const o of [cakes.redbean, cakes.custard, cakes.taro]) d.spawnCake(o); run(() => g.tray.every((c) => !c.moving), 'tray'); for (const c of [...g.tray]) s.put(c); run(() => s.canHand, 'bag'); s.handOver(); hold();
+      while (s.state !== 'leaving' || s.guest.group.position.x > -2.2) { step(); cry(); look(); }
+      g.selectTool(null); for (let i = 0; i < 40; i++) step(); rows.push(row);
+    }
+    return rows;
+  }, [CAKES, process.env.KINDS?.split(',') ?? null]);
+  const low = (k) => { const r = rows.reduce((a, b) => (b[k] < a[k] ? b : a)); return `${r[k].toFixed(0)} px (${r.kind}, ${r[`${k}At`]})`; };
+  console.log(`bar on ${name}: at least ${low('face')} from the face, ${low('ticket')} from the order, ${low('say')} from the balloon${o.touch ? `, ${low('buttons')} from the buttons` : ''}`);
+  for (const r of rows) { const all = `(${JSON.stringify(r)})`; ok(r.seen > 60 && !r.hidden && !r.off, `${name}, ${r.kind}: the bar is there, and on the screen, whenever the head is ${all}`); ok(r.face > 2 && r.ticket > 2 && r.say > 2 && r.buttons > 2, `${name}, ${r.kind}: it covers neither face, order, balloon nor button ${all}`); }
   await ctx.close();
 }
 
