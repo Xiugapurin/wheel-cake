@@ -190,6 +190,19 @@ const prepare = async (object) => {
 const service = new Service({ M, scene, store, prepare, phone: fingers });
 followPaint(store);
 const game = new Game({ M, scene, camera, rig, dom: canvas, grill, toolset, steam, sound, tweens, pans: stall.pans, batter, cutting, store, service });
+// The gauges go in after the ambient occlusion and the glow, either of which would shift their colours
+// towards those of the next level, with the scene's own depth so that whatever is held over the grill
+// still hides them.
+game.gauges.mesh.layers.set(1);
+composer.insertPass({
+  enabled: true, needsSwap: false, setSize() {}, dispose() {},
+  render(r, writeBuffer, readBuffer) {
+    const { autoClear } = r, { mask } = camera.layers;
+    r.autoClear = false; camera.layers.set(1);
+    r.setRenderTarget(readBuffer); r.render(game.gauges.mesh, camera);
+    r.autoClear = autoClear; camera.layers.mask = mask;
+  },
+}, composer.passes.indexOf(bloom) + 1);
 if (fingers) game.touch = new Touch(game, hud);
 const stock = () => {
   const owned = flavorsOwned(store);

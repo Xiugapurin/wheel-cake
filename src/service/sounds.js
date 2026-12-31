@@ -45,11 +45,11 @@ export class ServiceSounds {
   hit(how) {
     this._play(`hit-${how}`, () => {
       this._glide(190, 62, 0.16, 0.22);
-      if (how === 'wet' || how === 'sticky') { this._sweep(1500, 260, 0.26, 1.1, 0.9); this._sweep(2600, 700, 0.16, 0.4, 1.4, 0.05); }
+      if (how === 'wet' || how === 'sticky') { this._sweep(1500, 260, 0.26, 0.85, 0.9); this._sweep(2600, 700, 0.16, 0.4, 1.4, 0.05); }
       if (how === 'sticky') this._glide(120, 330, 0.3, 0.05, 'triangle', 0.12);
       if (how === 'soft') this._sweep(700, 180, 0.24, 0.9, 0.7);
       if (how === 'powder') { this._sweep(3200, 500, 0.5, 0.55, 0.5); }
-      if (how === 'ash') { this._sweep(900, 160, 0.7, 1.3, 0.4); for (let i = 0; i < 14; i++) this.sound._hit(this.sound.ctx.currentTime + Math.random() * 0.4, 0.03, 0.16, 1200 + Math.random() * 2500, 1.6); }
+      if (how === 'ash') { this._sweep(900, 160, 0.7, 0.75, 0.4); for (let i = 0; i < 14; i++) this.sound._hit(this.sound.ctx.currentTime + Math.random() * 0.4, 0.03, 0.16, 1200 + Math.random() * 2500, 1.6); }
       if (how === 'beans') for (let i = 0; i < 20; i++) this._note(520 + Math.random() * 900, 0.03 + Math.random() ** 1.5 * 0.9, 0.04, 0.05, 'triangle');
       if (how === 'crisp') for (let i = 0; i < 18; i++) this.sound._hit(this.sound.ctx.currentTime + Math.random() * 0.35, 0.025, 0.28, 2600 + Math.random() * 3600, 2.4);
     });
@@ -58,10 +58,10 @@ export class ServiceSounds {
   bonk(k = 1) { this._play('bonk', () => { for (const [f, l, g] of [[330, 0.14, 0.2], [742, 0.08, 0.1], [1290, 0.04, 0.05]]) this._note(f * k, 0, l, g); }); }
   pop() { this._play('pop', () => this._glide(240, 980, 0.07, 0.16)); }
   plop() { this._play('plop', () => this._glide(420, 130, 0.12, 0.14)); }
-  bang() { this._play('bang', () => { this._sweep(1800, 220, 0.2, 1.8, 0.5); this._glide(420, 90, 0.12, 0.2); }); }
+  bang() { this._play('bang', () => { this._sweep(1800, 220, 0.2, 0.75, 0.5); this._glide(420, 90, 0.12, 0.2); }); }
   inflate(length) { this._play('inflate', () => { this._glide(170, 640, length, 0.055, 'triangle', 0.08); this._sweep(700, 2400, length, 0.12, 2, 0.08); }); }
   snap() { this._play('snap', () => { this.sound._hit(this.sound.ctx.currentTime, 0.03, 0.5, 2400, 3); this._note(1500, 0.002, 0.04, 0.08, 'triangle'); }); }
-  sneeze() { this._play('sneeze', () => { this._sweep(3800, 900, 0.3, 0.9, 0.7); this._glide(720, 300, 0.16, 0.08, 'triangle'); }); }
+  sneeze() { this._play('sneeze', () => { this._sweep(3800, 900, 0.3, 0.55, 0.7); this._glide(720, 300, 0.16, 0.08, 'triangle'); }); }
   cough() { this._play('cough', () => { this._sweep(700, 330, 0.16, 1.2, 1); this._glide(210, 130, 0.13, 0.09, 'sawtooth'); }); }
   dizzy() { this._play('dizzy', () => { for (let i = 0; i < 12; i++) this._note(1180 + 320 * Math.sin(i * 1.1), 0.2 + i * 0.16, 0.2, 0.022); }); }
   hello() { this._play('hello', () => { this._note(660, 0, 0.16, 0.035, 'triangle'); this._note(880, 0.11, 0.24, 0.035, 'triangle'); }); }

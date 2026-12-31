@@ -127,7 +127,7 @@ if (parts.includes('states')) {
   let n = 0;
   const throwAt = async (up) => { await P.take(); const a = await P.face(up); await page.mouse.move(a.x, a.y, { steps: 3 }); const b = await P.face(up); await page.mouse.move(b.x, b.y); await page.mouse.down(); await page.mouse.up(); return P.struck(++n); };
   // On the way in: hit, knocked back, and still on the way.
-  await P.spawn(...Array.from({ length: 9 }, () => CAKES.redbean));
+  await P.spawn(...Array.from({ length: 10 }, () => CAKES.redbean));
   await G(() => { window.__dbg.service.pace = 4; window.__dbg.setOrder({ lines: [{ flavor: 'redbean', n: 2 }], band: 'golden', kind: 'shiba' }); });
   await until(() => window.__game.service.state === 'coming' && window.__game.service.guest.group.position.x > -1.1); await G(() => { window.__dbg.service.pace = 1; window.__dbg.service.pause = 1e9; });
   let hit = await throwAt(0); await P.rest(0.4); await P.shot('coming');
@@ -163,6 +163,10 @@ if (parts.includes('states')) {
   // Beside somebody it misses, and they do not mind.
   await P.come('rabbit'); await P.take(); const a = await P.face(); await P.click({ x: a.x - 430, y: a.y + 60 }); hit = await P.struck(++n);
   ok(hit.on === 'ground' && await G(() => !window.__game.service.guest.hurt), `a throw well beside a customer misses (${JSON.stringify(hit)})`);
+  // Also when the hand is still in front of them as the pointer jumps aside and lets go at once.
+  await P.clean(); await P.take(); const b = await P.face(); await page.mouse.move(b.x, b.y); await P.rest(0.6);
+  await page.mouse.move(b.x - 430, b.y + 60); await page.mouse.down(); await page.mouse.up(); hit = await P.struck(++n);
+  ok(hit.on === 'ground', `a throw past somebody does not cross in front of them (${JSON.stringify(hit)})`);
   console.log(`states: ${n} throws`);
   await P.ctx.close();
 }
