@@ -102,7 +102,7 @@ export class Settings {
   _draw() {
     const { sound } = this.game, code = toPassword(this.store);
     if (this.code.textContent !== code) {
-      this.code.replaceChildren(...code.split(/(?<=-)/).map((group) => make('span', '', null, group)));
+      this.code.replaceChildren(...code.match(/.{4}-?/g).map((group) => make('span', '', null, group)));
       this._copied('複製');
     }
     for (const { name, range, shown } of this.levels) { const v = Math.round(sound.volume[name] * 100); range.value = v; shown.textContent = `${v}%`; range.style.setProperty('--at', `${v}%`); }
