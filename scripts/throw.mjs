@@ -133,7 +133,7 @@ if (parts.includes('fillings')) {
 if (parts.includes('states')) {
   const P = await open(), { page, G, until } = P;
   let n = 0;
-  const throwAt = async (up) => { await P.take(); const a = await P.face(up); await page.mouse.move(a.x, a.y, { steps: 3 }); const b = await P.face(up); await page.mouse.move(b.x, b.y); await page.mouse.down(); await page.mouse.up(); return P.struck(++n); };
+  const throwAt = async (up) => { await P.heal(); await P.take(); const a = await P.face(up); await page.mouse.move(a.x, a.y, { steps: 3 }); const b = await P.face(up); await page.mouse.move(b.x, b.y); await page.mouse.down(); await page.mouse.up(); return P.struck(++n); };
   // On the way in: hit, knocked back, and still on the way.
   await P.spawn(...Array.from({ length: 10 }, () => CAKES.redbean));
   await G(() => { window.__dbg.service.pace = 4; window.__dbg.setOrder({ lines: [{ flavor: 'redbean', n: 2 }], band: 'golden', kind: 'shiba' }); });
@@ -155,7 +155,7 @@ if (parts.includes('states')) {
   ok(hit.state === 'judging' && OUCH.redbean.some((l) => both.text.includes(l)) && await G(() => window.__game.service.result.lines.every((l) => document.getElementById('say').innerText.includes(l))) && both.fits, `the balloon holds the verdict and the cry (${verdict.text} → ${both.text})`);
   ok(await G(() => window.__game.service.guest.shown === window.__game.service.result.mood), 'and the face goes on telling the verdict');
   // On the way out, twice; it still ends with nobody there.
-  await P.heal(); await P.state('leaving'); const speed = [];
+  await P.state('leaving'); const speed = [];
   await until(() => window.__game.service.guest.group.position.x < -0.1);
   await until(() => !window.__game.service.guest.hurt);
   for (let k = 0; k < 6; k++) { speed.push(await G(() => window.__game.service.guest.speed)); await P.rest(0.1); }
