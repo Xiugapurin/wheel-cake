@@ -75,6 +75,8 @@ async function open({ save, touch = false, width = 1440, height = 900 } = {}) {
   const show = async () => { const b = page.getByRole('button', { name: '設定' }); await (touch ? b.tap() : b.click()); await until(() => getComputedStyle(document.getElementById('settings')).opacity === '1'); };
   const code = () => box.locator('.code').innerText().then((t) => t.replace(/\s/g, ''));
   const said = () => G(() => { const e = document.querySelector('#settings .said'), a = document.querySelector('#settings .ask'); return { said: e.offsetParent ? e.textContent : null, asks: a.offsetParent ? document.querySelector('#settings .holds').textContent : null }; });
+  // Presses the button and waits for it to say how that went.
+  const copies = async () => { await press('複製'); return until(() => { const t = document.querySelector('#settings .mine button').textContent; return t !== '複製' && t; }).then((h) => h.jsonValue()); };
   const saved = () => G(() => localStorage.getItem('wheel-cake'));
   // What the player has, and what of it can be seen on the stall.
   const has = () => G(() => {
@@ -84,7 +86,7 @@ async function open({ save, touch = false, width = 1440, height = 900 } = {}) {
   });
   // Waits for the page to start over.
   const reloads = async (fn) => { await G(() => { window.__old = true; }); await Promise.all([page.waitForEvent('load', { timeout: 120000 }), fn()]); await until(() => !window.__old); await ready(); };
-  return { ctx, page, G, until, rest, ready, box, field, press, isOpen, show, code, said, saved, has, reloads, shot: (n) => page.screenshot({ path: `${prefix}-${n}.png` }) };
+  return { ctx, page, G, until, rest, ready, box, field, press, isOpen, show, code, copies, said, saved, has, reloads, shot: (n) => page.screenshot({ path: `${prefix}-${n}.png` }) };
 }
 const looksLike = (h, p, label) => {
   same([h.coins, h.served, h.owned, h.paint], [p.coins, p.served, [...p.owned].sort(), p.paint], `${label}: coins, customers served, goods and looks`);
@@ -105,7 +107,7 @@ if (parts.includes('save')) {
   await A.until(() => window.__game.service.canHand); await A.page.keyboard.press('Enter'); await A.until(() => window.__game.service.state === 'judging');
   await A.shot('button'); await A.show(); ok(await A.isOpen(), 'the gear opens the settings');
   ok(await A.code() === RICH[0], `the password shows what there is now, the sale included (${await A.code()})`);
-  await A.press('複製'); ok(await A.box.getByRole('button', { name: '已複製' }).isVisible(), 'copying says that it worked');
+  ok(await A.copies() === '已複製', 'copying says that it worked');
   const copied = await A.G(() => navigator.clipboard.readText()); ok(copied === RICH[0], `and the password is on the clipboard (${copied})`);
   await A.shot('open');
   await A.G(() => window.__game.store.earn(1)); ok(await A.code() !== RICH[0] && await A.box.getByRole('button', { name: '複製' }).isVisible(), 'coins earned meanwhile change it at once'); await A.G(() => window.__game.store.earn(-1));
@@ -213,7 +215,7 @@ if (parts.includes('phone')) {
   }
   // A password, a slider and the mute button.
   await page.setViewportSize({ width: 390, height: 844 }); await until(() => innerWidth === 390); await P.rest(0.3); await P.show();
-  await P.press('複製'); ok(await G(() => navigator.clipboard.readText()) === await P.code(), 'copied by finger');
+  ok(await P.copies() === '已複製' && await G(() => navigator.clipboard.readText()) === await P.code(), 'copied by finger');
   const r = await page.locator('#settings [data-id=background]').boundingBox(), y = r.y + r.height / 2; await send('touchStart', [[r.x + r.width - 13, y]]); for (let i = 1; i <= 10; i++) await send('touchMove', [[r.x + r.width - 13 - (r.width - 26) * 0.06 * i, y]]); const v = await G(() => window.__game.sound.volume.background); await send('touchEnd', []);
   ok(Math.abs(v - 0.4) < 0.03, `a finger drags the slider (${v})`); await P.press('關閉'); ok(!await P.isOpen(), 'the cross takes a finger');
   const node = (n) => G((n) => window.__game.sound[n].gain.value, n);
