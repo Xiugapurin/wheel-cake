@@ -13,6 +13,7 @@ const FULL = 0.166;                  // up to the top of the cakes that look out
 const AIR = 0.012;                   // room left at the glass
 const SIGHT = 0.4;                   // how steeply the player looks down over the rail
 const PEEK = 0.15;                   // how far a head bends over the bag
+const GLANCE = 0.275;                // how far a head turns while waiting, either way
 const SETTLE = 0.55;                 // seconds for stepping back from the glass
 // Degrees an arm held straight out sideways can go up before it meets the head.
 const RAISE = { cat: 126, shiba: 136, rabbit: 132, capybara: 158, penguin: 162, pig: 146, sheep: 174, koala: 124 };
@@ -86,10 +87,10 @@ export class Customer {
     while (this.gripAt > -BACK * 0.75 && lacks() > 0) this.gripAt -= 0.002;
     this.hold.position.z -= Math.min(0.012, lacks());
     const belly = body.reduce((m, v) => Math.max(m, v.z), 0);
-    // The front of the head bent forward, as far as it is behind the glass, and bent back.
+    // The front of the head bent forward and turned either way, as far as it is behind the glass, and bent back.
     const under = GLASS.yTop - WALK.y - p.head.position.y; let near = belly, face = belly;
     for (const v of features) {
-      _v.copy(v).applyEuler(_e.set(0.06, 0, 0)); if (_v.y < under) near = Math.max(near, _v.z + p.head.position.z);
+      for (const turn of [-GLANCE, 0, GLANCE]) { _v.copy(v).applyEuler(_e.set(0.06, turn, 0)); if (_v.y < under) near = Math.max(near, _v.z + p.head.position.z); }
       if (Math.abs(v.x) < BAG.w / 2 + 0.01) face = Math.max(face, _v.copy(v).applyEuler(_e.set(-0.2, 0, 0)).z + p.head.position.z);
     }
     // From where the player stands the mouth has to show over the rail: the lower it is, the further back.
@@ -144,7 +145,7 @@ export class Customer {
       look = 0.3 * Math.sin(t * 9) * (1 - smoothstep(t, 0.9, 1.4)); lean = -0.02 * smoothstep(t, 0, 0.4);
       twist = 0.05 * Math.sin(t * 9) * (1 - smoothstep(t, 0.9, 1.4));
     } else if (act === 'peek') { nod = PEEK * smoothstep(t, 0, 0.3) + 0.03 * Math.sin(t * 14) * smoothstep(t, 0.4, 0.6); } else if (act === 'reach') { nod = this.holding ? 0.05 : -0.2; } else if (act === 'wait') {
-      if ((this.glance -= dt) < 0) { this.glance = 2.5 + Math.random() * 3.5; this.glanceTo = Math.random() < 0.5 ? 0 : (Math.random() - 0.5) * 0.55; }
+      if ((this.glance -= dt) < 0) { this.glance = 2.5 + Math.random() * 3.5; this.glanceTo = Math.random() < 0.5 ? 0 : (Math.random() - 0.5) * 2 * GLANCE; }
       look = this.glanceTo; tilt = 0.022 * Math.sin(time * 0.9); nod = 0.03 + 0.015 * Math.sin(time * 1.7);
     }
     this.nod = ease(this.nod, nod, 11); this.look = ease(this.look, look, act === 'upset' ? 16 : 4.5); this.tilt = ease(this.tilt, tilt); this.lean = ease(this.lean, lean);

@@ -186,6 +186,8 @@ if (parts.includes('glass')) {
         }
       };
       while (s.state !== 'waiting') { step(); look(); }
+      // They look about at random while they wait; as far as they ever turn, whiskers come nearest to the pane.
+      for (const to of [-0.275, 0.275]) for (let i = 0; i < 110; i++) { guest.glance = 9; guest.glanceTo = to; step(); look(); }
       for (let k = 0; k < 5; k++) d.spawnCake({ flavor: mood === 'upset' ? 'taro' : 'redbean', fillingMl: 50, done: mood === 'normal' ? 1.8 : 1 });
       for (let i = 0; i < 60; i++) step();
       for (const c of [...g.tray]) s.put(c);
