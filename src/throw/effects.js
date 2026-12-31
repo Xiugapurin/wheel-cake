@@ -227,8 +227,8 @@ const RECIPES = {
     const s = h.stick({ lobes: [{ x: 0, y: 0, r: 0.058, w: 1.2, f }, ...round(8, 0.056, 0.025, f)], thick: 0.0085, rag: 0.25 });
     h.spray('lobster', 11, { speed: [0.4, 1.2], up: 0.8 }); h.spray('lobster:1', 16, { speed: [0.4, 1.2], up: 0.8 }); h.spray('lobster~', 8);
     const l = lobster(), K = 1.55; h.root.add(l.root); h.props.push(l); l.root.scale.setScalar(K); 
-    // As far as it can stretch and curl.
-    const points = [[0, 0.8, 1], [0, 0.8, -1], [0, -0.2, 1], [1, 0, -1]].flatMap((p) => { l.pose(...p); return outline(l.root); });
+    // All the way it curls: halfway the tail sticks out further than at either end.
+    const points = [-0.2, 0, 0.2, 0.4, 0.6, 0.8].flatMap((wag) => [-1, 0, 1].flatMap((kick) => { l.pose(0, wag, kick); return outline(l.root); }));
     const nose = h.head && h.n.z > 0.45 ? h.part.along(_a.set(0, -0.12, 1).normalize(), new THREE.Vector3(), null).clone() : h.at.clone(), off = nose.clone().sub(h.part.middle).normalize(); let free = false;
     h.when(0.3, () => h.sounds.snap());
     return (t, dt) => {
