@@ -61,7 +61,7 @@ Sound starts with the 開始 button. Phones load half-size pictures (about 9 MB 
 
 ## Customers
 
-The ticket shows how many cakes of which flavours a customer wants (one to six, up to three flavours, only fillings you have) and how dark: 淺焦, 金黃 or 深焦. The first orders are small. Once the bag is handed over, they look at each cake: about half of what counts is the right filling, a third the crust, the rest how much filling there is. A piece that is not a closed cake counts for little, a missing one for nothing.
+The ticket shows how many cakes of which flavours a customer wants (one to six, up to three flavours, only fillings you have) and how dark: 淺焦, 金黃 or 深焦. The first orders are small. Once the bag is handed over, they look at each cake: about half of what counts is the right filling, a third the crust, the rest how much filling there is. A piece that is not a closed cake counts for little, a missing one for nothing. A good cake more than they asked for makes them happy, whatever its filling, unless the order itself went wrong; a spoilt one on top changes nothing.
 
 | They think | They pay |
 |---|---|
@@ -98,7 +98,7 @@ Rendering is capped at 60 fps and drops to 30 fps while nothing is happening, to
 - `src/cutgeo.js`: splits a cake along the cut plane and draws the cross-section
 - `src/ooze.js`: rheology of fillings and raw batter, viscoplastic film flow on the cut face and board (GPU height field)
 - `src/knife.js`: cutting board and knife models
-- `src/service/`: serving customers. `index.js` is the sequence from arriving to leaving, `orders.js` makes and judges orders, `customer.js` moves an animal, `bag.js`, `coins.js` and `ui.js` (ticket, choices at a cake, verdict) are what it says; `config.js` holds every number worth tuning and the list of animals
+- `src/service/`: serving customers. `index.js` is the sequence from arriving to leaving, `orders.js` makes and judges orders, `speech.js` is what customers say, `customer.js` moves an animal, `bag.js`, `coins.js` and `ui.js` (ticket, choices at a cake, verdict) are what it says; `config.js` holds every number worth tuning and the list of animals
 - `src/customers/`: the animals themselves
 - `src/ui.js`: bottom key bar, top badges, confirm dialog
 - `src/shop/`: coins and purchases. `store.js` keeps them, `catalog.js` lists what is for sale, `panel.js` is the purse and the shop, `paint.js` repaints the equipment, `finish.js` draws gradients, moving colours and materials, `spices.js` holds the jars and what falls out of them, `grains.js` the pieces themselves, `pictures.js` the shop's pictures

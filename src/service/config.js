@@ -31,7 +31,6 @@ export const SERVICE = {
     ml: [4, 25, 170, 340],           // too little | enough .. enough | far too much
     much: 0.35,                      // what a cake with far too much filling keeps for its amount
     open: 0.25,                      // a piece that is not a closed cake
-    extra: 3,                        // points off for each cake too many
   },
   pay: { tip: 90, full: 70, half: 50, tipRate: 0.3, claim: 0.5 },
 };

@@ -322,7 +322,7 @@ for (const [name, w, h] of [['upright', 390, 664], ['sideways', 844, 340]]) {
   await P.until(() => window.__game.service.state === 'judging'); await G(() => { window.__dbg.service.pace = 1; }); await rest(0.5);
   const say = await box('say'), slip = await box('ticket'); await shot('paid');
   ok(await G(() => window.__dbg.rig.station === 'guest'), `${name}: the view goes along to the customer`);
-  ok(say.on && /剛剛好 \+39/.test(say.text) && await G(() => window.__game.store.coins) - purse === 39, `${name}: who pays with a tip (${say.text})`);
+  ok(say.on && say.text.endsWith('+39') && await G(() => window.__game.service.result.mood === 'happy') && await G(() => window.__game.store.coins) - purse === 39, `${name}: who pays with a tip (${say.text})`);
   ok(say.x0 >= 0 && say.x1 <= w && say.y0 >= 0 && say.y1 <= h && (say.y0 >= slip.y1 || say.x0 >= slip.x1), `${name}: what they say is on the screen and beside the order (${JSON.stringify([say, slip])})`);
   await P.until(() => window.__dbg.rig.station === 'plate'); ok(true, `${name}: and back to the plate`);
   await P.ctx.close();

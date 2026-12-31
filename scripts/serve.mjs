@@ -9,6 +9,7 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { choose, heads, checkHeads } from './measure.mjs';
+import { SAID } from '../src/service/speech.js';
 
 const prefix = process.argv[2] ?? 'shots/serve';
 const url = process.env.URL ?? 'http://127.0.0.1:5183/?shot=1';
@@ -237,11 +238,12 @@ if (parts.includes('sales')) {
     console.log(`${name}: ${s.kind}, ${s.result.score} points, ${mood}, "${say.text}", purse ${purse} → ${s.coins}`);
     ok(mood === expect.mood && s.result.mood === expect.mood, `${name}: the customer is ${expect.mood} (${mood})`);
     ok(s.coins - purse === expect.coins, `${name}: ${s.coins - purse} coins, expected ${expect.coins}`);
-    ok(say.on && say.fits && expect.say.every((t) => say.text.includes(t)), `${name}: says ${expect.say} (${say.text})`);
+    ok(s.result.notes.map(([what, n]) => what + (n ?? '')).join() === expect.notes, `${name}: finds ${expect.notes} (${JSON.stringify(s.result.notes)})`);
+    ok(say.on && say.fits && s.result.lines.length === s.result.notes.length && [...s.result.lines, expect.money].every((t) => say.text.includes(t)), `${name}: says ${s.result.lines} and ${expect.money} (${say.text})`);
     ok(s.bagReady || await until(() => window.__game.service.bagReady).then(() => true), `${name}: the next bag stands open`);
     return s;
   };
-  await serve('happy', { lines: [{ flavor: 'redbean', n: 2 }, { flavor: 'custard', n: 1 }], band: 'golden' }, [...cakes('redbean', 2), ...cakes('custard', 1)], { expect: { mood: 'happy', coins: 59, say: ['剛剛好', '+59'] } });
+  await serve('happy', { lines: [{ flavor: 'redbean', n: 2 }, { flavor: 'custard', n: 1 }], band: 'golden' }, [...cakes('redbean', 2), ...cakes('custard', 1)], { expect: { mood: 'happy', coins: 59, notes: 'perfect', money: '+59' } });
 
   // Between customers the bag can be filled, but there is nobody to take it.
   await until(() => { const s = window.__game.service; if (s.state !== 'away') return false; s.pause = 1e9; return true; });
@@ -249,15 +251,31 @@ if (parts.includes('sales')) {
   ok(!(await seen('ticket')).on && !/送出/.test(await bar()), 'no order and nothing to hand over between customers');
   await page.keyboard.press('Enter'); await page.waitForTimeout(300); ok((await snap()).bag === 2, 'Enter keeps the bag here');
   await click(await bag()); ok((await seen('pop')).off.join() === '送出', 'and its button is dead'); await page.keyboard.press('Escape');
-  await serve('full-price', { lines: [{ flavor: 'taro', n: 2 }], band: 'golden' }, [], { byClick: true, expect: { mood: 'normal', coins: 30, say: ['烤太焦', '+30'] } });
-  await serve('half-price', { lines: [{ flavor: 'custard', n: 2 }], band: 'golden' }, cakes('custard', 2, { done: 1.8 }), { expect: { mood: 'normal', coins: 15, say: ['烤焦了', '+15'] } });
-  await serve('upset', { lines: [{ flavor: 'redbean', n: 2 }], band: 'golden' }, cakes('peanut', 2), { expect: { mood: 'upset', coins: -15, say: ['口味不對', '−15'] } });
+  await serve('full-price', { lines: [{ flavor: 'taro', n: 2 }], band: 'golden' }, [], { byClick: true, expect: { mood: 'normal', coins: 30, notes: 'dark', money: '+30' } });
+  await serve('half-price', { lines: [{ flavor: 'custard', n: 2 }], band: 'golden' }, cakes('custard', 2, { done: 1.8 }), { expect: { mood: 'normal', coins: 15, notes: 'burnt', money: '+15' } });
+  await serve('upset', { lines: [{ flavor: 'redbean', n: 2 }], band: 'golden' }, cakes('peanut', 2), { expect: { mood: 'upset', coins: -15, notes: 'flavor', money: '−15' } });
   await G(() => { const s = window.__game.store; s.earn(5 - s.coins); });
-  await serve('short-of-money', { lines: [{ flavor: 'redbean', n: 3 }], band: 'dark' }, cakes('redbean', 1), { expect: { mood: 'upset', coins: -5, say: ['少兩個', '−5'] } });
-  await serve('empty-purse', { lines: [{ flavor: 'redbean', n: 1 }], band: 'golden' }, [{ kind: 'open', flavor: 'redbean', fillingMl: 60 }], { expect: { mood: 'upset', coins: 0, say: ['沒有做好', '沒有錢可以賠'] } });
-  const s = await serve('mixed-and-open', { lines: [{ flavor: 'redbean', n: 2 }], band: 'golden' }, [{ fill: { redbean: 45, custard: 25 } }, { kind: 'open', flavor: 'redbean', fillingMl: 60 }], { expect: { mood: 'normal', coins: 15, say: ['沒蓋好'] } });
+  await serve('short-of-money', { lines: [{ flavor: 'redbean', n: 3 }], band: 'dark' }, cakes('redbean', 1), { expect: { mood: 'upset', coins: -5, notes: 'missing2', money: '−5' } });
+  await serve('empty-purse', { lines: [{ flavor: 'redbean', n: 1 }], band: 'golden' }, [{ kind: 'open', flavor: 'redbean', fillingMl: 60 }], { expect: { mood: 'upset', coins: 0, notes: 'unmade1', money: '沒有錢可以賠' } });
+  const s = await serve('mixed-and-open', { lines: [{ flavor: 'redbean', n: 2 }], band: 'golden' }, [{ fill: { redbean: 45, custard: 25 } }, { kind: 'open', flavor: 'redbean', fillingMl: 60 }], { expect: { mood: 'normal', coins: 15, notes: 'open1,mixed', money: '+15' } });
   ok(s.served === 7, `seven served (${s.served})`);
   ok(kinds.every((k, i) => i === 0 || k !== kinds[i - 1]), `nobody comes twice running (${kinds})`);
+
+  // More than was asked for.
+  const two = { lines: [{ flavor: 'redbean', n: 2 }], band: 'golden' };
+  await serve('one-more', two, cakes('redbean', 3), { expect: { mood: 'happy', coins: 39, notes: 'extra1,thanks', money: '+39' } });
+  await serve('a-bagful', two, cakes('redbean', 6), { expect: { mood: 'happy', coins: 39, notes: 'extra4,thanks', money: '+39' } });
+  await serve('another-flavour-on-top', two, [...cakes('redbean', 2), ...cakes('taro', 1)], { expect: { mood: 'happy', coins: 39, notes: 'extra1,thanks', money: '+39' } });
+  await serve('one-more-makes-up', two, cakes('redbean', 3, { done: 1.35 }), { expect: { mood: 'happy', coins: 39, notes: 'extra1,thanks', money: '+39' } });
+  await serve('burnt-on-top', two, [...cakes('redbean', 2), ...cakes('redbean', 1, { done: 1.8 })], { expect: { mood: 'happy', coins: 39, notes: 'perfect', money: '+39' } });
+  await serve('wrong-with-more', two, cakes('peanut', 3), { expect: { mood: 'upset', coins: -15, notes: 'flavor', money: '−15' } });
+
+  const tall = await G((said) => {
+    const v = window.__game.service.verdict, out = [];
+    for (const line of said) { v.show({ mood: 'normal', lines: [line] }, 5); const p = v.el.querySelector('p'); if (p.offsetHeight > parseFloat(getComputedStyle(p).fontSize) * 2) out.push(line); }
+    v.hide(); return out;
+  }, Object.values(SAID).flat().map((s) => s.replace('{n}', '六')));
+  ok(!tall.length, `everything they say fits on one line (${tall})`);
   await still();
   await page.context().close();
 }

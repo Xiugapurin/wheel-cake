@@ -8,6 +8,7 @@ import { Coins } from './coins.js';
 import { ServiceSounds } from './sounds.js';
 import { Ticket, Popover, BagTag, Verdict } from './ui.js';
 import { makeOrder, orderSize, lookAt, judge } from './orders.js';
+import { speak } from './speech.js';
 
 const { smoothstep } = THREE.MathUtils;
 
@@ -118,6 +119,7 @@ export class Service {
     const g = this.game, bag = this.bag, b = bag.group, guest = this.guest;
     this.pop.close();
     this.result = judge(this.order, bag.cakes.map(lookAt));
+    this.result.lines = speak(this.result.notes);
     this.bagReady = false;
     this._to('taking');
     guest.do('reach'); guest.reachFor = b;

@@ -3,7 +3,6 @@ import { cakeDoneness } from '../cutting.js';
 import { SERVICE } from './config.js';
 
 const J = SERVICE.judge, P = SERVICE.pay;
-const COUNT = ['', '一', '兩', '三', '四', '五', '六'];
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 
 export const orderSize = (order) => order.lines.reduce((n, l) => n + l.n, 0);
@@ -62,34 +61,40 @@ function match(wanted, cakes, band) {
   return best(0, 0).pairs;
 }
 
-// Judges what is in the bag (a list of lookAt()) against the order: { score, mood, coins, lines },
-// where `coins` is what changes hands and `lines` says why.
+// A cake nobody would mind being given: closed, filled, and neither raw nor burnt.
+const treat = (cake) => cake.closed && cake.ml > 1 && !cake.shells.some((s) => bad(s.done));
+
+// Judges what is in the bag (a list of lookAt()) against the order: { score, mood, coins, notes },
+// where `coins` is what changes hands and `notes` says why, as [what, count] for speak().
 export function judge(order, cakes) {
   const wanted = order.lines.flatMap((l) => Array(l.n).fill(l.flavor)), n = wanted.length, pairs = match(wanted, cakes, order.band), got = pairs.filter((p) => p.cake);
-  const missing = n - got.length, extra = Math.max(0, cakes.length - n);
-  const score = Math.round(Math.max(0, pairs.reduce((a, p) => a + (p.mark?.score ?? 0), 0) / n - extra * J.extra));
+  const missing = n - got.length, spare = cakes.filter((c) => !got.some((p) => p.cake === c)), treats = spare.filter(treat).length;
+  let score = Math.round(pairs.reduce((a, p) => a + (p.mark?.score ?? 0), 0) / n);
+  // Something on top makes anyone happy who got what they asked for, more or less.
+  const gift = treats > 0 && score >= P.half;
+  if (gift) score = Math.max(score, P.tip);
 
-  const lost = [], note = (text, points) => { if (points / n >= 5) lost.push([points, text]); };
+  const lost = [], note = (what, points, count) => { if (points / n >= 5) lost.push([points, what, count]); };
   const over = (list, f) => list.reduce((a, p) => a + 100 * f(p), 0);
   const closed = got.filter((p) => p.cake.closed), open = got.length - closed.length;
-  note(`少${COUNT[missing]}個`, missing * 100);
-  note(open === got.length ? '沒有做好' : `有${COUNT[open]}個沒蓋好`, open * 75);
+  note('missing', missing * 100, missing);
+  note(open === got.length ? 'unmade' : 'open', open * 75, open);
   const plain = closed.filter((p) => p.cake.ml > 1);
-  note('口味不對', over(plain.filter((p) => p.mark.flavor < 0.5), (p) => J.flavor * (1 - p.mark.flavor)));
-  note('口味混在一起', over(plain.filter((p) => p.mark.flavor >= 0.5), (p) => J.flavor * (1 - p.mark.flavor)));
-  note('沒有餡料', over(closed.filter((p) => p.cake.ml <= 1), () => J.flavor + J.amount));
-  note('餡料太少', over(plain.filter((p) => p.cake.ml < J.ml[1]), (p) => J.amount * (1 - p.mark.amount)));
-  note('餡料太多', over(plain.filter((p) => p.cake.ml > J.ml[2]), (p) => J.amount * (1 - p.mark.amount)));
+  note('flavor', over(plain.filter((p) => p.mark.flavor < 0.5), (p) => J.flavor * (1 - p.mark.flavor)));
+  note('mixed', over(plain.filter((p) => p.mark.flavor >= 0.5), (p) => J.flavor * (1 - p.mark.flavor)));
+  note('empty', over(closed.filter((p) => p.cake.ml <= 1), () => J.flavor + J.amount));
+  note('little', over(plain.filter((p) => p.cake.ml < J.ml[1]), (p) => J.amount * (1 - p.mark.amount)));
+  note('much', over(plain.filter((p) => p.cake.ml > J.ml[2]), (p) => J.amount * (1 - p.mark.amount)));
   const crust = (test) => over(closed.filter(test), (p) => J.doneness * (1 - p.mark.doneness)), some = (p, f) => f(p.cake.doneness) || p.cake.shells.some((s) => f(s.done));
   const burnt = (p) => some(p, (d) => d >= J.burnt), raw = (p) => !burnt(p) && some(p, (d) => d < J.raw), fine = (p) => !burnt(p) && !raw(p);
-  note('烤焦了', crust(burnt));
-  note('沒有烤熟', crust(raw));
-  note('烤太焦', crust((p) => fine(p) && p.mark.off > 0));
-  note('烤太淺', crust((p) => fine(p) && p.mark.off < 0));
-  note(`多${COUNT[extra] ?? extra}個`, extra ? n * 5 : 0);
+  note('burnt', crust(burnt));
+  note('raw', crust(raw));
+  note('dark', crust((p) => fine(p) && p.mark.off > 0));
+  note('light', crust((p) => fine(p) && p.mark.off < 0));
   lost.sort((a, b) => b[0] - a[0]);
 
   const price = orderPrice(order), mood = score >= P.tip ? 'happy' : score >= P.half ? 'normal' : 'upset';
   const coins = score >= P.tip ? Math.round(price * (1 + P.tipRate)) : score >= P.full ? price : score >= P.half ? Math.round(price / 2) : -Math.round(price * P.claim);
-  return { score, mood, price, coins, lines: lost.length ? lost.slice(0, 2).map((l) => l[1]) : ['剛剛好'] };
+  const notes = gift ? [['extra', treats], ['thanks']] : mood !== 'happy' && lost.length ? lost.slice(0, 2).map(([, what, count]) => [what, count]) : [['perfect']];
+  return { score, mood, price, coins, notes };
 }

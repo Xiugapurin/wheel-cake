@@ -78,7 +78,7 @@ export class Verdict {
   show({ mood, lines }, coins) {
     this.on = true;
     const money = coins ? `<div class="money ${coins > 0 ? 'in' : 'out'}"><i class="coin"></i>${coins > 0 ? '+' : '−'}${Math.abs(coins)}</div>` : mood === 'upset' ? '<div class="money none">沒有錢可以賠</div>' : '';
-    this.el.innerHTML = `<p>${lines.join('、')}</p>${money}`;
+    this.el.innerHTML = `<p>${lines.join('<br>')}</p>${money}`;
     this.el.className = `on ${mood}`;
   }
   hide() { this.on = false; this.el.classList.remove('on'); }
