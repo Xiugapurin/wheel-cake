@@ -23,9 +23,9 @@ export const SERVICE = {
   // Doneness on the game's own scale. `tint` is the top crust as it comes out on the screen under
   // the lamp at 0.7, 1.0 and 1.35.
   bands: {
-    light: { name: '淺焦', from: 0.45, to: 0.85, tint: '#fab251' },
+    light: { name: '香軟', from: 0.45, to: 0.85, tint: '#fab251' },
     golden: { name: '金黃', from: 0.85, to: 1.17, tint: '#de7433' },
-    dark: { name: '深焦', from: 1.17, to: 1.6, tint: '#94512a' },
+    dark: { name: '酥脆', from: 1.17, to: 1.6, tint: '#94512a' },
   },
   // What lies below and above them, which nobody orders.
   spoilt: { raw: { name: '未熟', tint: '#f7eccb' }, burnt: { name: '烤焦', tint: '#2a1a14' } },

@@ -66,11 +66,11 @@ Sound starts with the 開始 button. Phones load half-size pictures (about 9 MB 
 
 ## Doneness
 
-The arc beside a cup runs from raw at the near end to burnt at the far end, in the colours the ticket uses: 未熟, 淺焦, 金黃, 深焦, 烤焦. The bead shows where the cup is now and is filled with the colour of its level. In a closed cake it shows what a customer will find: both shells together, or the spoilt one if either is raw or burnt; a thin white mark shows the lower shell, which goes on baking. The word under the grill names both shells when they differ. Steam tells the same from afar: more and more of it up to golden, then brownish, and dark smoke once a cup burns.
+The arc beside a cup runs from raw at the near end to burnt at the far end, in the colours the ticket uses: 未熟, 香軟, 金黃, 酥脆, 烤焦. The bead shows where the cup is now and is filled with the colour of its level. In a closed cake it shows what a customer will find: both shells together, or the spoilt one if either is raw or burnt; a thin white mark shows the lower shell, which goes on baking. The word under the grill names both shells when they differ. Steam tells the same from afar: more and more of it up to golden, then brownish, and dark smoke once a cup burns.
 
 ## Customers
 
-The ticket shows how many cakes of which flavours a customer wants (one to six, up to three flavours, only fillings you have) and how dark: 淺焦, 金黃 or 深焦. The first orders are small. Once the bag is handed over, they look at each cake: about half of what counts is the right filling, a third the crust, the rest how much filling there is. A piece that is not a closed cake counts for little, a missing one for nothing. A good cake more than they asked for makes them happy, whatever its filling, unless the order itself went wrong; a spoilt one on top changes nothing.
+The ticket shows how many cakes of which flavours a customer wants (one to six, up to three flavours, only fillings you have) and how dark: 香軟, 金黃 or 酥脆. The first orders are small. Once the bag is handed over, they look at each cake: about half of what counts is the right filling, a third the crust, the rest how much filling there is. A piece that is not a closed cake counts for little, a missing one for nothing. A good cake more than they asked for makes them happy, whatever its filling, unless the order itself went wrong; a spoilt one on top changes nothing.
 
 | They think | They pay |
 |---|---|

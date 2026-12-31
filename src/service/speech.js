@@ -14,8 +14,8 @@ export const SAID = {
   much: ['哇！餡要爆出來了！', '餡多到咬不下啦！'],
   burnt: ['哇！烤焦了啦！', '哎唷，黑漆漆的！'],
   raw: ['哇，裡面還沒熟！', '再烤一下下嘛！'],
-  dark: ['哎呀，烤太久囉！', '我愛再淺一點的！'],
-  light: ['再烤香一點嘛～', '我愛再焦一點的！'],
+  dark: ['哎呀，烤太久囉！', '我愛再軟一點的！'],
+  light: ['再烤久一點嘛～', '我愛再脆一點的！'],
 };
 // What they cry out when a cake hits them, by what it does; `CALLS` is each animal's own voice.
 export const OUCH = {
