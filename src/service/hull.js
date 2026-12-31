@@ -23,21 +23,22 @@ export function eachVertex(root, frame, fn, skip = null) {
 
 // A body or a head as its distance from the middle in every direction, to keep paws out of it.
 export class Hull {
-  // Like all of the measuring in small steps, for src/core/jobs.js.
-  *from(points) {
+  // Like all of the measuring in small steps, for src/core/jobs.js. `whole` goes round the outermost
+  // points of toes and heels instead of evening them out.
+  *from(points, whole = false) {
     const box = new THREE.Box3().setFromPoints(points);
     this.middle = box.getCenter(new THREE.Vector3()); this.size = box.getSize(new THREE.Vector3());
     this.r = new Float32Array((AROUND + 1) * (DOWN + 1));
     const rays = points.map((p) => { const d = p.clone().sub(this.middle), l = d.length(); return [d.x / l, d.y / l, d.z / l, l]; });
     for (let j = 0; j <= DOWN; j++) { yield; for (let i = 0; i <= AROUND; i++) {
       const a = (i / AROUND) * Math.PI * 2, b = (j / DOWN) * Math.PI, x = Math.sin(a) * Math.sin(b), y = Math.cos(b), z = Math.cos(a) * Math.sin(b);
-      let sum = 0, weight = 0, best = -1, at = 0;
+      let sum = 0, weight = 0, best = -1, at = 0, most = 0;
       for (const [dx, dy, dz, l] of rays) {
         const c = x * dx + y * dy + z * dz;
         if (c > best) { best = c; at = l; }
-        if (c > NEAR) { sum += (c - NEAR) * l; weight += c - NEAR; }
+        if (c > NEAR) { sum += (c - NEAR) * l; weight += c - NEAR; most = Math.max(most, l); }
       }
-      this.r[j * (AROUND + 1) + i] = weight ? sum / weight : at;
+      this.r[j * (AROUND + 1) + i] = whole && most ? most : weight ? sum / weight : at;
     } }
     return this;
   }

@@ -47,7 +47,7 @@ export class Service {
   attach(game) {
     this.game = game;
     this.sounds = new ServiceSounds(game.sound);
-    this.loot = new Loot({ scene: this.scene, coins: this.coins, sounds: this.sounds, send: (at, n) => this._collect(at, n) });
+    this.loot = new Loot({ scene: this.scene, coins: this.coins, sounds: this.sounds, send: (at, n) => this._collect(at, n), there: () => this.guest });
     this.bag = this.bags[0]; this.bag.group.visible = true;
     this.bagReady = false;
     // Every later bag stands just where this one does, so the height map is right for all of them.
@@ -214,7 +214,7 @@ export class Service {
   }
   _goneHome() {
     this.throws.release(this.guest); this.verdict.quip(null);
-    if (this.given && !this.loot.active) this._emptied(this.given);
+    if (this.given && !this.loot.drops.length) this._emptied(this.given);
     if (this.rout) this.game.touch?.guest(false);
     this.guest.group.visible = false; this.guest = null;
     this.order = null;

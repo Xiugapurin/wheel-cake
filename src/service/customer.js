@@ -84,6 +84,9 @@ export class Customer {
     this.arms = p.arms.map((o) => new Arm(o, g, this.body, { o: p.head, hull: this.skull }));
     yield;
     this.gait = new Gait(g, this.legs);
+    // For what lies about where they run.
+    this.boots = [];
+    for (const { o } of this.legs) { const all = []; eachVertex(o, o, (v) => all.push(v.clone())); const hull = yield* new Hull().from(all, true); this.boots.push({ mesh: o, middle: hull.middle, far: Math.max(...hull.r) + 0.003, depth: (p) => hull.depth(p) + 0.003 }); }
     yield;
     const chin = p.head.position.y + this.skull.middle.y - this.skull.size.y / 2, low = chin - FULL - 0.02;
     const front = (from, to) => body.reduce((z, v) => (Math.abs(v.x) < BAG.w / 2 && v.y > from && v.y < to ? Math.max(z, v.z) : z), 0);
@@ -111,10 +114,12 @@ export class Customer {
     this.stand = Math.min(LAYOUT.customer.z, GLASS.far - AIR - near, clear(wait, 0.045));
     this.aside = this.stand - Math.min(GLASS.far - AIR - 2 * DEEP - 0.008 - face, GLASS.far - AIR - DEEP - this.hold.position.z, clear(happy, PEEK));
   }
-  // Everything that sticks out from head and torso, as [middle, radius] in the world.
-  limbs() {
+  // Everything that sticks out from head and torso, as [middle, radius] in the world: as much of it as
+  // a cake would meet, or `whole` arms with not a gap to get into.
+  limbs(whole = false) {
     const out = [];
-    for (const a of this.arms) for (const [o, y] of [[a.o, 0], [a.o, -a.upper / 2], [a.elbow, 0], [a.elbow, -a.lower / 2], [a.hand, -a.palm]]) out.push([o.localToWorld(new THREE.Vector3(0, y, 0)), a.r]);
+    if (whole) for (const a of this.arms) for (const [o, y] of [[a.o, 0], [a.o, -a.upper / 3], [a.o, -a.upper * 2 / 3], [a.elbow, 0], [a.elbow, -a.lower / 3], [a.elbow, -a.lower * 2 / 3], [a.hand, 0], [a.hand, -a.palm]]) out.push([o.localToWorld(new THREE.Vector3(0, y, 0)), a.long + 0.01]);
+    else for (const a of this.arms) for (const [o, y] of [[a.o, 0], [a.o, -a.upper / 2], [a.elbow, 0], [a.elbow, -a.lower / 2], [a.hand, -a.palm]]) out.push([o.localToWorld(new THREE.Vector3(0, y, 0)), a.r]);
     out.push(...this.earlobes());
     if (this.holding) for (const x of [-0.035, 0.035]) out.push([this.hold.localToWorld(new THREE.Vector3(x, 0.08, 0)), 0.06]);
     return out;

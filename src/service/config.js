@@ -7,8 +7,8 @@ export const SERVICE = {
   walk: 0.9, leave: 0.5,             // m/s up to the glass and away from it again; faster and such short legs only blur
   flee: 2.2,                         // m/s of somebody who is running for it
   // What a hit takes off the 100 everybody comes with: by a closed cake, a filled piece, a bare
-  // shell, and a closed cake that is burnt.
-  harm: { whole: 20, piece: 12, shell: 10, burnt: 25 },
+  // shell, and a closed cake that is burnt. Three closed ones are too much for anybody.
+  harm: { whole: 34, piece: 20, shell: 17, burnt: 43 },
   loot: 0.8,                         // of the order's price: what somebody chased off leaves, less what they have paid
   hand: { happy: [0.05, 1.45], normal: [0.05, 1.45], upset: [0.1, 2.4] },   // seconds of an answer in which a paw is held out for the money
   wait: { first: 2, next: 3 },       // seconds nobody stands there

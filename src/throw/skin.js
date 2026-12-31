@@ -26,6 +26,8 @@ export class Skin {
     n?.set(at(nor, 0), at(nor, 1), at(nor, 2)).normalize();
     return p;
   }
+  // How far its furthest point is from its middle.
+  get far() { return this._far ??= Math.max(...Array.from({ length: this.pos.length / 3 }, (_, i) => _p.fromArray(this.pos, i * 3).distanceTo(this.middle))); }
   // How deep a point is inside; negative outside.
   depth(q) { const l = _d.subVectors(q, this.middle).length(); return this.along(_d.divideScalar(l || 1), _p, null).distanceTo(this.middle) - l; }
   // Where a ray from `o` along `d` comes through the skin, or null.

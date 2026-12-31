@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYOUT } from '../layout.js';
-import { level } from '../throw/bits.js';
+import { Bits, level, rnd } from '../throw/bits.js';
 import { TOSS } from './customer.js';
 
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -14,6 +14,7 @@ const LET = 0.05;                    // seconds the paws take to open round a ba
 const PULL = 7;                      // m/s², a little slower than real, so the eye can follow
 const REACH = 0.6;                   // how far beside the coin tray one can still throw into it
 const WIDE = 0.052, HIGH = 0.046, DEEP = 0.035;
+const SPRAY = 0.6;                   // seconds in which coins come off somebody who empties their purse
 const _v = new THREE.Vector3(), _h = new THREE.Vector3();
 
 // A purse with a clasp, standing on its bottom.
@@ -33,16 +34,17 @@ function purse() {
 // What somebody who is chased off leaves behind: the purse, tossed over the glass or down at their
 // feet, the bag they were holding, and the coins that go from there to the player.
 export class Loot {
-  constructor({ scene, coins, sounds, send }) {
-    Object.assign(this, { scene, coins, sounds, send });
+  constructor({ scene, coins, sounds, send, there }) {
+    Object.assign(this, { scene, coins, sounds, send, there });
     this.drops = []; this.root = new THREE.Group(); this.root.name = 'loot';
+    this.bits = new Bits(this.root);
   }
-  get active() { return this.drops.length > 0; }
+  get active() { return this.drops.length > 0 || this.bits.busy; }
   // `guest` gives up `amount` coins, in a purse if there are any, and lets go of `bag`, if there is one; `emptied` is called once that is out of the way.
   drop(guest, amount, bag, emptied) {
     if (!this.root.parent) this.scene.add(this.root);
     const mesh = amount ? purse() : null; if (mesh) { mesh.visible = false; this.root.add(mesh); }
-    this.drops.push({ guest, amount, mesh, t: 0, spin: Math.random() < 0.5 ? 1 : -1, bag: bag && { group: bag.group, emptied, t: 0, from: null }, from: null, down: Infinity, end: Infinity });
+    this.drops.push({ guest, amount, mesh, t: 0, spin: Math.random() < 0.5 ? 1 : -1, bag: bag && { group: bag.group, emptied, t: 0, from: null }, from: null, down: Infinity, end: Infinity, shed: 0, coins: amount && clamp(Math.round(26 + amount * 0.25), 28, 48) });
   }
   // Down on the ground in front of them, `ahead` of the middle of their body and `aside`.
   _before(guest, ahead, aside, half, out) {
@@ -87,6 +89,27 @@ export class Loot {
       d.end = d.down + OPEN + this.coins.spill(d.amount, mesh.position.clone().setY(mesh.position.y + HIGH * 1.7), OPEN, this.send) + 0.1;
     }
   }
+  // Coins fly off their sides, for show: what the player gets comes out of the purse.
+  _spray(d) {
+    const { guest } = d, { mesh, middle } = guest.skin.body, due = d.coins * (1 - (1 - Math.min(1, d.t / SPRAY)) ** 2);
+    for (; d.shed < Math.round(due); d.shed++) {
+      // Neither in front of the belly, where the glass is, nor where the belly hides them.
+      const side = d.shed % 2 ? 1 : -1, a = side * rnd(1.1, 1.7), up = rnd(0.2, 0.75), out = rnd(0.08, 0.5);
+      _h.set(Math.sin(a) * Math.cos(up), Math.sin(up), Math.cos(a) * Math.cos(up)); guest.skin.body.along(_h, _v, null);
+      mesh.localToWorld(_v); _h.subVectors(_v, mesh.localToWorld(_h.copy(middle))).normalize();
+      const at = _v.clone().addScaledVector(_h, 0.03), l = Math.hypot(_h.x, _h.z) || 1;
+      this.bits.add({ name: 'coin', pos: at, vel: _h.set(_h.x / l * out, rnd(1.3, 2.2), _h.z / l * out), spin: 16, bounce: 0.42, life: 3 });
+    }
+  }
+  // What they have let go of, for coins to fall beside.
+  _heap() {
+    const out = [];
+    for (const { bag, mesh } of this.drops) {
+      if (bag?.from) for (const x of [-0.035, 0.035]) for (const y of [0.045, 0.1]) out.push([bag.group.localToWorld(new THREE.Vector3(x, y, 0)), 0.055 * bag.group.scale.x]);
+      if (mesh?.visible) out.push([mesh.localToWorld(new THREE.Vector3(0, HIGH * 0.9, 0)), WIDE * mesh.scale.x]);
+    }
+    return out;
+  }
   _bag(d) {
     const b = d.bag, g = b.group, { guest } = d;
     if (!b.from) {
@@ -107,12 +130,13 @@ export class Loot {
     if (!this.active) return;
     this.drops = this.drops.filter((d) => {
       const was = d.t; d.t += dt;
-      if (d.mesh) this._purse(d, was); if (d.bag) this._bag(d);
+      if (d.mesh) { this._purse(d, was); this._spray(d); } if (d.bag) this._bag(d);
       if (d.t < d.end + GONE) return true;
       d.mesh?.removeFromParent(); for (const m of d.mesh?.children ?? []) { m.geometry.dispose(); m.material.dispose(); }
       if (d.bag) { d.bag.group.scale.setScalar(1); d.bag.emptied(); }
       return false;
     });
+    if (this.bits.busy) { const guest = this.there(); this.root.updateMatrixWorld(true); this.bits.update(dt, guest ? [...Object.values(guest.skin), ...guest.boots] : [], [...guest?.limbs(true) ?? [], ...this._heap()]); }
     if (!this.active) this.root.removeFromParent();
   }
 }

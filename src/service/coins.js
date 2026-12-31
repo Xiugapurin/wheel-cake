@@ -1,7 +1,11 @@
 import * as THREE from 'three';
 import { LAYOUT } from '../layout.js';
 
-const MAX = 10, BATCHES = 3, R = 0.0135, GLASS = LAYOUT.guard;
+export const COIN = { r: 0.0135, thick: 0.002 };
+const looks = {};
+// `shiny` ones are seen for a moment in front of a dark street, where metal alone would mirror only that.
+export const coinMaterial = (shiny = false) => looks[shiny] ??= new THREE.MeshStandardMaterial(shiny ? { color: 0xf0bd4a, metalness: 0.5, roughness: 0.3, emissive: 0x5c3c08 } : { color: 0xc8a955, metalness: 0.7, roughness: 0.34 });
+const MAX = 10, BATCHES = 3, GLASS = LAYOUT.guard;
 const FLY = 0.75, REST = 1.1, GAP = 0.09;   // seconds in the air, on the tray, and between two coins
 const HOP = 0.3;                     // seconds a coin takes to jump out of a purse
 const _o = new THREE.Object3D(), _p = new THREE.Vector3();
@@ -19,8 +23,7 @@ function over(from, to, k, room, out) {
 // purse they left. Several batches can be under way at once.
 export class Coins {
   constructor(scene) {
-    const mat = new THREE.MeshStandardMaterial({ color: 0xc8a955, metalness: 0.7, roughness: 0.34 });
-    this.mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(R, R, 0.002, 24), mat, MAX * BATCHES);
+    this.mesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(COIN.r, COIN.r, COIN.thick, 24), coinMaterial(), MAX * BATCHES);
     this.mesh.name = 'coins'; this.mesh.frustumCulled = false; this.mesh.castShadow = true; this.mesh.receiveShadow = true;
     this.mesh.count = 0;
     this.batches = []; this.tray = new THREE.Vector3().fromArray(LAYOUT.coins);

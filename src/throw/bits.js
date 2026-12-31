@@ -2,14 +2,16 @@ import * as THREE from 'three';
 import { LAYOUT } from '../layout.js';
 import { FLAVOR_INDEX, PIECES, dress } from '../filling/look.js';
 import { getFillingMaterial } from '../filling/pile.js';
+import { COIN, coinMaterial } from '../service/coins.js';
 
 const { clamp, smoothstep } = THREE.MathUtils;
 const MOST = 72;                     // of one kind at once
 const BIG = 2.7;                     // a customer stands so far off that true sizes would not be seen
 const FALL = 5.2;                    // m/s²; slower than real, so the eye can follow
-const PANE = LAYOUT.guard.far - 0.004, WALK = LAYOUT.platform, KERB = LAYOUT.kerb;
+const PANE = LAYOUT.guard.far - 0.004, FRONT = LAYOUT.platform.zMax + 0.022, WALK = LAYOUT.platform, KERB = LAYOUT.kerb;
+const LOOSE = 0.004;                 // m kept between a coin and whatever it lies on or runs into: boards and skins are not quite even
 const GONE = 0.45;                   // seconds a piece takes to shrink away
-const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0), BACK = new THREE.Vector3(0, 0, 1);
+const UP = new THREE.Vector3(0, 1, 0), DOWN = new THREE.Vector3(0, -1, 0), BACK = new THREE.Vector3(0, 0, 1), SIDE = new THREE.Vector3(1, 0, 0);
 const _v = new THREE.Vector3(), _n = new THREE.Vector3(), _p = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _m = new THREE.Matrix4(), _s = new THREE.Vector3();
 const rnd = (a, b) => a + Math.random() * (b - a);
 
@@ -27,8 +29,9 @@ const PLAIN = {
 };
 
 // 'redbean' (its pieces), 'redbean:1' (its second kind), 'custard~' (a blob of the filling itself),
-// or a name from PLAIN.
+// 'coin', or a name from PLAIN.
 function shapeOf(name) {
+  if (name === 'coin') return { geo: new THREE.CylinderGeometry(COIN.r, COIN.r, COIN.thick, 24), size: [1, 1, 1], mat: coinMaterial(true), big: 2.1, disc: [COIN.r, COIN.thick / 2] };
   if (PLAIN[name]) { const [geo, size, tint, rough] = PLAIN[name]; return { geo: dress(geo(), 0, { tint, rough }), size }; }
   const [, id, wet, k] = /^(\w+?)(~)?(?::(\d))?$/.exec(name), spec = PIECES[id]?.[k ?? 0], f = FLAVOR_INDEX[id];
   if (wet || !spec) return { geo: dress(blob(), f), size: [0.0055, 0.0055, 0.0055] };
@@ -75,11 +78,11 @@ export class Bits {
   constructor(root) { this.root = root; this.kinds = new Map(); this.items = []; }
   get busy() { return this.items.length > 0; }
   _kind(name) {
-    const { geo, size } = shapeOf(name), mesh = new THREE.InstancedMesh(geo, getFillingMaterial(), MOST);
+    const { geo, size, mat = getFillingMaterial(), big = BIG, disc = null } = shapeOf(name), mesh = new THREE.InstancedMesh(geo, mat, MOST);
     geo.setAttribute('aFade', new THREE.InstancedBufferAttribute(new Float32Array(MOST).fill(1), 1));
     mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.count = 0; mesh.name = `bits-${name}`;
     geo.computeBoundingSphere();
-    return { mesh, size, n: 0, wide: Math.max(...size) * (geo.boundingSphere.radius + geo.boundingSphere.center.length()) };
+    return { mesh, size, big, disc, n: 0, wide: Math.max(...size) * (geo.boundingSphere.radius + geo.boundingSphere.center.length()) };
   }
   // Has the one shader that nothing else in the game uses compiled while the first cake is still in
   // the hand, so that it does not hold up the picture at the moment of the first hit.
@@ -92,15 +95,67 @@ export class Bits {
       kind = this.kinds.get(name);
       if (!kind) { kind = this._kind(name); this.root.add(kind.mesh); this.kinds.set(name, kind); }
       if (this.items.filter((b) => b.kind === kind).length >= MOST) return null;
-      size *= BIG; r = Math.min(...kind.size) * size;
+      size *= kind.big; r = Math.min(...kind.size) * size;
     }
     const b = { kind, object, mid, pos: pos.clone(), vel: vel.clone(), size, r, bounce, cling, drag, flutter, fall, life, wait, done, lies, points: object && (points ?? outline(object)).map((p) => p.clone().sub(mid)), t: 0, down: 0, stuck: null, hits: 0, seed: Math.random() * 9, q: q ?? new THREE.Quaternion().setFromEuler(_e.set(rnd(0, 6), rnd(0, 6), rnd(0, 6))), axis: new THREE.Vector3(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).normalize(), spin: rnd(0.4, 1) * spin };
     if (object) b.wide = Math.max(...b.points.map((p) => p.length())) * size;
+    else if (kind.disc) b.wide = Math.hypot(...kind.disc) * size + LOOSE;
     this.items.push(b);
     return b;
   }
   // How far it reaches from its middle along `n`.
-  _reach(b, n) { if (!b.object) return b.r; let d = 0; for (const p of b.points) d = Math.max(d, _p.copy(p).applyQuaternion(b.q).dot(n)); return d * b.size; }
+  _reach(b, n) {
+    if (b.kind?.disc) { const [r, half] = b.kind.disc, c = Math.min(1, Math.abs(_p.set(0, 1, 0).applyQuaternion(b.q).dot(n))); return (r * Math.sqrt(1 - c * c) + half * c) * b.size + LOOSE; }
+    if (!b.object) return b.r; let d = 0; for (const p of b.points) d = Math.max(d, _p.copy(p).applyQuaternion(b.q).dot(n)); return d * b.size;
+  }
+  // How deep it is in a part of somebody, or in a ball of radius `r` round `at`; `n` is the way out.
+  _in(b, p, n) {
+    const flat = b.kind?.disc, k = p.mesh.matrixWorld.getMaxScaleOnAxis(); _w.copy(b.pos).applyMatrix4(p.inv);
+    // A rim can be in a toe or a snout while the middle is over the hollow beside it.
+    if (flat && _w.distanceTo(p.middle) * k > p.far * k + b.wide) return 0;
+    const deep = p.depth(_w) * k + (b.wide ?? b.r);
+    if (deep <= 0 && !flat) return 0;
+    n.copy(_w).sub(p.middle).normalize().transformDirection(p.mesh.matrixWorld);
+    if (flat) {
+      // So wide and so thin a thing touches with its rim, and rarely where its middle is nearest.
+      const r = flat[0] * b.size; let most = p.depth(_w) * k;
+      for (let i = 0; i < 8; i++) most = Math.max(most, p.depth(_p.set(Math.cos(i * Math.PI / 4) * r, 0, Math.sin(i * Math.PI / 4) * r).applyQuaternion(b.q).add(b.pos).applyMatrix4(p.inv)) * k);
+      return Math.max(0, most + flat[1] * b.size + LOOSE);
+    }
+    return b.wide ? deep + this._reach(b, _n.copy(n).negate()) - b.wide : deep;
+  }
+  _by(b, at, r, n) {
+    const off = n.subVectors(b.pos, at).length(); if (off > r + (b.wide ?? b.r) || off < 1e-5) return 0;
+    return r + this._reach(b, _n.copy(n.divideScalar(off)).negate()) - off;
+  }
+  // Steps, the edges of the walk and the front of the stall, for what lies about long enough to be
+  // seen in them. The ground only ever rises towards the stall, along x as well as along z.
+  _walls(b) {
+    const { pos: p, vel: v } = b, x = this._reach(b, SIDE), z = this._reach(b, BACK);
+    if (p.z > FRONT - z) { p.z = FRONT - z; v.z = -Math.abs(v.z) * 0.4; }
+    // What it comes down on is a floor, however far it has got into it; what it meets on its way from lower ground is not.
+    const here = level(p.x, p.z), floor = b.over < here && p.y < here ? b.over : here, foot = Math.max(floor, p.y - this._reach(b, DOWN) + 0.002) + 1e-6;
+    b.over = floor;
+    if (level(p.x + x, p.z + z) <= foot) return;
+    let k = 0; while (WALK.y * (1 - (k + 1) / WALK.risers) > foot) k++;
+    const toX = WALK.xMin - k * WALK.tread - x - 1e-4, toZ = WALK.zMin - z - 1e-4;
+    if (p.x - toX < p.z - toZ) { p.x = toX; v.x = -Math.abs(v.x) * 0.4; } else { p.z = toZ; v.z = -Math.abs(v.z) * 0.4; }
+    b.over = level(p.x, p.z);
+  }
+  // Whoever walks through coins kicks them aside, and between somebody and a wall there is only sideways.
+  _aside(b, parts, limbs) {
+    const side = parts.length && b.pos.x < parts[0].mesh.matrixWorld.elements[12] ? -1 : 1;
+    for (let i = 0; i < 28; i++) {
+      this._walls(b); b.pos.y = Math.max(b.pos.y, level(b.pos.x, b.pos.z) + this._reach(b, DOWN));
+      let deep = 0;
+      for (const p of parts) { const d = this._in(b, p, _v); if (d > deep) { deep = d; _s.copy(_v); } }
+      for (const [at, r] of limbs) { const d = this._by(b, at, r, _v); if (d > deep) { deep = d; _s.copy(_v); } }
+      if (deep < 1e-4) return;
+      // In the air there is a way out upwards as well.
+      const stuck = i > (b.down ? 1 : 5); if (b.down || _s.y < 0) _s.y = 0; if (stuck || _s.length() < 0.05) _s.set(side, 0, 0);
+      b.pos.addScaledVector(_s.normalize(), stuck ? clamp(deep * 1.1, 0.02, 0.04) : Math.min(0.03, deep * 1.1 + 5e-4));
+    }
+  }
   // Holds a piece where it is on a part of the customer until `till` seconds of its life.
   stick(b, part, till) {
     part.mesh.updateWorldMatrix(true, false);
@@ -120,17 +175,19 @@ export class Bits {
         // Shaken off, away from the head it was on.
         _v.copy(part.middle).applyMatrix4(part.mesh.matrixWorld); b.vel.subVectors(b.pos, _v).normalize().multiplyScalar(rnd(0.3, 0.7)); b.vel.y += 0.35; b.stuck = null; b.cling = 0;
       }
-      if (b.down) { b.down += dt; if (b.lie) { b.q.slerp(b.lie, 1 - Math.exp(-dt * 24)); b.pos.y = level(b.pos.x, b.pos.z) + this._reach(b, DOWN); } continue; }
+      // Kicked over an edge it falls again.
+      if (b.down && b.kind?.disc && level(b.pos.x, b.pos.z) + this._reach(b, DOWN) < b.pos.y - 0.01) { b.down = 0; b.vel.set(0, 0, 0); }
+      if (b.down) { b.down += dt; if (b.lie) { b.q.slerp(b.lie, 1 - Math.exp(-dt * 24)); b.pos.y = level(b.pos.x, b.pos.z) + this._reach(b, DOWN); }
+        if (b.kind?.disc) this._aside(b, parts, limbs);
+        continue;
+      }
       b.vel.y -= FALL * b.fall * dt;
       if (b.drag) b.vel.multiplyScalar(Math.exp(-b.drag * dt));
       if (b.flutter) { b.vel.x += Math.sin(b.t * 7 + b.seed) * b.flutter * dt; b.vel.z += Math.cos(b.t * 6 + b.seed * 2) * b.flutter * 0.5 * dt; }
       b.pos.addScaledVector(b.vel, dt);
       b.q.premultiply(_q.setFromAxisAngle(b.axis, b.spin * dt));
       for (const p of parts) {
-        const scale = p.mesh.matrixWorld.getMaxScaleOnAxis(); let deep = p.depth(_w.copy(b.pos).applyMatrix4(p.inv)) * scale + (b.wide ?? b.r);
-        if (deep <= 0) continue;
-        const n = _v.copy(_w).sub(p.middle).normalize().transformDirection(p.mesh.matrixWorld);
-        if (b.object && (deep += this._reach(b, _n.copy(n).negate()) - b.wide) <= 0) continue;
+        const n = _v, deep = this._in(b, p, n); if (deep <= 0) continue;
         b.pos.addScaledVector(n, deep);
         const into = b.vel.dot(n);
         if (into < 0) { b.vel.addScaledVector(n, -into * (1 + b.bounce)); b.hits++; b.touch?.(b); }
@@ -138,22 +195,23 @@ export class Bits {
         b.cling *= 0.5;
       }
       for (const [at, r] of limbs) {
-        const n = _v.subVectors(b.pos, at), off = n.length(); if (off > r + (b.wide ?? b.r) || off < 1e-5) continue;
-        const deep = r + this._reach(b, _n.copy(n.divideScalar(off)).negate()) - off; if (deep <= 0) continue;
+        const n = _v, deep = this._by(b, at, r, n); if (deep <= 0) continue;
         b.pos.addScaledVector(n, deep); const into = b.vel.dot(n); if (into < 0) b.vel.addScaledVector(n, -into * (1 + b.bounce));
       }
-      const y = level(b.pos.x, b.pos.z) + (b.object ? this._reach(b, DOWN) : b.r * 0.8);
+      if (b.kind?.disc) this._walls(b);
+      const y = level(b.pos.x, b.pos.z) + (b.wide ? this._reach(b, DOWN) : b.r * 0.8);
       if (b.pos.y < y) {
         b.pos.y = y; b.touch?.(b);
-        if (-b.vel.y * b.bounce > 0.25) { b.vel.y *= -b.bounce; b.vel.x *= 0.75; b.vel.z *= 0.75; } else { b.down = 1e-6; b.life = Math.min(b.life, b.t + 1.8); if (b.object) { _v.copy(b.lies).applyQuaternion(b.q); b.lie = new THREE.Quaternion().setFromUnitVectors(_v, _s.set(0, _v.y < 0 ? -1 : 1, 0)).multiply(b.q); } }
+        if (-b.vel.y * b.bounce > 0.25) { b.vel.y *= -b.bounce; b.vel.x *= 0.75; b.vel.z *= 0.75; } else { b.down = 1e-6; b.life = Math.min(b.life, b.t + 1.8); if (b.wide) { _v.copy(b.lies).applyQuaternion(b.q); b.lie = new THREE.Quaternion().setFromUnitVectors(_v, _s.set(0, _v.y < 0 ? -1 : 1, 0)).multiply(b.q); } }
       }
+      if (b.kind?.disc) this._aside(b, parts, limbs);
     }
     this._draw();
   }
   // Nothing gets into the glass, however it lies or whatever it sticks to. `reach` tells how far it
   // comes towards the stall and is only asked close to the glass.
   _pane(b, reach, most) {
-    if (b.pos.z < PANE - most) return;
+    if (b.kind?.disc || b.pos.z < PANE - most) return;
     const z = PANE - reach(); if (b.pos.z > z) { b.pos.z = z; b.vel.z = -Math.abs(b.vel.z) * 0.4; }
   }
   _draw() {

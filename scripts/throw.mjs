@@ -7,7 +7,8 @@
 //             customer and all the bits against the glass, for every animal and kind (KINDS=cat,pig to pick)
 //   chase     throwing until their health is gone: what each kind takes off, when and where the bar shows,
 //             the drop and the exact coins, every odd moment for it, several lots of coins at once, and
-//             stepped without drawing the escape of every animal against glass, stall and ground (KINDS)
+//             stepped without drawing the escape of every animal, and the coins that fly off it, against
+//             glass, stall and ground (KINDS)
 //   phone     the same by finger, upright and sideways
 // Usage: URL=http://127.0.0.1:5183/?shot=1 node scripts/throw.mjs [outPrefix]   (ONLY=fillings,back)
 import { chromium } from 'playwright';
@@ -40,7 +41,13 @@ const installSolids = () => {
     walk(d.scene);
     // How near the nearest solid thing is to any of the points, up to one cell away.
     const near = (points) => { let best = [CELL, null]; for (const p of points) for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) for (const [tri, o] of cells.get(key(p.x + i * CELL, p.y + j * CELL, p.z + k * CELL)) ?? []) { const l = tri.closestPointToPoint(p, w).distanceTo(p); if (l < best[0]) best = [l, o]; } return best; };
-    return { near, count };
+    // Whether the straight line from `a` to `b` goes through any of it.
+    const ray = new T.Ray(), hit = new T.Vector3(), crosses = (a, b) => {
+      const l = a.distanceTo(b); if (l < 1e-7) return null; ray.origin.copy(a); ray.direction.subVectors(b, a).divideScalar(l);
+      for (let x = Math.floor(Math.min(a.x, b.x) / CELL); x <= Math.floor(Math.max(a.x, b.x) / CELL); x++) for (let y = Math.floor(Math.min(a.y, b.y) / CELL); y <= Math.floor(Math.max(a.y, b.y) / CELL); y++) for (let z = Math.floor(Math.min(a.z, b.z) / CELL); z <= Math.floor(Math.max(a.z, b.z) / CELL); z++) for (const [tri, o] of cells.get(key((x + 0.5) * CELL, (y + 0.5) * CELL, (z + 0.5) * CELL)) ?? []) if (ray.intersectTriangle(tri.a, tri.b, tri.c, false, hit) && hit.distanceTo(a) <= l) return o;
+      return null;
+    };
+    return { near, crosses, count };
   };
 };
 
@@ -294,7 +301,8 @@ if (parts.includes('chase')) {
   await page.keyboard.press('Escape'); await until(() => window.__game.tray.length === 1 && !window.__game.tray[0].moving); ok(!(await now()).bar, 'and not once the cake is back');
   let n = 0, left = 100;
   const hit = async () => { await P.take(); await P.click(await P.face()); await P.struck(++n); };
-  for (const [what, o, harm] of [['a whole cake', null, 20], ['a filled piece', { kind: 'open', flavor: 'redbean', fillingMl: 60 }, 12], ['a bare shell', { kind: 'shell' }, 10], ['a burnt cake', CAKES.burnt, 25], ['an undercooked cake', CAKES.raw, 20]]) {
+  for (const [what, o, harm] of [['a whole cake', null, 34], ['a filled piece', { kind: 'open', flavor: 'redbean', fillingMl: 60 }, 20], ['a bare shell', { kind: 'shell' }, 17], ['a burnt cake', CAKES.burnt, 43], ['an undercooked cake', CAKES.raw, 34]]) {
+    if (left <= harm) { await P.heal(); left = 100; }
     if (o) await P.spawn(o);
     await hit(); await P.rest(0.4); const s = await now(); left -= harm;
     ok(s.health === left && s.wide === left && s.bar && s.level === (left > 50 ? 'good' : left > 25 ? 'low' : 'last'), `${what} takes ${harm} (${JSON.stringify(s)})`);
@@ -302,7 +310,12 @@ if (parts.includes('chase')) {
   }
   const shown = await G(() => new Promise((done) => { const s = window.__game.service, out = [], look = () => { out.push([s.sore, document.getElementById('hp').classList.contains('on')]); if (s.sore > 3.4) done(out); else requestAnimationFrame(look); }; look(); }));
   ok(shown.every(([t, on]) => (t < 2.9 ? on : t > 3.1 ? !on : true)) && shown.some(([, on]) => on), `the bar stays for three seconds after a hit, and then goes (${JSON.stringify(shown.filter((_, i) => i % 10 === 0))})`);
-  const before = await now(); await P.spawn(CAKES.redbean); await hit(); await P.state('dropping'); await P.rest(0.4); const said = await P.say(); await P.shot('chase-drop');
+  // Three cakes are enough, however good they are, and two never are.
+  const count = await G((cakes) => { const s = window.__game.service, { state, health, rout, sore } = s, out = []; for (const list of cakes) { s.health = 100; s.rout = null; let n = 0; while (!s.rout) { s.struck(list[n % list.length], { closed: true, ml: 60 }); n++; } out.push(n); } Object.assign(s, { state, health, rout, sore }); s.verdict.quip(null); return out; }, [['redbean'], ['burnt'], ['custard', 'burnt'], ['raw'], ['empty'], ['mixed', 'lobster']]);
+  ok(count.every((n) => n === 3), `three closed cakes and no fewer are too much for anybody (${count})`);
+  await P.heal(); await P.spawn(CAKES.redbean, CAKES.custard, CAKES.redbean); for (const [k, rest] of [[1, 66], [2, 32]]) { await hit(); await P.rest(0.4); const s = await now(); ok(s.health === rest && s.state === 'waiting', `cake ${k} of three leaves ${rest} (${JSON.stringify(s)})`); }
+  await G(() => { const s = window.__game.service, u = s.update.bind(s); window.__spray = { most: 0, gone: 0, geo: new Set() }; s.update = (dt) => { u(dt); const w = window.__spray, k = s.loot.bits.kinds.get('coin'); w.most = Math.max(w.most, k?.mesh.count ?? 0); if (k && !w.geo.has(k.mesh.geometry)) { w.geo.add(k.mesh.geometry); k.mesh.geometry.addEventListener('dispose', () => w.gone++); } }; });
+  const before = await now(); await hit(); await P.state('dropping'); await P.rest(0.4); const said = await P.say(); await P.shot('chase-drop');
   ok(BEG.purse.some((l) => said.text.includes(l)) && said.fits, `with nothing left they beg (${said.text})`);
   ok(await G(() => !document.getElementById('ticket').classList.contains('on')), 'and the order goes with them');
   await until(() => document.querySelectorAll('.coin.fly').length > 1); await P.shot('chase-coins');
@@ -311,11 +324,13 @@ if (parts.includes('chase')) {
   ok(after.coins - before.coins === 24, `80 % of a price of 30 comes in, coin by coin (${after.coins - before.coins})`);
   ok(await G(() => document.querySelector('#purse b').textContent === String(window.__game.store.coins)) && await G(() => !document.querySelector('.coin.fly')), 'and the purse in the corner says so');
   ok(after.served === before.served, 'it does not count as a sale');
+  const spray = await G(() => { const w = window.__spray, { loot } = window.__game.service; return { most: w.most, made: w.geo.size, gone: w.gone, left: loot.bits.items.length + loot.bits.kinds.size, there: !!loot.root.parent }; });
+  ok(spray.most > 24 && spray.made === 1 && spray.gone === 1 && !spray.left && !spray.there, `coins fly off them, and nothing stays behind (${JSON.stringify(spray)})`);
   await P.state('coming'); const next = await now(); ok(next.kind !== 'cat' && next.health === 100, `somebody else comes, as usual (${JSON.stringify(next)})`);
   const heard = await G(() => window.__game.sound.stats.played); ok(['purse', 'coin', 'scurry'].every((k) => heard[k] > 0), `all of it is heard (${Object.keys(heard)})`);
   const tall = await G((lines) => { const v = window.__game.service.verdict, out = []; for (const l of lines) { v.quip(l); const p = v.el.querySelector('p'); if (p.offsetHeight > parseFloat(getComputedStyle(p).fontSize) * 2) out.push(l); } v.quip(null); return out; }, Object.values(BEG).flat().map((l) => '啾！' + l));
   ok(!tall.length, `everything they beg fits on one line (${tall})`);
-  console.log(`chase: 5 kinds of hit, then "${said.text}" and ${after.coins - before.coins} coins`);
+  console.log(`chase: 5 kinds of hit, three cakes to the end, up to ${spray.most} coins off them, then "${said.text}" and ${after.coins - before.coins} coins`);
   await P.ctx.close();
 }
 
@@ -390,7 +405,8 @@ if (parts.includes('chase')) {
     const d = window.__dbg, g = window.__game, s = d.service, T = d.THREE, DT = 1 / 60, TOP = 1.18, NEAR = -0.396, FAR = -0.426, v = new T.Vector3(), w = new T.Vector3(), rows = [];
     s.pace = 1; g._updateFilling = () => {};
     const step = () => { g.tweens.update(DT); g.time += DT; s.update(DT); }, run = (f, what) => { for (let i = 0; i < 6000 && !f(); i++) step(); if (!f()) throw new Error(`stuck at ${s.state}: ${what}`); };
-    const { near } = window.__solids(new Set([g.dyn, ...s.movable, ...s.bags.map((b) => b.group), g.steam.points]), [-4.8, -0.05, -1.2], [1, 1.5, 0.1]);
+    const { near, crosses } = window.__solids(new Set([g.dyn, ...s.movable, ...s.bags.map((b) => b.group), g.steam.points]), [-4.8, -0.05, -2.2], [1.6, 1.5, 0.1]);
+    const RIM = Array.from({ length: 12 }, (_, i) => [Math.cos(i / 6 * Math.PI) * 0.0135, 0, Math.sin(i / 6 * Math.PI) * 0.0135]), shot = new T.Raycaster(), cm = new T.Matrix4(), mid = new T.Vector3(), local = new T.Vector3();
     const under = (o, root) => { for (; o; o = o.parent) if (o === root) return true; return false; }, points = (root, every, fn) => root.traverse((o) => { if (!o.isMesh || !o.material.visible) return; const n = o.geometry.attributes.position.count; for (let k = 0; k < n; k += every) fn(o.getVertexPosition(k, v).applyMatrix4(o.matrixWorld), o, k); });
     for (const kind of only ?? [...s.kinds]) for (const [where, x, bag] of [['waiting', null, false], ['judging', null, true], ['judging', null, 'paid'], ['leaving', -0.25, true], ['leaving', -1.2, true], ['leaving', -1.2, 'paid'], ['leaving', -2.9, false], ['coming', -3.2, false]]) {
       await new Promise((r) => setTimeout(r));
@@ -400,16 +416,36 @@ if (parts.includes('chase')) {
       if (bag) { g.clearTray(); for (let k = 0; k < 4; k++) d.spawnCake(bag === 'paid' ? cakes.redbean : { flavor: 'redbean', fillingMl: 60, done: 1.8 }); run(() => g.tray.every((c) => !c.moving), 'tray'); for (const c of [...g.tray]) s.put(c); run(() => s.canHand, 'bag'); s.handOver(); run(() => s.state === (where === 'judging' ? 'judging' : 'leaving'), where); if (where === 'judging') run(() => !s.coins.inPaw, 'paid'); } else if (where === 'leaving') { guest.leave(); s._to('leaving'); s.ticket.hide(); }
       if (x !== null) run(() => (where === 'coming' ? group.position.x > x : group.position.x < x), x);
       s.health = 1; s.struck('redbean', { closed: true, ml: 60 }); run(() => s.loot.active, 'dropping');
-      const row = { kind, where: `${where}${x === null ? '' : ` at ${x}`}${bag === 'paid' ? ', paid in full' : ''}`, bag, purseless: !s.loot.drops[0].mesh, glass: Infinity, purse: Infinity, paper: Infinity, coin: Infinity, stall: Infinity, into: -1, bagIn: -1, slip: 0, way: 0, top: 0, rise: 0, drop: 0, sink: 0, frames: 0, high: 0 };
+      const row = { kind, where: `${where}${x === null ? '' : ` at ${x}`}${bag === 'paid' ? ', paid in full' : ''}`, bag, purseless: !s.loot.drops[0].mesh, glass: Infinity, purse: Infinity, paper: Infinity, coin: Infinity, stall: Infinity, into: -1, bagIn: -1, slip: 0, way: 0, top: 0, rise: 0, drop: 0, sink: 0, frames: 0, high: 0, shed: 0, spray: Infinity, ground: 0, skin: -1, limb: 0, lasts: 0, hop: 0 };
+      const been = new Map();
       let soles = new Map(), last = null, y = null; const purse = s.loot.drops[0].mesh, sack = bag ? s.loot.drops[0].bag.group : null, inv = new T.Matrix4(), low = (k, q, at) => { if (q < row[k]) { row[k] = q; row[`${k}At`] = `${at} ${s.state} ${s.t.toFixed(2)} s`; } }, high = (k, q, at) => { if (q > row[k]) { row[k] = q; row[`${k}At`] = `${at} ${s.state} ${s.t.toFixed(2)} s`; } };
       while (s.state !== 'away' || s.loot.active) {
         step(); row.frames++;
         // three bends a skin by a matrix that only updateMatrixWorld brings up to date.
         d.scene.updateMatrixWorld(true);
-        const flying = purse?.parent && purse.visible && s.loot.active && s.loot.drops[0].from, fell = sack && s.loot.active && s.loot.drops[0].bag?.from && s.loot.drops[0].t - s.loot.drops[0].bag.at > 0.08;
+        const flying = purse?.parent && purse.visible && s.loot.drops[0]?.from, fell = sack && s.loot.drops[0]?.bag?.from && s.loot.drops[0].t - s.loot.drops[0].bag.at > 0.08;
         if (purse?.parent && purse.visible) { const pts = []; points(purse, 3, (p) => { if (p.y < TOP + 0.006) low('purse', Math.max(p.z - NEAR, FAR - p.z), 'purse'); pts.push(p.clone()); }); const t = s.loot.drops[0].t; if (flying && t < s.loot.drops[0].down - 0.03) low('stall', near(pts)[0], near(pts)[1]?.name || 'stall'); }
-        if (sack && s.loot.active) points(sack, 5, (p) => { if (p.y < TOP) low('paper', Math.max(p.z - NEAR, FAR - p.z), 'bag'); });
+        if (sack && s.loot.drops.length) points(sack, 5, (p) => { if (p.y < TOP) low('paper', Math.max(p.z - NEAR, FAR - p.z), 'bag'); });
         const m = s.coins.mesh; for (let i = 0; i < m.count; i++) { m.getMatrixAt(i, inv); if (Math.hypot(...inv.elements.slice(0, 3)) < 0.1) continue; v.setFromMatrixPosition(inv); if (v.z < NEAR + 0.013 && v.z > FAR - 0.013) low('coin', v.y - TOP, 'coin'); }
+        // The coins that fly off them: whole coins, as they are drawn, against glass, ground, stall and skin.
+        const shower = s.loot.bits.kinds.get('coin')?.mesh, list = s.loot.bits.items.filter((b) => b.wait <= 0);
+        if (shower) {
+          row.shed = Math.max(row.shed, shower.count); row.lasts++;
+          if (shower.count !== list.length) throw new Error('coins and what is drawn of them differ');
+          for (let i = 0; i < shower.count; i++) {
+            shower.getMatrixAt(i, cm); mid.setFromMatrixPosition(cm); const pts = RIM.map((p) => new T.Vector3(...p).applyMatrix4(cm)), old = been.get(list[i]), at = `coin at ${mid.toArray().map((q) => q.toFixed(3))}`;
+            for (const p of pts) low('spray', FAR - p.z, at);
+            const solid = pts.map((p) => crosses(mid, p)).find(Boolean) ?? (old && crosses(old, mid)); if (solid) { row.ground++; row.groundAt ??= `${at} ${s.state} ${s.t.toFixed(2)} s: ${solid.name || solid.parent?.name}`; }
+            if (old) high('hop', old.distanceTo(mid), at); been.set(list[i], mid.clone());
+            if (!s.guest) continue;
+            for (const part of Object.values(guest.skin)) { const back = cm.clone().copy(part.mesh.matrixWorld).invert(), k = part.mesh.matrixWorld.getMaxScaleOnAxis(); for (const p of [mid, ...pts]) high('skin', part.depth(local.copy(p).applyMatrix4(back)) * k, at); }
+            // Arms and legs as they are drawn: how far a rim reaches into one, and that no coin is inside.
+            for (const [o, name] of [...guest.arms.map((a) => [a.o, 'arm']), ...guest.legs.map((l) => [l.o, 'foot'])]) {
+              if (o.getWorldPosition(local).distanceTo(mid) > 0.32) continue;
+              for (const p of pts) { shot.set(mid, local.subVectors(p, mid).normalize()); shot.far = mid.distanceTo(p); const [first] = shot.intersectObject(o, true); if (first) high('limb', shot.far - first.distance, `${name}, ${at}`); }
+            }
+          }
+        }
         if (!s.guest) continue;
         const now = new Map(), bagInv = fell ? sack.matrixWorld.clone().invert() : null, purseInv = flying && s.loot.drops[0].t > 0.55 ? purse.matrixWorld.clone().invert() : null;
         points(group, 2, (p, o, k) => {
@@ -429,7 +465,7 @@ if (parts.includes('chase')) {
     return rows;
   }, [CAKES, process.env.KINDS?.split(',') ?? null]);
   const mm = (x) => (x * 1000).toFixed(0), low = (k, s = 1) => rows.reduce((a, b) => (b[k] * s < a[k] * s ? b : a)), say = (k, s) => { const r = low(k, s); return `${mm(r[k])} (${r.kind}, ${r.where}, ${r[`${k}At`]})`; };
-  console.log(`escapes: ${rows.length}, ${rows.reduce((n, r) => n + r.frames, 0)} frames. In mm from the glass: animals ${say('glass')}, purse ${say('purse')}, bag ${say('paper')}, coins over it ${say('coin')}; purse ${say('stall')} from the stall and ${say('into', -1)} into a body, bag ${say('bagIn', -1)}; feet slide ${mm(Math.max(...rows.map((r) => r.slip / r.way / 2)))} a metre and sink ${say('sink', -1)}; ${Math.min(...rows.map((r) => r.top)).toFixed(2)} m/s at least; up ${low('rise', -1).rise.toFixed(1)} and down ${low('drop', -1).drop.toFixed(1)} m/s at most`);
+  console.log(`escapes: ${rows.length}, ${rows.reduce((n, r) => n + r.frames, 0)} frames. In mm from the glass: animals ${say('glass')}, purse ${say('purse')}, bag ${say('paper')}, coins over it ${say('coin')}; purse ${say('stall')} from the stall and ${say('into', -1)} into a body, bag ${say('bagIn', -1)}; feet slide ${mm(Math.max(...rows.map((r) => r.slip / r.way / 2)))} a metre and sink ${say('sink', -1)}; up to ${Math.max(...rows.map((r) => r.shed))} coins fly off, ${say('spray')} from the glass, ${say('skin', -1)} into a skin and ${mm(low('limb', -1).limb)} into a limb, for ${(low('lasts', -1).lasts / 60).toFixed(1)} s; ${Math.min(...rows.map((r) => r.top)).toFixed(2)} m/s at least; up ${low('rise', -1).rise.toFixed(1)} and down ${low('drop', -1).drop.toFixed(1)} m/s at most`);
   for (const r of rows) {
     const who = `${r.kind}, ${r.where}`, all = `(${JSON.stringify(r)})`;
     ok(r.purseless === (r.bag === 'paid'), `${who}: a purse, unless there is nothing left to put in it ${all}`);
@@ -438,6 +474,9 @@ if (parts.includes('chase')) {
     ok(r.into < 0.006 && r.bagIn < 0.012, `${who}: nor does it or the bag go through anybody ${all}`);
     ok(r.stood > 10 && r.slip / r.way / 2 < 0.03 && r.sink < 0.004, `${who}: running feet stand still, on the ground ${all}`);
     ok(r.top > 2 && r.rise < 1.6 && r.drop < 4, `${who}: fast, and without a jolt ${all}`);
+    ok(r.bag === 'paid' ? r.shed === 0 : r.shed > 24 && r.lasts > 120 && r.lasts < 270, `${who}: coins fly off whoever has any left, and are gone within four seconds ${all}`);
+    ok(r.spray > 0 && !r.ground && r.skin < 0.001 && r.limb < 0.001, `${who}: none goes through glass, ground, stall or anybody ${all}`);
+    ok(r.hop < 0.25, `${who}: nor does any jump about ${all}`);
   }
   await ctx.close();
 }
@@ -477,6 +516,41 @@ if (parts.includes('chase')) for (const [name, o] of [['1440x900', {}], ['1280x7
   const low = (k) => { const r = rows.reduce((a, b) => (b[k] < a[k] ? b : a)); return `${r[k].toFixed(0)} px (${r.kind}, ${r[`${k}At`]})`; };
   console.log(`bar on ${name}: at least ${low('face')} from the face, ${low('ticket')} from the order, ${low('say')} from the balloon${o.touch ? `, ${low('buttons')} from the buttons` : ''}`);
   for (const r of rows) { const all = `(${JSON.stringify(r)})`; ok(r.seen > 60 && !r.hidden && !r.off, `${name}, ${r.kind}: the bar is there, and on the screen, whenever the head is ${all}`); ok(r.face > 2 && r.ticket > 2 && r.say > 2 && r.buttons > 2, `${name}, ${r.kind}: it covers neither face, order, balloon nor button ${all}`); }
+  await ctx.close();
+}
+
+if (parts.includes('chase')) for (const [name, o] of [['1440x900', {}], ['upright', { width: 390, height: 844, touch: true }], ['sideways', { width: 844, height: 390, touch: true }]]) {
+  // The coins that fly off every animal: plain to see, not in front of the face, and cheap.
+  const { ctx, G } = await open(o);
+  const rows = await G(async (only) => {
+    const d = window.__dbg, g = window.__game, s = d.service, T = d.THREE, DT = 1 / 60, rows = [], { camera: cam, rig } = d, m = new T.Matrix4(), p = new T.Vector3(), q = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), inv = new T.Matrix4();
+    s.pace = 1; g._updateFilling = () => {};
+    const step = () => { rig.update(DT); g.tweens.update(DT); g.time += DT; g.touch?.update(); s.update(DT); cam.updateMatrixWorld(); }, run = (f, what) => { for (let i = 0; i < 6000 && !f(); i++) step(); if (!f()) throw new Error(`stuck at ${s.state}: ${what}`); };
+    if (g.touch) { g.touch.show('guest'); for (let i = 0; i < 90; i++) step(); }
+    const upd = s.loot.update.bind(s.loot); let costs = []; s.loot.update = (dt) => { const t = performance.now(); upd(dt); if (s.loot.bits.busy) costs.push(performance.now() - t); };
+    for (const kind of only ?? [...s.kinds]) {
+      await new Promise((r) => setTimeout(r)); costs = [];
+      if (s.guest) run(() => s.state === 'away' && !s.loot.active, 'away'); if (!s.animals.ready.has(kind)) await s.animals.now(kind);
+      s.setOrder({ kind, lines: [{ flavor: 'redbean', n: 4 }], band: 'golden' }); run(() => s.state === 'waiting', 'waiting'); s.pause = 1e9;
+      s.health = 1; s.struck('redbean', { closed: true, ml: 60 }); run(() => s.loot.active, 'dropping');
+      const row = { kind, seen: 0, long: 0, face: 0 }, skins = Object.values(s.guest.skin);
+      while (s.state === 'dropping') {
+        step(); const shower = s.loot.bits.kinds.get('coin')?.mesh; let seen = 0, over = 0; if (!shower) continue;
+        const h = s.guest.headPoint(new T.Vector3()), far = h.distanceTo(cam.position), size = s.guest.wide * 0.5, face = h.clone().project(cam), edge = q.copy(h).add(p.set(size, 0, 0)).project(cam).x - face.x;
+        for (let i = 0; i < shower.count; i++) {
+          shower.getMatrixAt(i, m); p.setFromMatrixPosition(m); const l = p.distanceTo(cam.position); q.copy(p).project(cam);
+          if (Math.abs(q.x) > 0.97 || Math.abs(q.y) > 0.97) continue;
+          if (skins.some((k) => { inv.copy(k.mesh.matrixWorld).invert(); const hit = k.meet(a.copy(cam.position).applyMatrix4(inv), b.subVectors(p, cam.position).normalize().transformDirection(inv), new T.Vector3(), null); return hit && k.mesh.localToWorld(hit).distanceTo(cam.position) < l; })) continue;
+          seen++; if (l < far && Math.hypot(q.x - face.x, (q.y - face.y) / cam.aspect) < edge) over++;
+        }
+        row.seen = Math.max(row.seen, seen); if (seen >= 6) row.long += DT; row.face = Math.max(row.face, over);
+      }
+      run(() => !s.loot.active, 'loot'); costs.sort((x, y) => x - y); row.cost = costs[costs.length >> 1]; row.worst = costs[Math.floor(costs.length * 0.99)]; rows.push(row);
+    }
+    return rows;
+  }, process.env.KINDS?.split(',') ?? null);
+  console.log(`coins on ${name}: ${rows.map((r) => `${r.kind} ${r.seen}, six or more for ${r.long.toFixed(1)} s, ${r.face} before the face`).join('; ')}; ${Math.max(...rows.map((r) => r.cost)).toFixed(2)} ms a frame, 99 %: ${Math.max(...rows.map((r) => r.worst)).toFixed(2)}`);
+  for (const r of rows) ok(r.seen >= 10 && r.long > 0.4 && r.face <= 3, `${name}, ${r.kind}: plenty of coins can be seen, and the face as well (${JSON.stringify(r)})`);
   await ctx.close();
 }
 

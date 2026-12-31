@@ -330,7 +330,7 @@ function frame() {
   aoHold = !turned && !moved && (idle || !aoHold);
   composer.render(dt);
 
-  const still = !turned && !moved && !tweens.list.length && batter.idle && !cutting.ooze.active && !game.acting && !service.throws.active;
+  const still = !turned && !moved && !tweens.list.length && batter.idle && !cutting.ooze.active && !game.acting && !service.throws.active && !service.loot.active;
   calm = fpsCap > 0 && still && performance.now() - lastInput > 1500 ? calm + dt : 0;
   idle = calm > 0.5;
   idleInWindow ||= idle;
