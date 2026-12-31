@@ -17,8 +17,10 @@ const SIGHT = 0.4;                   // how steeply the player looks down over t
 const PEEK = 0.15;                   // how far a head bends over the bag
 const GLANCE = 0.275;                // how far a head turns while waiting, either way
 const SETTLE = 0.55;                 // seconds for stepping back from the glass
+const RECOIL = 0.07;                 // and how far somebody jumps back who drops everything
 // Degrees an arm held straight out sideways can go up before it meets the head.
 const RAISE = { cat: 126, shiba: 136, rabbit: 132, capybara: 158, penguin: 162, pig: 146, sheep: 174, koala: 124 };
+export const TOSS = 0.5;             // seconds from giving up to letting go of the purse
 const STILL = { push: 0, nod: 0, look: 0, tilt: 0, lean: 0, sway: 0, twist: 0 };
 const _v = new THREE.Vector3(), _goal = new THREE.Vector3(), _e = new THREE.Euler();
 const turnTo = (from, to) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -27,13 +29,16 @@ const turnTo = (from, to) => from + Math.atan2(Math.sin(to - from), Math.cos(to 
 const way = (...parts) => { const p = new THREE.CurvePath(); for (const c of parts) p.add(c); p.arcLengthDivisions = 600; return p; };
 const V = (x, z) => new THREE.Vector3(x, 0, z);
 const wayIn = (z) => { const r = z - street.z; return way(new THREE.LineCurve3(V(street.x, street.z), V(AT - r * 1.5, street.z)), new THREE.CubicBezierCurve3(V(AT - r * 1.5, street.z), V(AT - r * 0.4, street.z), V(AT, street.z + r * 0.2), V(AT, z))); };
-const wayOut = (x, z) => way(new THREE.CubicBezierCurve3(V(x, z), V(x - 0.25, z), V(x - 0.45, street.z), V(x - 0.8, street.z)), new THREE.LineCurve3(V(x - 0.8, street.z), V(street.x, street.z)));
+// It never leads back, however far down the street or from the stall it begins.
+const wayOut = (x, z) => { const to = Math.min(street.z, z); return way(new THREE.CubicBezierCurve3(V(x, z), V(x - 0.25, z), V(x - 0.45, to), V(x - 0.8, to)), new THREE.LineCurve3(V(x - 0.8, to), V(Math.min(street.x, x - 1), to))); };
 
-// Steps as high as these legs are long are taken in jumps, one to a tread: [height, in the air].
-const ground = (x) => {
+// Steps as high as these legs are long are taken in jumps, one to a tread, or all in one `leap` by
+// somebody who runs down them: [height, in the air].
+const ground = (x, leap) => {
   const { risers: n, tread, xMin, y } = WALK, up = (x - (xMin - (n - 1) * tread - 0.2)) / tread;
   if (up <= 0) return [0, false];
   if (up >= n) return [y, false];
+  if (leap) { const u = up / n; return [y * u + 0.88 * u * (1 - u), true]; }
   const k = up % 1;
   return [(Math.floor(up) + k) * y / n + 0.54 * k * (1 - k), true];
 };
@@ -53,7 +58,7 @@ export class Customer {
     this.raise = degToRad((RAISE[model.id] ?? 120) - 8);
   }
   enter() {
-    Object.assign(this, { act: 'walk', way: 1, path: wayIn(this.stand), s: 0, speed: 0, time: 0, since: 0, back: 0, lean: 0, nod: 0, look: 0, tilt: 0, dip: 0, blink: 1.5, glance: 3, glanceTo: 0, holding: false, reachFor: null, yaw: Math.PI / 2, hurt: null });
+    Object.assign(this, { act: 'walk', way: 1, path: wayIn(this.stand), s: 0, speed: 0, time: 0, since: 0, back: 0, lean: 0, nod: 0, look: 0, tilt: 0, dip: 0, blink: 1.5, glance: 3, glanceTo: 0, holding: false, reachFor: null, yaw: Math.PI / 2, hurt: null, scared: false, nerve: 1, running: false, recoil: 0 });
     this.length = this.path.getLength();
     for (const a of this.arms) a.paw.copy(a.idle);
     this.group.visible = true;
@@ -93,6 +98,7 @@ export class Customer {
     while (this.gripAt > -BACK * 0.75 && lacks() > 0) this.gripAt -= 0.002;
     this.hold.position.z -= Math.min(0.012, lacks());
     const belly = body.reduce((m, v) => Math.max(m, v.z), 0);
+    this.front = belly; for (const l of p.legs) eachVertex(l, g, (v) => { this.front = Math.max(this.front, v.z); });
     // The front of the head bent forward and turned either way, as far as it is behind the glass, and bent back.
     const under = GLASS.yTop - WALK.y - p.head.position.y; let near = belly, face = belly;
     for (const v of features) {
@@ -109,10 +115,11 @@ export class Customer {
   limbs() {
     const out = [];
     for (const a of this.arms) for (const [o, y] of [[a.o, 0], [a.o, -a.upper / 2], [a.elbow, 0], [a.elbow, -a.lower / 2], [a.hand, -a.palm]]) out.push([o.localToWorld(new THREE.Vector3(0, y, 0)), a.r]);
-    for (const { o } of this.ears) out.push([o.localToWorld(new THREE.Vector3(0, 0.05, 0)), 0.035]);
+    out.push(...this.earlobes());
     if (this.holding) for (const x of [-0.035, 0.035]) out.push([this.hold.localToWorld(new THREE.Vector3(x, 0.08, 0)), 0.06]);
     return out;
   }
+  earlobes() { return this.ears.map(({ o }) => [o.localToWorld(new THREE.Vector3(0, 0.05, 0)), 0.035]); }
   mood(m) { this.face = m; this._show(m); }
   _show(m) { if (this.hurt) this.hurt.shows = null; this.shown = m; this.model.setMood(m); for (const e of this.eyes) e.scale.y = 1; }
   // Hit by a cake: reacts to it on top of whatever goes on. The face only joins in if it is `free`,
@@ -126,14 +133,23 @@ export class Customer {
     h.t += dt;
     if (h.shows === 'upset' && h.t > h.glad) { this._show('happy'); h.shows = 'happy'; }
     if (h.t >= h.last) { if (h.shows) this._show(this.face); this.hurt = null; return null; }
-    return h.now = react(h.kind, h.t);
+    h.now = react(h.kind, h.t);
+    // Fear is stronger: only the head goes on with it.
+    if (this.scared) for (const k of ['hop', 'shove', 'squash', 'lean', 'sway', 'twist']) h.now[k] *= this.nerve;
+    return h.now;
   }
   do(act) { this.act = act; this.since = 0; }
   leave() {
-    const { x, z } = this.group.position;
-    this.do('walk'); this.way = -1; this.speed = 0; this.s = 0; this.back = 0;
+    const { x } = this.group.position, z = this.group.position.z + (this.hurt?.now.shove ?? 0);
+    this.do('walk'); this.way = -1; this.speed = 0; this.s = 0; this.back = this.recoil = 0;
     this.path = wayOut(x, z); this.length = this.path.getLength();
   }
+  // Has had enough: stands still and turns to the player, to give up whatever there is to give.
+  panic() { this.do('turn'); this.scared = true; this.laden = this.holding; this.reachFor = null; this.mood('upset'); }
+  get faces() { return Math.abs(this._off()) < 0.12; }
+  flee() { this.leave(); this.running = true; }
+  // On firm ground, with room on it for things to be dropped: neither on the steps nor at their edge.
+  get firm() { const { x } = this.group.position; return !this.air && (x > WALK.xMin + 0.12 || x < WALK.xMin - (WALK.risers - 1) * WALK.tread - 0.45); }
   get arrived() { return this.way > 0 && this.s >= this.length && Math.abs(this.yaw) < 0.03; }
   get gone() { return this.way < 0 && this.s >= this.length; }
   // The middle of the bag's way down between the glass and the face.
@@ -141,30 +157,40 @@ export class Customer {
 
   _place() {
     const p = this.path.getPointAt(clamp(this.s / this.length, 0, 1), _v);
-    const [y, air] = ground(p.x);
+    const [y, air] = ground(p.x, this.running);
     this.air = air; this.floor = y;
-    this.group.position.set(p.x, y, p.z - this.back - (this.hurt?.now.shove ?? 0));
+    this.group.position.set(p.x, y, p.z - this.back - this.recoil - (this.hurt?.now.shove ?? 0));
     this.group.rotation.set(0, this.yaw, 0);
   }
   _walk(dt) {
     const t = this.path.getTangentAt(clamp(this.s / this.length, 0, 1), _v), left = this.length - this.s, to = turnTo(this.yaw, Math.atan2(t.x, t.z)), off = to - this.yaw;
-    this.yaw += clamp(off * 9, -4.5, 4.5) * dt;
-    const stop = this.way > 0 ? Math.min(1, 0.12 + left / 0.45) : 1, go = left < 0.003 && this.way > 0 ? 0 : (this.way > 0 ? SERVICE.walk : SERVICE.leave) * stop * Math.max(0, 1 - Math.abs(off) / 0.7) * (this.hurt ? 0.12 : 1);
+    this.yaw += this.running ? clamp(off * 14, -8, 8) * dt : clamp(off * 9, -4.5, 4.5) * dt;
+    const stop = this.way > 0 ? Math.min(1, 0.12 + left / 0.45) : 1, go = left < 0.003 && this.way > 0 ? 0 : (this.running ? SERVICE.flee : this.way > 0 ? SERVICE.walk : SERVICE.leave) * stop * Math.max(0, 1 - Math.abs(off) / 0.7) * (this.hurt && !this.running && !this.air ? 0.12 : 1);
     this.speed = damp(this.speed, go, 9, dt);
     this.s = Math.min(this.length, this.s + this.speed * dt);
     if (this.way > 0 && this.length - this.s < 0.003) this.s = this.length;
+  }
+  // How far it still has to turn to face the player.
+  _off() { const { x, z } = this.group.position; return turnTo(this.yaw, Math.atan2(AT - x, 1.2 - z)) - this.yaw; }
+  // Comes to a stop, faces the player and jumps back from what it lets go of.
+  _halt(dt) {
+    this.speed = damp(this.speed, 0, 14, dt); this.s = Math.min(this.length, this.s + this.speed * dt);
+    this.yaw += clamp(this._off() * 12, -7, 7) * dt;
+    if (this.act === 'drop') this.recoil = damp(this.recoil, RECOIL, 12, dt);
   }
 
   update(dt) {
     this.time += dt; this.since += dt;
     const { act, time, since: t, group } = this, walking = act === 'walk', ease = (v, to, r = 8) => damp(v, to, r, dt);
-    const hurt = this._hurts(dt);
-    if (walking) this._walk(dt); else if (act === 'reach') this.back = this.aside * smoothstep(t, 0.05, 0.05 + SETTLE);
+    if (this.scared) this.nerve = damp(this.nerve, 0, 10, dt);
+    const hurt = this._hurts(dt), start = act === 'drop' && t < 0.2 ? 0.05 * Math.sin(t / 0.2 * Math.PI) : 0;
+    if (walking) this._walk(dt); else if (act === 'drop' || act === 'turn') this._halt(dt); else if (act === 'reach') this.back = this.aside * smoothstep(t, 0.05, 0.05 + SETTLE);
     this._place();
-    this.gait.walk(group.position.x, group.position.z, this.yaw, dt, this.air || (hurt?.hop ?? 0) > 0.004);
+    this.gait.walk(group.position.x, group.position.z, this.yaw, dt, this.air || (hurt?.hop ?? 0) + start > 0.004, this.running);
     const swing = walking ? Math.min(1, this.speed / 0.6) : 0, sway = this.gait.sway;
 
-    let hop = hurt?.hop ?? 0, nod = 0, look = 0, tilt = 0, lean = 0, twist = 0;
+    let hop = (hurt?.hop ?? 0) + start, nod = 0, look = 0, tilt = 0, lean = 0, twist = 0;
+    if (this.running) { lean = 0.17 * Math.min(1, this.speed / 1.5); nod = -0.12; look = 0.1 * Math.sin(t * 9); } else if (act === 'drop' || act === 'turn') { nod = -0.06; look = 0.12 * Math.sin(t * 24); }
     if (act === 'happy') {
       const n = t / 0.4; hop += n < 3 ? Math.abs(Math.sin(n * Math.PI)) * 0.032 * (1 - n * 0.2) : 0;
       tilt = 0.07 * Math.sin(t * 5.2) * smoothstep(t, 0, 0.3); nod = -0.04;
@@ -179,7 +205,7 @@ export class Customer {
     }
     this.nod = ease(this.nod, nod, 11); this.look = ease(this.look, look, act === 'upset' ? 16 : 4.5); this.tilt = ease(this.tilt, tilt); this.lean = ease(this.lean, lean);
     const breath = Math.sin(time * 1.9) * 0.0035 * (1 - swing);
-    group.position.y = this.floor + hop + Math.abs(sway) * 0.008;
+    group.position.y = this.floor + hop + this.gait.bob + Math.abs(sway) * 0.008;
     const flat = hurt?.squash ?? 0, h = hurt ?? STILL, px = Math.sin(this.yaw), pz = -Math.cos(this.yaw);   // away from the stall, as the animal sees it
     group.scale.set(1 - breath * 0.5 + flat * 0.4, 1 + breath - flat, 1 + breath * 0.8 + flat * 0.4);
     group.rotation.set(this.lean + h.lean, this.yaw + twist + h.twist, sway * 0.055 + h.sway);
@@ -188,9 +214,9 @@ export class Customer {
     this.dip = ease(this.dip, act === 'peek' && t < 0.18 ? 0.014 : 0, 12);
     this.hold.position.y = this.low - this.dip;
 
-    const flick = Math.max(0, Math.sin(time * 1.13) - 0.965) * 9 * Math.sin(time * 38), perk = act === 'upset' ? 0.4 * smoothstep(t, 0, 0.3) : 0;
+    const flick = Math.max(0, Math.sin(time * 1.13) - 0.965) * 9 * Math.sin(time * 38), perk = act === 'upset' || this.scared ? 0.4 * smoothstep(t, 0, 0.3) : 0;
     this.ears.forEach(({ o, base }, i) => { o.rotation.set(base.x - perk + (i ? flick * 0.6 : 0) - hop * 4, base.y, base.z * (1 + perk * 0.5) + Math.abs(sway) * 0.04); });
-    if (this.tail) { const w = act === 'happy' ? 13 : act === 'upset' ? 3 : 2.4; this.wag = (this.wag ?? 0) + w * dt; this.tail.o.rotation.set(this.tail.base.x, this.tail.base.y + Math.sin(this.wag) * (act === 'happy' ? 0.4 : 0.16), this.tail.base.z); }
+    if (this.tail) { const w = act === 'happy' ? 13 : this.scared ? 17 : act === 'upset' ? 3 : 2.4; this.wag = (this.wag ?? 0) + w * dt; this.tail.o.rotation.set(this.tail.base.x, this.tail.base.y + Math.sin(this.wag) * (act === 'happy' ? 0.4 : 0.16), this.tail.base.z); }
     const stamp = act === 'upset' ? Math.max(0, Math.sin(t * 11)) * 0.03 * (1 - smoothstep(t, 0.7, 1.1)) : 0;
     this.gait.pose(this.floor + hop, this.yaw, [0, stamp]);
 
@@ -214,7 +240,18 @@ export class Customer {
   _arm(arm, dt, swing) {
     const { act, since: t } = this, pays = arm.side < 0, goal = _goal;
     let rate = 12;
-    if (pays && this.handing) { arm.out(2, 0.65, goal); goal.y += act === 'upset' ? 0.008 * Math.sin(t * 9) : 0; rate = 9; }
+    // A bag has to get past the paws first.
+    if (act === 'drop' && this.laden && t < 0.26) { this._grip(arm, this.hold, 0.05, goal); rate = 20; }
+    else if (this.running || act === 'turn' && !this.holding || act === 'drop' && !(pays && t < TOSS)) {
+      arm.out(this.raise - 0.3 + 0.26 * Math.sin(this.time * 21 + (pays ? 0 : 2.2)), 0.1, goal); rate = 24;
+      // Turning away, an arm held out would sweep through the glass.
+      const { x, z } = this.group.position; if (this.running && x > -1.1) goal.lerp(arm.idle, 1 - smoothstep(-z, 0.76, 0.83));
+    } else if (act === 'drop') {
+      // Out of the pocket, and away with it.
+      if (t < 0.24) goal.copy(arm.idle).add(_v.set(-arm.side * 0.03, 0.03, 0.05)); else arm.out(Math.min(2, this.raise - 0.34), 0.3, goal);
+      rate = 20;
+    }
+    else if (pays && this.handing) { arm.out(2, 0.65, goal); goal.y += act === 'upset' ? 0.008 * Math.sin(t * 9) : 0; rate = 9; }
     else if (!pays && act === 'happy' && t > 1.5 && t < 3.1) { arm.out(this.raise - 0.2 + 0.32 * Math.sin(t * 13), 0, goal); }
     else if (this.holding) { this._grip(arm, this.hold, 0, goal); rate = 20; }
     else if (this.reachFor) {
@@ -227,7 +264,7 @@ export class Customer {
       if (swing) { const a = this.gait.sway * arm.side * 0.45 * swing; goal.sub(arm.rest).applyAxisAngle(_v.set(1, 0, 0), a - 0.12 * swing).add(arm.rest); }
     }
     const flail = this.hurt?.now.arms;
-    if (flail && !this.holding && !this.reachFor && !(pays && this.handing)) {
+    if (flail && !this.scared && !this.holding && !this.reachFor && !(pays && this.handing)) {
       const [up, ahead, wave, k] = flail;
       goal.lerp(arm.out(Math.min(this.raise - 0.1, up + wave * (pays ? -1 : 1)), ahead, _v), k); rate = 22;
     }
@@ -243,4 +280,9 @@ export class Customer {
   // The middle of the head, for what is said; `wide` is how far it reaches to either side, ears
   // included, and `tall` how far up.
   headPoint(out) { this.group.updateWorldMatrix(true, true); return this.head.o.localToWorld(out.copy(this.skull.middle)); }
+  // Points round chin and jaw in the world, for what has to stay below the face.
+  jaw() {
+    const { middle: m, size: s } = this.skull; this.group.updateWorldMatrix(true, true);
+    return [[0, -0.5, 0], [0, -0.4, 0.4], [0, -0.4, -0.4], [0.35, -0.35, 0], [-0.35, -0.35, 0], [0, -0.2, 0.5]].map(([x, y, z]) => this.head.o.localToWorld(new THREE.Vector3(m.x + x * s.x, m.y + y * s.y, m.z + z * s.z)));
+  }
 }

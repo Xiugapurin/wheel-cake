@@ -106,3 +106,52 @@ export class Mark {
     if (on) { const r = g.dom.getBoundingClientRect(); this.el.style.transform = `translate(${r.left + (g.ndc.x + 1) / 2 * r.width}px,${r.top + (1 - g.ndc.y) / 2 * r.height}px)`; }
   }
 }
+
+const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.500 2.500 12 2.500 8.300 2.500 5.400 4.700 3.500 7.200 3.500c2 0 3.800 1.100 4.800 3 1-1.900 2.800-3 4.800-3 2.500 0 4.700 1.900 4.700 4.800C21.500 12 19 15.500 12 21z" fill="#ff6b5e" stroke="#fff" stroke-width="1.600"/></svg>';
+const UNDER = 9, APART = 6;          // px under the chin, and from what is already there
+
+// How much more a customer will take, under their chin.
+export class Health {
+  constructor() {
+    this.el = make('hp'); this.el.setAttribute('role', 'meter'); this.el.setAttribute('aria-label', '客人的體力'); this.el.setAttribute('aria-valuemin', 0); this.el.setAttribute('aria-valuemax', 100);
+    this.el.innerHTML = `${HEART}<div><i class="was"></i><i class="now"></i></div>`; this.bars = [...this.el.querySelectorAll('i')]; this.left = null; this.on = false;
+  }
+  // `jaw` is where the chin is in the window, or null when there is nothing to show.
+  update(left, jaw) {
+    if (left !== this.left) {
+      // A new customer comes with a full bar; it does not fill up in front of the player.
+      this.el.classList.toggle('new', left > (this.left ?? 0)); this.left = left;
+      for (const b of this.bars) b.style.width = `${left}%`;
+      this.el.dataset.level = left > 50 ? 'good' : left > 25 ? 'low' : 'last'; this.el.setAttribute('aria-valuenow', left);
+    }
+    const on = !!jaw; if (on !== this.on) { this.on = on; this.el.classList.toggle('on', on); }
+    if (!on) return;
+    const w = this.el.offsetWidth, h = this.el.offsetHeight, x = Math.min(window.innerWidth - w - MARGIN, Math.max(MARGIN, jaw.x - w / 2)); let y = jaw.y + UNDER;
+    // The order and the balloon come first: it goes further down, away from the face as well.
+    for (const id of ['ticket', 'say']) { const e = document.getElementById(id); if (!e?.classList.contains('on')) continue; const r = e.getBoundingClientRect(); if (x < r.right + APART && x + w > r.left - APART && y < r.bottom + APART && y + h > r.top - APART) y = r.bottom + APART; }
+    this.el.style.transform = `translate(${Math.round(x)}px,${Math.round(y)}px)`;
+  }
+}
+
+const TRIP = 0.62, COIN = 22;        // seconds across the screen, and px wide on arrival
+// Coins on their way across the screen into the purse in its corner.
+export class Till {
+  constructor() { this.list = []; }
+  get busy() { return this.list.length > 0; }
+  // From a point of the window, where a coin is `size` px wide.
+  send({ x, y }, size, landed) {
+    const el = document.querySelector('#purse .coin').cloneNode(true), W = window.innerWidth, H = window.innerHeight; el.classList.add('fly'); document.body.append(el);
+    this.list.push({ el, landed, size, x: Math.min(W + COIN, Math.max(-COIN, x)), y: Math.min(H + COIN, Math.max(-COIN, y)), t: 0 }); this.update(0);
+  }
+  update(dt) {
+    if (!this.busy) return;
+    const r = document.querySelector('#purse .coin').getBoundingClientRect(), tx = (r.left + r.right) / 2, ty = (r.top + r.bottom) / 2;
+    this.list = this.list.filter((c) => {
+      c.t += dt; const k = Math.min(1, c.t / TRIP), e = k * k * (3 - 2 * k), up = Math.min(c.y, ty) - 0.12 * window.innerHeight, a = (1 - e) * (1 - e), b = 2 * e * (1 - e), d = e * e;
+      const s = (c.size + (COIN - c.size) * e) / COIN, x = a * c.x + b * (c.x + (tx - c.x) * 0.35) + d * tx, y = a * c.y + b * up + d * ty;
+      c.el.style.transform = `translate(${(x - COIN / 2).toFixed(1)}px,${(y - COIN / 2).toFixed(1)}px) scale(${s.toFixed(3)},${(s * Math.abs(Math.cos(k * Math.PI * 3))).toFixed(3)})`;
+      if (k < 1) return true;
+      c.el.remove(); c.landed(); return false;
+    });
+  }
+}

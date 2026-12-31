@@ -6,16 +6,21 @@ import { KINDS, Animals } from './animals.js';
 import { PaperBag } from './bag.js';
 import { Coins } from './coins.js';
 import { ServiceSounds } from './sounds.js';
-import { Ticket, Popover, BagTag, Verdict, Mark } from './ui.js';
-import { makeOrder, orderSize, lookAt, judge } from './orders.js';
-import { speak, wail } from './speech.js';
+import { Loot } from './loot.js';
+import { Ticket, Popover, BagTag, Verdict, Mark, Health, Till } from './ui.js';
+import { makeOrder, orderSize, orderPrice, lookAt, judge } from './orders.js';
+import { speak, wail, beg } from './speech.js';
 import { Throws } from '../throw/index.js';
 
 const { smoothstep } = THREE.MathUtils;
+const SHOW = 3;                      // seconds a customer's health stays in sight after a hit
+const REEL = 0.5;                    // seconds the last cake is felt before everything is dropped
+const BEGS = 0.85;                   // and seconds until they run
 
 // Serving at the glass, one customer after another:
 //   away → coming → waiting → taking (the bag goes over) → peeking → judging → leaving → away
-// Nothing here runs out of time; `waiting` lasts until the player hands a bag over.
+// Nothing here runs out of time; `waiting` lasts until the player hands a bag over. Whoever has no
+// health left goes, from any of these, by way of `dropping` into `leaving`, and runs.
 export class Service {
   constructor({ M, scene, store, prepare, phone }) {
     Object.assign(this, { M, scene, store });
@@ -33,6 +38,8 @@ export class Service {
     this.coins = new Coins(scene);
     this.ticket = new Ticket(); this.pop = new Popover(); this.tag = new BagTag(); this.verdict = new Verdict();
     this.throws = new Throws(this); this.mark = new Mark();
+    this.health = 100; this.hp = new Health(); this.till = new Till();
+    this.rout = null;                // 'due' once their health is gone, 'on' from when they drop everything
     this._v = new THREE.Vector3();
   }
   // Everything the first customer needs, while the game is still loading.
@@ -40,6 +47,7 @@ export class Service {
   attach(game) {
     this.game = game;
     this.sounds = new ServiceSounds(game.sound);
+    this.loot = new Loot({ scene: this.scene, coins: this.coins, sounds: this.sounds, send: (at, n) => this._collect(at, n) });
     this.bag = this.bags[0]; this.bag.group.visible = true;
     this.bagReady = false;
     // Every later bag stands just where this one does, so the height map is right for all of them.
@@ -49,7 +57,7 @@ export class Service {
   // Cakes that look out over the rim, as an upright cylinder (see Game._standing).
   get standing() { const { at: [x, y, z], w } = LAYOUT.bag; return this.bagReady && this.bag.count > 3 ? [{ x, z, r: w / 2, top: y + this.bag.top }] : []; }
   // What moves about and must not end up in the height map of the stall.
-  get movable() { return [...this.bags.filter((b) => b !== this.bag).map((b) => b.group), ...[...this.animals.ready.values()].map((m) => m.group), this.coins.mesh, this.throws.root]; }
+  get movable() { return [...this.bags.filter((b) => b !== this.bag).map((b) => b.group), ...[...this.animals.ready.values()].map((m) => m.group), this.coins.mesh, this.throws.root, this.loot.root]; }
 
   // ---------- who comes, and for what ----------
   _pickKind() {
@@ -76,6 +84,7 @@ export class Service {
     this.guest = model.guest; this.guest.enter();
     this.order = this.next ?? this.drawOrder();
     this.next = null;
+    this.health = 100; this.rout = null; this.paid = 0; this.sore = Infinity;
     this._to('coming');
   }
   drawOrder(served = this.served) { return makeOrder(flavorsOwned(this.store).map((f) => f.id), served); }
@@ -154,15 +163,47 @@ export class Service {
     this.bag.unfold(g.tweens, () => { this.bagReady = true; });
   }
   // A cake has hit the customer; `kind` is what it does (see src/throw/effects.js).
-  struck(kind) {
-    const judging = this.state === 'judging';
-    this.guest.flinch(kind, !judging);
+  struck(kind, seen) {
+    const judging = this.state === 'judging', { harm } = SERVICE;
+    this.guest.flinch(kind, !judging && this.rout !== 'on');
     this.verdict.quip(wail(kind, this.kind));
+    if (this.rout) return;
+    this.sore = 0;
+    this.health = Math.max(0, this.health - (seen.closed ? harm[kind === 'burnt' ? 'burnt' : 'whole'] : seen.ml > 1 ? harm.piece : harm.shell));
+    if (!this.health) this.rout = 'due';
+  }
+  // Not on the steps, not before a bag that is on its way has got there, nor with money in the paw.
+  get _canDrop() { const { state, guest, coins } = this; return this.sore > REEL && guest.firm && state !== 'taking' && !coins.inPaw; }
+  _drop() {
+    const { guest } = this;
+    this.rout = 'on'; this._to('dropping');
+    this.verdict.hide(); this.verdict.quip(beg(guest.holding, this.kind)); this.ticket.hide();
+    guest.panic();
+    // Whoever comes next is usually chosen when somebody reaches the glass.
+    if (this.nextKind === this.kind) { this.nextKind = this._pickKind(); this.animals.want(this.nextKind); }
+  }
+  // The purse and whatever they hold. What is left of the price in it is never more than a sale would
+  // have brought.
+  _letGo() {
+    const { guest, given } = this, { rate, least } = SERVICE.loot, price = orderPrice(this.order), bag = guest.holding ? given : null;
+    guest.do('drop');
+    this.loot.drop(guest, Math.max(Math.round(price * least), Math.round(price * rate) - this.paid), bag, () => this._emptied(bag));
+  }
+  // A coin has jumped out of a purse at `at` and goes on across the screen.
+  _collect(at, n) {
+    const g = this.game, p = this._v.copy(at).project(g.camera), q = p.z < 1 ? g.worldScreen(at.x, at.y, at.z) : { x: window.innerWidth / 2, y: window.innerHeight };
+    const { camera } = g, wide = 0.027 * window.innerHeight / (2 * camera.position.distanceTo(at) * Math.tan(camera.fov * Math.PI / 360));
+    this.till.send(q, wide, () => { this.store.earn(n); this.sounds.coin(); });
+  }
+  _emptied(bag) {
+    for (const c of bag.empty(this.game.dyn)) { this.game.dyn.remove(c.group); c.base.dispose(); c.lid?.dispose(); }
+    this.scene.add(bag.group); bag.group.visible = false; bag.shape(0);
+    if (this.given === bag) this.given = null;
   }
   _judge() {
     const { result: r, guest, store } = this;
     // What a purse cannot pay is let go.
-    r.paid = store.earn(r.coins);
+    r.paid = store.earn(r.coins); this.paid = Math.max(0, r.paid);
     this.served++;
     guest.mood(r.mood); guest.do(r.mood);
     this.verdict.show(r, r.paid);
@@ -172,12 +213,8 @@ export class Service {
   }
   _goneHome() {
     this.throws.release(this.guest); this.verdict.quip(null);
-    const bag = this.given;
-    if (bag) {
-      for (const c of bag.empty(this.game.dyn)) { this.game.dyn.remove(c.group); c.base.dispose(); c.lid?.dispose(); }
-      this.scene.add(bag.group); bag.group.visible = false; bag.shape(0);
-      this.given = null;
-    }
+    if (this.given && !this.loot.active) this._emptied(this.given);
+    if (this.rout) this.game.touch?.guest(false);
     this.guest.group.visible = false; this.guest = null;
     this.order = null;
     this.pause = this.next ? 0 : SERVICE.wait.next;
@@ -207,10 +244,12 @@ export class Service {
   // ---------- frame ----------
   update(dt) {
     const fast = this.state === 'taking' ? 1 : this.pace;
-    this.t += dt * fast;
+    this.t += dt * fast; this.sore += dt * fast;
     for (let left = dt * fast; left > 0 && this.guest; left -= 0.05) this.guest.update(Math.min(0.05, left));
     const g = this.game, guest = this.guest;
     if (this.state === 'away' && this.t >= this.pause) this._come();
+    else if (this.rout === 'due') { if (this._canDrop) this._drop(); else if (this.state === 'leaving' && guest.gone) this._goneHome(); }
+    else if (this.state === 'dropping') { if (guest.act === 'turn') { if (guest.faces) this._letGo(); } else if (guest.since > BEGS) { this._to('leaving'); guest.flee(); this.sounds.scurry(); } }
     else if (this.state === 'coming' && guest.arrived) {
       guest.do('wait'); this._to('waiting');
       this.ticket.show(this.order); this.sounds.hello();
@@ -224,7 +263,9 @@ export class Service {
       if (guest.gone) this._goneHome();
     }
     this.throws.update(dt * fast);
+    this.loot.update(dt * fast);
     this.coins.update(dt * fast);
+    this.till.update(dt * fast);
     this.verdict.tick(dt);
   }
   // After the camera has been placed: what floats over the scene.
@@ -233,13 +274,23 @@ export class Service {
     this.pop.update();
     this.tag.update(this.bag.count, close || !this.bagReady || this.pop.open ? null : this._overBag(0.034));
     this.mark.update(this.throws, g);
+    this._drawHealth(close);
     if (this.verdict.open && this.guest) {
       const h = this.guest.headPoint(this._v).clone(), edge = h.clone().add(new THREE.Vector3(this.guest.wide, 0, 0).applyQuaternion(g.camera.quaternion));
       const p = g.worldScreen(h.x, h.y, h.z), q = g.worldScreen(edge.x, edge.y, edge.z), half = Math.hypot(q.x - p.x, q.y - p.y);
       this.verdict.update(p, half, half * this.guest.tall / this.guest.wide);
     }
   }
+  _drawHealth(close) {
+    const { guest, throws } = this;
+    let at = null;
+    if (guest && !close && this.state !== 'away' && !(this.rout === 'on' && this.state === 'leaving') && (throws.cake && !this.rout || this.sore < SHOW)) {
+      const h = this._at(...guest.headPoint(new THREE.Vector3()).toArray());
+      if (h) at = { x: h.x, y: Math.max(...guest.jaw().map((p) => this.game.worldScreen(p.x, p.y, p.z).y)) };
+    }
+    this.hp.update(this.health, at);
+  }
   snapshot() {
-    return { state: this.state, kind: this.kind, order: this.order, size: this.order ? orderSize(this.order) : 0, bag: this.bag.count, bagReady: this.bagReady && this.bag.still, served: this.served, result: this.result && { ...this.result }, coins: this.store.coins };
+    return { state: this.state, kind: this.kind, order: this.order, size: this.order ? orderSize(this.order) : 0, bag: this.bag.count, bagReady: this.bagReady && this.bag.still, served: this.served, health: this.health, rout: this.rout, result: this.result && { ...this.result }, coins: this.store.coins };
   }
 }

@@ -69,4 +69,9 @@ export class ServiceSounds {
     const tune = { happy: [[784, 0], [988, 0.1], [1319, 0.2]], normal: [[660, 0], [660, 0.14]], upset: [[330, 0], [277, 0.17]] }[mood];
     this._play(mood, () => { for (const [f, at] of tune) this._note(f, at, 0.26, 0.045, 'triangle'); });
   }
+  thud() { this._play('thud', () => { this._glide(170, 58, 0.14, 0.13); this._sweep(620, 190, 0.12, 0.2, 0.8); }); }
+  // A purse full of change comes down.
+  purse() { this._play('purse', () => { this._glide(200, 70, 0.12, 0.09); for (let i = 0; i < 7; i++) this._note(2700 + Math.random() * 2600, 0.01 + i * 0.028 + Math.random() * 0.02, 0.12, 0.03 * 0.86 ** i); }); }
+  // Off they go: a yelp, and small feet getting quieter.
+  scurry() { this._play('scurry', () => { this._glide(520, 1150, 0.2, 0.05, 'triangle'); for (let i = 0; i < 12; i++) this._glide(i % 2 ? 250 : 215, 90, 0.07, 0.11 * 0.88 ** i, 'sine', 0.12 + i * 0.09); }); }
 }
